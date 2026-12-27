@@ -130,7 +130,7 @@ export function validateProject(value: unknown): asserts value is Project {
       c.inMs < 0 ||
       c.outMs - c.inMs < 100 ||
       c.outMs > a.durationMs ||
-      (a.kind ?? 'video') !== 'video' ||
+      !['video', 'image'].includes(a.kind ?? 'video') ||
       typeof c.muted !== 'boolean'
     )
       throw Error('Invalid clip or missing video asset reference.')
@@ -432,7 +432,7 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
 
 export async function createProject(payload: {
   title: string
-  assets: { id: string; name: string; url: string; duration: number }[]
+  assets: { id: string; name: string; url: string; duration: number; kind?: 'video' | 'image' }[]
   clips: { id: string; source: number; start: number; end: number; muted: boolean }[]
   textCues?: TextCue[]
   exportSettings: Record<string, unknown>
@@ -451,7 +451,7 @@ export async function createProject(payload: {
     assets.push({
       id: item.id,
       name: item.name,
-      kind: 'video',
+      kind: item.kind ?? 'video',
       path,
       size: file.size,
       sha256: hash,

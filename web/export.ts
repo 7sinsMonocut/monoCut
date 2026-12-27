@@ -29,6 +29,7 @@ import { SceneRenderer, type Scene } from './scenes'
 
 export interface Plan {
   urls: string[]
+  kinds?: ('video' | 'image')[]
   clips: { source: number; start: number; end: number; muted: boolean }[]
   textCues: TextCue[]
   width: number
@@ -138,15 +139,18 @@ export async function encode(
     let elapsed = 0
     for (const c of plan.clips) {
       signal.throwIfAborted()
-      const input = source(files.get(plan.urls[c.source])),
-        video = await input.getPrimaryVideoTrack()
-      if (!video || !(await video.canDecode())) throw Error('Cannot decode a video source.')
       const range = { start: elapsed, from: c.start, to: c.end, gain: 1, fade: 0 }
-      if (primaryVisible(data)) {
-        pictures.push({ ...range, video, x: 50, y: 50, width: 100, opacity: 1, primary: true })
+      const file = files.get(plan.urls[c.source])
+      if (!file) throw Error('Source media unavailable. Reopen the project.')
+      if (plan.kinds?.[c.source] === 'image') {
+        if (primaryVisible(data)) pictures.push({ ...range, image: await createImageBitmap(file), x: 50, y: 50, width: 100, opacity: 1, primary: true })
+      } else {
+        const input = source(file), video = await input.getPrimaryVideoTrack()
+        if (!video || !(await video.canDecode())) throw Error('Cannot decode this video. Try MP4 with H.264 video and AAC audio.')
+        if (primaryVisible(data)) pictures.push({ ...range, video, x: 50, y: 50, width: 100, opacity: 1, primary: true })
+        const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
+        if (audio) sounds.push({ ...range, audio })
       }
-      const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
-      if (audio) sounds.push({ ...range, audio })
       elapsed += c.end - c.start
     }
     for (const [z, t] of tracks.entries()) {

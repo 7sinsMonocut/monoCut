@@ -100,4 +100,8 @@ pub struct Source {
     pub width: u32,
     pub height: u32,
     pub duration: u64,
+    #[serde(default = "default_source_kind")]
+    pub kind: String,
 }
+
+fn default_source_kind() -> String { "video".into() }

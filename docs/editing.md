@@ -2,7 +2,7 @@
 
 ## Import and preview
 
-Choose **Import** or drop local files into monoCut. Click any item in Media to append another copy to the track. Disable **Add imports to timeline** in Settings to build the media library before arranging clips.
+Choose **Import** or drop local image and video files into monoCut. Common JPEG, PNG and WebP images become five second still clips; trim them on the timeline like video. Click any item in Media to append another copy to the track. Disable **Add imports to timeline** in Settings to build the media library before arranging clips. MP4, WebM, MOV and MKV containers are accepted, but the codecs inside them must be supported by the browser and operating system. If a video fails to open or export, try H.264 MP4.
 
 Click a timeline clip to select it and jump to its start. Drag **on the ruler above the thumbnails** to scrub. The white line shows the edit position. The thumbnail strip repeats the first frame of each source. Check the actual preview when making a cut.
 

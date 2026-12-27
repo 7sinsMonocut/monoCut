@@ -123,7 +123,7 @@ impl App {
         html! {
         <main ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
-            <input type="file" hidden=true multiple=true accept="video/*,.mkv,.mov" ref={self.picker.clone()}
+            <input type="file" hidden=true multiple=true accept="video/*,image/*,.mkv,.mov" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
@@ -179,9 +179,9 @@ impl App {
                     if self.sources.is_empty() {
                         <button class="drop" disabled={self.loading} onclick={pick.clone()}>
                             <span class="upload">{icon("upload")}</span>
-                            <b>{if self.loading {"Opening video…"} else {"Import media"}}</b>
-                            <span>{"Drop videos here or click to browse"}</span>
-                            <small>{"MP4  ·  WebM  ·  MOV  ·  MKV"}</small>
+                            <b>{if self.loading {"Opening media…"} else {"Import media"}}</b>
+                            <span>{"Drop videos or images here, or click to browse"}</span>
+                            <small>{"Video: MP4 · WebM · MOV · MKV  |  Images: JPG · PNG · WebP · GIF"}</small>
                         </button>
                     }
                     {for self.sources.iter().enumerate().map(|(i,s)| {
@@ -190,7 +190,7 @@ impl App {
                             <img src={s.thumb.clone()} alt=""/><div><b>{&s.name}</b><small>{format!("{} × {}  ·  {}",s.width,s.height,time(d))}</small></div>{icon("add")}
                         </button>}
                     })}
-                    if self.loading && !self.sources.is_empty() {<p>{"Opening video…"}</p>}
+                    if self.loading && !self.sources.is_empty() {<p>{"Opening media…"}</p>}
                     </div>
                     <div class="foot"><span class="dot"/>{"Local session"}<div class="space"/>
                     <button class="text" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
@@ -200,17 +200,18 @@ impl App {
                         <small>{if empty {"16 : 9".into()}else{format!("{w} × {h}")}}</small>
                     </div>
                     <div class="stage" style={format!("--ratio:{}",w as f64/h as f64)}>
-                        <video ref={self.player.clone()} hidden={track.clips.is_empty()} playsinline=true
+                        <video ref={self.player.clone()} hidden={track.clips.is_empty() || track.current().is_some_and(|c| self.sources[c.source].kind == "image")} playsinline=true
                             onclick={link.callback(|_|Msg::Play)}
                             onended={link.callback(|_|Msg::Ended)}
                             ontimeupdate={link.callback(|_|Msg::Tick)}
                             onerror={link.callback(|_|Msg::Error("Preview unavailable. Try another video.".into()))}/>
+                        <img ref={self.image_player.clone()} class="image-preview" hidden={track.clips.is_empty() || track.current().is_none_or(|c| self.sources[c.source].kind != "image")} alt="Timeline image preview"/>
                         if empty {
                             <div class="empty-stage">
                                 <span class="empty-stage-icon">{icon("media")}</span>
                                 <b>{"No media on timeline"}</b>
                                 <small>{"Import a video, or add audio and overlays in Studio"}</small>
-                                <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import video"}</button>
+                                <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import media"}</button>
                             </div>
                         }
                         <div class="mix-monitor"/>
@@ -398,7 +399,7 @@ impl App {
                     oninput={link.callback(|e:InputEvent|Msg::Seek(e.target_unchecked_into::<HtmlInputElement>().value_as_number() as u64))}/>
                 {for (2..=v_count).rev().map(|n| render_layer_bars(&format!("V{n}"), "overlay"))}
                 <div class="lane mt-v1">
-                if empty {<span>{if total==0{"Add a video to start editing"}else{"Studio mix and captions"}}</span>}
+                if empty {<span>{if total==0{"Add an image or video to start editing"}else{"Studio mix and captions"}}</span>}
                 {for track.clips.iter().enumerate().map(|(idx,c)|{
                     let s=&self.sources[c.source];
                     let left_ref=self.timeline_track.clone();

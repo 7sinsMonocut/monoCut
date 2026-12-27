@@ -197,8 +197,8 @@ impl Project {
             let asset = assets
                 .get(clip.asset_id.as_str())
                 .ok_or_else(|| format!("Clip {} refers to a missing asset.", clip.id))?;
-            if asset.kind != "video" {
-                return Err(format!("Clip {} must refer to a video asset.", clip.id));
+            if asset.kind != "video" && asset.kind != "image" {
+                return Err(format!("Clip {} must refer to a visual asset.", clip.id));
             }
             if clip.out_ms.saturating_sub(clip.in_ms) < 100 || clip.out_ms > asset.duration_ms {
                 return Err(format!("Clip {} has an invalid source range.", clip.id));

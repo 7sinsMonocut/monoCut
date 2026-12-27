@@ -13,7 +13,8 @@ export interface Sound extends Range {
   audio: InputAudioTrack
 }
 export interface Picture extends Range {
-  video: InputVideoTrack
+  video?: InputVideoTrack
+  image?: ImageBitmap
   x: number
   y: number
   width: number
@@ -100,6 +101,7 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
 
 export class Composite {
   private streams = new Map<Picture, ReturnType<CanvasSink['canvasesAtTimestamps']>>()
+  private activeImages = new Set<Picture>()
   private next = 0
   constructor(
     private pictures: Picture[],
@@ -116,6 +118,11 @@ export class Composite {
       const t = this.pictures[this.next++]
       const end = Math.min(this.end, t.start + t.to - t.from)
       if (end <= ms) continue
+      if (t.image) {
+        this.activeImages.add(t)
+        continue
+      }
+      if (!t.video) continue
       const first = await t.video.getFirstTimestamp(),
         fps = this.fps,
         origin = this.origin
@@ -131,21 +138,38 @@ export class Composite {
       this.streams.set(t, sink.canvasesAtTimestamps(times()))
     }
     // A primary cut starting later than an active overlay must stay behind it.
-    const ordered = [...this.streams].sort(
-      ([a], [b]) => Number(!!b.primary) - Number(!!a.primary) || (a.z ?? 0) - (b.z ?? 0),
+    const ordered = [...new Set([...this.streams.keys(), ...this.activeImages])].sort(
+      (a, b) => Number(!!b.primary) - Number(!!a.primary) || (a.z ?? 0) - (b.z ?? 0),
     )
-    for (const [t, stream] of ordered) {
+    for (const t of ordered) {
       const layerEnd = t.start + t.to - t.from
       if (ms >= layerEnd) {
-        await stream.return(undefined)
-        this.streams.delete(t)
+        const stream = this.streams.get(t)
+        if (stream) await stream.return(undefined)
+        this.streams.delete(t); this.activeImages.delete(t)
         continue
       }
-      const pic = (await stream.next()).value
+      const stream = this.streams.get(t)
+      const pic = stream ? (await stream.next()).value : undefined
+      if (!t.image && !stream) continue
       if (!pic) {
+        if (t.image) {
+          ctx.save()
+          ctx.globalAlpha = t.opacity * envelope(t, ms)
+          const filters: string[] = []
+          if (t.primary && blur) filters.push('blur(' + (blur * height) / 540 + 'px)')
+          if (colorFilter) filters.push(colorFilter)
+          if (filters.length) ctx.filter = filters.join(' ')
+          const image = t.image!, iw = image.width, ih = image.height
+          const scale = t.primary ? Math.min(width / iw, height / ih) : ((width * t.width) / 100) / iw
+          const w = iw * scale, h = ih * scale
+          ctx.drawImage(image, (width * t.x) / 100 - w / 2, (height * t.y) / 100 - h / 2, w, h)
+          ctx.restore()
+          continue
+        }
         // Guard against container duration rounding by up to one frame at EOF.
         if (layerEnd - ms <= 1000 / this.fps + 2 && ms > t.start) {
-          await stream.return(undefined)
+          await stream!.return(undefined)
           this.streams.delete(t)
           continue
         }
@@ -164,6 +188,9 @@ export class Composite {
   }
   async close() {
     for (const stream of this.streams.values()) await stream.return(undefined)
+    const bitmaps = new Set(this.pictures.map((t) => t.image).filter((image): image is ImageBitmap => !!image))
+    for (const image of bitmaps) image.close()
+    this.activeImages.clear()
   }
 }
 

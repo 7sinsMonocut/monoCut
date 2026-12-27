@@ -25,7 +25,7 @@ The **Studio preview** adds video layers, multitrack sound, keyframed panel comp
 
 ## First cut
 
-1. Click **Import** (or drop video files into the editor). Imported videos appear in the timeline by default.
+1. Click **Import** (or drop image and video files into the editor). Imported media appears in the timeline by default. Still images hold for five seconds; trim the clip with the timeline handles.
 2. Drag across the time ruler, press **Split**, select a section and press **Delete**. Undo restores it.
 3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
 4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.
@@ -44,7 +44,7 @@ Preview uses one primary video element and creates additional players only for l
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, a primary track, video overlays, mixed audio, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The Studio preview also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Full transition stacks and background rendering remain on the roadmap.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. Video containers and codecs depend on the browser and operating system; MP4, WebM, MOV and MKV files are accepted, but an accepted file may still contain an unsupported codec. Still images include common browser supported formats such as JPEG, PNG and WebP. Audio recordings and video layers can be added in Studio. The editor supports straight cuts, a primary track, video overlays, mixed audio, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The Studio preview also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Full transition stacks and background rendering remain on the roadmap.
 
 ## Build from source
 

@@ -98,9 +98,31 @@ function releaseSource(url: string, thumb: string) {
   unregisterSource(url)
 }
 
-async function probe(file: File, assetId?: string) {
+async function probe(file: File, assetId?: string, knownKind?: string) {
   const url = URL.createObjectURL(file)
   const id = assetId || crypto.randomUUID()
+  if (knownKind === 'image' || file.type.startsWith('image/')) {
+    try {
+      const bitmap = await createImageBitmap(file)
+      const width = bitmap.width, height = bitmap.height
+      const canvas = document.createElement('canvas')
+      const scale = Math.min(1, 240 / bitmap.width, 135 / bitmap.height)
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close()
+      const thumb = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+      if (!thumb) throw Error('Cannot make a thumbnail for ' + file.name)
+      const thumbnail = URL.createObjectURL(thumb)
+      thumbnails.add(thumbnail)
+      files.set(url, file)
+      registerSource(url, file)
+      return JSON.stringify({ id, name: file.name, url, duration: 5000, width, height, thumb: thumbnail, kind: 'image' })
+    } catch (err) {
+      URL.revokeObjectURL(url)
+      throw String(err)
+    }
+  }
   const v = document.createElement('video')
   v.muted = true
   v.playsInline = true
@@ -143,6 +165,7 @@ async function probe(file: File, assetId?: string) {
       width: v.videoWidth,
       height: v.videoHeight,
       thumb: image,
+      kind: 'video',
     })
   } catch (err) {
     URL.revokeObjectURL(url)
@@ -408,14 +431,16 @@ export const media = {
         assets,
       }
       pending = stage
+      const manga = project.plugins['manga-recap'] as { pages?: { assetId: string }[] } | undefined
+      const mangaAssetIds = new Set((manga?.pages ?? []).map((page) => page.assetId))
       for (const asset of project.assets) {
         const sourceFile = assets.get(asset.id)!
-        if ((asset.kind ?? 'video') === 'video')
-          stage.sources.push(JSON.parse(await probe(sourceFile, asset.id)))
-        else if (asset.kind === 'image') await mangaView(sourceFile, asset.id, stage.pages)
+        if ((asset.kind ?? 'video') === 'video' || (asset.kind === 'image' && !mangaAssetIds.has(asset.id)))
+          stage.sources.push(JSON.parse(await probe(sourceFile, asset.id, asset.kind ?? 'video')))
+        if (asset.kind === 'image' && mangaAssetIds.has(asset.id))
+          await mangaView(sourceFile, asset.id, stage.pages)
       }
-      const manga = project.plugins['manga-recap'] as { pages: { assetId: string }[] } | undefined
-      const pages = manga?.pages.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
+      const pages = manga?.pages?.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
       const markers = Array.isArray(project.plugins['markers']) ? project.plugins['markers'] : []
       return JSON.stringify({ project, sources: stage.sources, pages, manga: manga ?? null, markers })
     } catch (e) {

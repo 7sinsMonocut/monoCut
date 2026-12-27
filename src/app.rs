@@ -11,7 +11,7 @@ use crate::{
 use gloo_events::EventListener;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{File, HtmlInputElement, HtmlVideoElement, KeyboardEvent, PointerEvent};
+use web_sys::{File, HtmlImageElement, HtmlInputElement, HtmlVideoElement, KeyboardEvent, PointerEvent};
 use yew::prelude::*;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -160,6 +160,7 @@ pub struct App {
     pub project_id: String,
     pub project_revision: u64,
     pub player: NodeRef,
+    pub image_player: NodeRef,
     pub picker: NodeRef,
     pub project_picker: NodeRef,
     pub project_download: bool,
@@ -299,7 +300,7 @@ impl App {
             .map(|source| crate::project::Asset {
                 id: source.id.clone(),
                 name: source.name.clone(),
-                kind: "video".into(),
+                kind: source.kind.clone(),
                 path: format!("media/{}.bin", source.id),
                 size: 1,
                 sha256: "0".repeat(64),
@@ -424,9 +425,18 @@ impl App {
         };
         let track = &self.editor.track;
         if let Some(c) = track.current() {
+            let source = &self.sources[c.source];
+            if source.kind == "image" {
+                if let Some(image) = self.image_player.cast::<HtmlImageElement>() {
+                    if image.src() != source.url { image.set_src(&source.url); }
+                }
+                preview(&player, "", track.position as f64, c.end as f64, true, self.playing, self.settings.eco, track.position as f64);
+                return;
+            }
+            if let Some(image) = self.image_player.cast::<HtmlImageElement>() { image.set_src(""); }
             preview(
                 &player,
-                &self.sources[c.source].url,
+                &source.url,
                 track.source_time() as f64,
                 c.end as f64,
                 c.muted,
@@ -541,6 +551,7 @@ impl Component for App {
             project_picker: NodeRef::default(),
             project_download: false,
             player: NodeRef::default(),
+            image_player: NodeRef::default(),
             playing: false,
             loading: false,
             error: String::new(),
@@ -780,6 +791,7 @@ impl Component for App {
                 };
                 let data = serde_json::json!({
                     "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
+                    "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips,"textCues":self.text_cues,
                     "width":width,"height":height,"settings":self.settings.effective(),
                     "pages":self.manga,"pageSize":self.settings.dimensions(pw,ph),
@@ -2103,7 +2115,7 @@ impl Component for App {
                 }
                 let mut payload = serde_json::json!({
                     "title":self.title,
-                    "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration})).collect::<Vec<_>>(),
+                    "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration,"kind":s.kind})).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips,"exportSettings":export_settings
                     ,"textCues":self.text_cues,"mangaData":self.manga,"markers":self.markers
                 });
@@ -2191,19 +2203,26 @@ impl Component for App {
                     self.error = e;
                     return true;
                 }
-                let video_assets: Vec<_> = opened
+                let manga_asset_ids: Vec<&str> = opened.project.plugins.get("manga-recap")
+                    .and_then(|m| m.get("pages"))
+                    .and_then(|pages| pages.as_array())
+                    .into_iter().flatten()
+                    .filter_map(|page| page.get("assetId").and_then(|id| id.as_str()))
+                    .collect();
+                let visual_assets: Vec<_> = opened
                     .project
                     .assets
                     .iter()
-                    .filter(|a| a.kind == "video")
+                    .filter(|a| a.kind == "video" || (a.kind == "image" && !manga_asset_ids.contains(&a.id.as_str())))
                     .collect();
-                if opened.sources.len() != video_assets.len()
+                if opened.sources.len() != visual_assets.len()
                     || opened
                         .sources
                         .iter()
-                        .zip(&video_assets)
+                        .zip(&visual_assets)
                         .any(|(source, asset)| {
                             source.id != asset.id
+                                || source.kind != asset.kind
                                 || source.duration.abs_diff(asset.duration_ms) > 100
                         })
                 {
@@ -2222,7 +2241,7 @@ impl Component for App {
                 }
                 let mut track = crate::timeline::Track::default();
                 for clip in &opened.project.clips {
-                    let Some(source) = video_assets.iter().position(|a| a.id == clip.asset_id)
+                    let Some(source) = visual_assets.iter().position(|a| a.id == clip.asset_id)
                     else {
                         self.loading = false;
                         self.error = "Missing project source.".into();
@@ -2311,6 +2330,7 @@ impl Component for App {
                 let (width, height) = self.size();
                 let plan = serde_json::json!({
                     "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
+                    "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips, "textCues":self.text_cues,
                     "width":width,"height":height,"settings":self.settings.effective()
                 });
