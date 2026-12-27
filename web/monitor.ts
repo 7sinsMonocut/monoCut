@@ -1,4 +1,4 @@
-import { filterCss, isAudible, layers } from './layers'
+import { filterCss, isAudible, isVisible, layers, primaryAudible, primaryVisible } from './layers'
 
 type Player = { element: HTMLMediaElement; file: File; url: string; pendingSeek?: number }
 const active = new Map<string, Player>()
@@ -40,7 +40,14 @@ function layersAt(box: HTMLElement, ms: number, play: boolean, force: boolean) {
     if (t.panel || local < 0 || local >= duration) continue
     const item = layers.library.get(t.assetId)
     const audible = isAudible(layers, t)
-    if (!item || item.kind === 'font' || (item.kind === 'audio' && !audible)) continue
+    const visible = item?.kind !== 'overlay' || isVisible(layers, t)
+    if (
+      !item ||
+      item.kind === 'font' ||
+      (item.kind === 'audio' && !audible) ||
+      (item.kind === 'overlay' && !visible && !audible)
+    )
+      continue
     keep.add(t.id)
     let player = active.get(t.id)
     if (player && player.file !== item.file) {
@@ -74,6 +81,7 @@ function layersAt(box: HTMLElement, ms: number, play: boolean, force: boolean) {
         top: t.y + '%',
         width: t.width + '%',
         opacity: String(fade * t.opacity),
+        visibility: visible ? 'visible' : 'hidden',
         zIndex: String(i + 1),
       })
     }
@@ -107,10 +115,11 @@ export function preview(
   const box = v.parentElement!.querySelector<HTMLElement>('.mix-monitor')!
   const source = Math.max(0, Math.min(at, end - 1))
   v.style.filter = filterCss(layers, v.clientHeight, true)
+  v.style.visibility = primaryVisible(layers) ? 'visible' : 'hidden'
   box.style.filter = filterCss(layers, 0, false)
   if (url) {
     if (v.src !== url) v.src = url
-    v.muted = muted
+    v.muted = !primaryAudible(layers, muted)
     v.currentTime = source / 1000
   } else if (v.hasAttribute('src')) {
     v.removeAttribute('src')

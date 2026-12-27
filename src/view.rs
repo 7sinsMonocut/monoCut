@@ -139,7 +139,9 @@ impl App {
                         <div class="clock">{time(track.position)}<span>{format!(" / {}",time(self.duration()))}</span></div>
                         <div class="controls">
                         {tool("Go to start","first",empty,link.callback(|_|Msg::Seek(0)))}
+                        {tool("Previous frame (,)","left",empty,link.callback(|_|Msg::FrameStep(-1)))}
                         <button class="play" aria-label={if self.playing {"Pause"}else{"Play"}} disabled={empty} onclick={link.callback(|_|Msg::Play)}>{icon(if self.playing{"pause"}else{"play"})}</button>
+                        {tool("Next frame (.)","right",empty,link.callback(|_|Msg::FrameStep(1)))}
                         {tool("Go to end","last",empty,link.callback(|_|Msg::Seek(u64::MAX)))}
                         </div>
                         <button title="Loop playback" aria-label="Loop playback" aria-pressed={self.settings.repeat.to_string()} class="icon" onclick={link.callback(move |_|Msg::Config(looping.clone()))}>{icon("loop")}</button>
@@ -154,6 +156,42 @@ impl App {
     }
 
     fn timeline(&self, ctx: &Context<Self>) -> Html {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase")]
+        struct LayerItem {
+            name: String,
+            kind: String,
+            track_id: String,
+            start: u64,
+            end: u64,
+            muted: bool,
+            solo: bool,
+            hidden: bool,
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase")]
+        struct TrackFlagView {
+            #[serde(default)]
+            muted: bool,
+            #[serde(default)]
+            solo: bool,
+            #[serde(default)]
+            hidden: bool,
+        }
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "camelCase")]
+        struct Summary {
+            #[serde(default)]
+            items: Vec<LayerItem>,
+            #[serde(default)]
+            flags: std::collections::BTreeMap<String, TrackFlagView>,
+            #[serde(default = "default_two")]
+            video_tracks: usize,
+            #[serde(default = "default_two")]
+            audio_tracks: usize,
+        }
+        fn default_two() -> usize { 2 }
+        let summary: Summary = serde_json::from_str(&crate::browser::layer_summary()).unwrap_or_default();
         let link = ctx.link();
         let track = &self.editor.track;
         let empty = track.clips.is_empty();
@@ -164,6 +202,37 @@ impl App {
         let ticks = 10 * zoom;
         let cursor = track.position as f64 / scale as f64 * 100.;
         let muted = track.current().is_some_and(|c| c.muted);
+        let flag_of = |id: &str| summary.flags.get(id);
+        let header_btn = |label: &'static str, title: String, active: bool, cb: Callback<MouseEvent>| {
+            html!{<button class="trk-btn" title={title.clone()} aria-label={title} aria-pressed={active.to_string()} onclick={cb}>{label}</button>}
+        };
+        let render_layer_bars = |tid: &str, kind: &str| -> Html {
+            let bars: Vec<_> = summary.items.iter().filter(|it| it.track_id == tid && it.kind == kind).collect();
+            html!{
+                <div class={classes!("mt-lane", (kind == "overlay").then_some("mt-video"))}>
+                    {for bars.into_iter().map(|it| {
+                        let start = it.start.min(scale);
+                        let end = it.end.min(scale);
+                        let width = ((end.saturating_sub(start)) as f64 / scale as f64 * 100.).max(1.2);
+                        let left = start as f64 / scale as f64 * 100.;
+                        let at = it.start;
+                        let overflow = it.end > scale && total > 0;
+                        html!{
+                            <button class={classes!("mt-bar", it.muted.then_some("muted"), it.solo.then_some("solo"), it.hidden.then_some("hidden"), overflow.then_some("clipped"))}
+                                style={format!("left:{left}%;width:{width}%")}
+                                title={format!("{} · {}–{}", it.name, time(it.start), time(it.end))}
+                                onclick={link.callback(move |_| Msg::Seek(at))}>
+                                <span>{&it.name}</span>
+                            </button>
+                        }
+                    })}
+                </div>
+            }
+        };
+        let v_count = summary.video_tracks.max(2);
+        let a_count = summary.audio_tracks.max(2);
+        let v1_flag = flag_of("V1");
+        let t1_flag = flag_of("T1");
         html! {
         <section class="timeline">
             <div class="bar tools">
@@ -177,10 +246,60 @@ impl App {
                 {tool("Move right","right",i+1>=track.clips.len(),link.callback(move |_|Msg::Edit(Edit::Move(i+1))))}
                 <i class="divider"/>
                 <button title="Add marker at playhead (M)" disabled={total==0} onclick={link.callback(|_|Msg::AddMarker)}>{"Marker"}</button>
+                <button title="Snap playhead to clips, markers and cues" aria-pressed={self.snap.to_string()} onclick={link.callback(|_|Msg::ToggleSnap)}>{"Snap"}</button>
+                <button title="Add video overlay track" onclick={link.callback(|_|Msg::AddTimelineTrack("video"))}>{"+V"}</button>
+                <button title="Add audio track" onclick={link.callback(|_|Msg::AddTimelineTrack("audio"))}>{"+A"}</button>
                 <div class="space"/>
                 {tool("Zoom out","minus",zoom==1,link.callback(move |_|Msg::Zoom(zoom/2)))}
                 <span class="zoom">{format!("{zoom}×")}</span>
                 {tool("Zoom in","add",zoom==8||total==0,link.callback(move |_|Msg::Zoom(zoom*2)))}
+            </div>
+            <div class="mt-wrap">
+            <div class="mt-headers">
+                <div class="mt-ruler-spacer"/>
+                {for (2..=v_count).rev().map(|n| {
+                    let tid = format!("V{n}");
+                    let (f_hid, f_mut, f_sol) = flag_of(&tid).map_or((false, false, false), |f| (f.hidden, f.muted, f.solo));
+                    let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
+                    let (t_h, t_m, t_s) = (tid.clone(), tid.clone(), tid.clone());
+                    html!{
+                        <div class="mt-head">
+                            <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
+                            {header_btn("V", format!("Toggle {tid} visibility"), f_hid, link.callback(move |_| Msg::ToggleTrackFlag(t_h.clone(), "hidden")))}
+                            {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
+                            {header_btn("S", format!("Solo {tid}"), f_sol, link.callback(move |_| Msg::ToggleTrackFlag(t_s.clone(), "solo")))}
+                            if can_rm && n == v_count {
+                                {header_btn("×", format!("Remove empty track {tid}"), false, link.callback(|_| Msg::RemoveTimelineTrack("video")))}
+                            }
+                        </div>
+                    }
+                })}
+                <div class="mt-head mt-head-v1">
+                    <span class="mt-label">{"V1"}</span>
+                    {header_btn("V", "Toggle V1 visibility".into(), v1_flag.is_some_and(|f| f.hidden), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "hidden")))}
+                    {header_btn("M", "Mute V1".into(), v1_flag.is_some_and(|f| f.muted), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "muted")))}
+                    {header_btn("S", "Solo V1".into(), v1_flag.is_some_and(|f| f.solo), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "solo")))}
+                </div>
+                <div class="mt-head">
+                    <button class="mt-label" title="Edit titles and subtitles" onclick={link.callback(|_| Msg::Panel(Some(Panel::Text)))}>{"T1"}</button>
+                    {header_btn("V", "Toggle T1 captions visibility".into(), t1_flag.is_some_and(|f| f.hidden), link.callback(|_| Msg::ToggleTrackFlag("T1".into(), "hidden")))}
+                </div>
+                {for (1..=a_count).map(|n| {
+                    let tid = format!("A{n}");
+                    let (f_mut, f_sol) = flag_of(&tid).map_or((false, false), |f| (f.muted, f.solo));
+                    let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
+                    let (t_m, t_s) = (tid.clone(), tid.clone());
+                    html!{
+                        <div class="mt-head">
+                            <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
+                            {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
+                            {header_btn("S", format!("Solo {tid}"), f_sol, link.callback(move |_| Msg::ToggleTrackFlag(t_s.clone(), "solo")))}
+                            if can_rm && n == a_count {
+                                {header_btn("×", format!("Remove empty track {tid}"), false, link.callback(|_| Msg::RemoveTimelineTrack("audio")))}
+                            }
+                        </div>
+                    }
+                })}
             </div>
             <div class="scroll">
             <div class="track" ref={self.timeline_track.clone()} style={format!("width:{}%",zoom*100)}>
@@ -194,7 +313,8 @@ impl App {
                 })}
                 <input class="scrub" type="range" aria-label="Playhead" min="0" max={scale.to_string()} step="1" value={track.position.to_string()} disabled={total==0}
                     oninput={link.callback(|e:InputEvent|Msg::Seek(e.target_unchecked_into::<HtmlInputElement>().value_as_number() as u64))}/>
-                <div class="lane">
+                {for (2..=v_count).rev().map(|n| render_layer_bars(&format!("V{n}"), "overlay"))}
+                <div class="lane mt-v1">
                 if empty {<span>{if total==0{"Add a video to start editing"}else{"Studio mix and captions"}}</span>}
                 {for track.clips.iter().enumerate().map(|(idx,c)|{
                     let s=&self.sources[c.source];
@@ -219,7 +339,27 @@ impl App {
                     </button>}
                 })}
                 </div>
+                <div class="mt-lane mt-text">
+                    {for self.text_cues.iter().map(|cue| {
+                        let start = cue.start_ms.min(scale);
+                        let end = cue.end_ms.min(scale);
+                        let width = ((end.saturating_sub(start)) as f64 / scale as f64 * 100.).max(1.2);
+                        let left = start as f64 / scale as f64 * 100.;
+                        let at = cue.start_ms;
+                        let hidden = crate::browser::cue_hidden(&cue.id) || t1_flag.is_some_and(|f| f.hidden);
+                        html!{
+                            <button class={classes!("mt-bar", "mt-bar-text", hidden.then_some("hidden"))}
+                                style={format!("left:{left}%;width:{width}%")}
+                                title={format!("{} · {}–{}", cue.text, time(cue.start_ms), time(cue.end_ms))}
+                                onclick={link.callback(move |_| Msg::Seek(at))}>
+                                <span>{&cue.text}</span>
+                            </button>
+                        }
+                    })}
+                </div>
+                {for (1..=a_count).map(|n| render_layer_bars(&format!("A{n}"), "audio"))}
                 <div class="needle" style={format!("left:{cursor}%")}/>
+            </div>
             </div>
             </div>
             <div class="trim">

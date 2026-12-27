@@ -57,6 +57,16 @@ extern "C" {
     pub fn has_layers() -> bool;
     #[wasm_bindgen(js_namespace = media, js_name = layerDuration)]
     pub fn layer_duration() -> f64;
+    #[wasm_bindgen(js_namespace = media, js_name = layerSummary)]
+    pub fn layer_summary() -> String;
+    #[wasm_bindgen(js_namespace = media, js_name = addTrack)]
+    pub fn add_track(kind: &str);
+    #[wasm_bindgen(js_namespace = media, js_name = removeTrack)]
+    pub fn remove_track(kind: &str);
+    #[wasm_bindgen(js_namespace = media, js_name = toggleTrackFlag)]
+    pub fn toggle_track_flag(track_id: &str, flag: &str);
+    #[wasm_bindgen(js_namespace = media, js_name = captionsHidden)]
+    pub fn captions_hidden() -> bool;
     #[wasm_bindgen(js_namespace = media, js_name = cueLocked)]
     pub fn cue_locked(id: &str) -> bool;
     #[wasm_bindgen(js_namespace = media, js_name = cueHidden)]

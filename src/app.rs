@@ -134,6 +134,11 @@ pub enum Msg {
     ToggleMarker,
     SeekMarker(String),
     RemoveMarker(String),
+    FrameStep(i64),
+    ToggleSnap,
+    AddTimelineTrack(&'static str),
+    RemoveTimelineTrack(&'static str),
+    ToggleTrackFlag(String, &'static str),
 }
 
 pub struct App {
@@ -179,6 +184,7 @@ pub struct App {
     pub manga_provider_busy: bool,
     pub timeline_track: NodeRef,
     pub markers: Vec<crate::project::TimelineMarker>,
+    pub snap: bool,
     trim_drag: Option<TrimDrag>,
     _keys: EventListener,
     _pointer_move: EventListener,
@@ -237,6 +243,8 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
         " " if tag != "BUTTON" => Some(Msg::Play),
         "s" => Some(Msg::Edit(Edit::Split)),
         "m" => Some(Msg::ToggleMarker),
+        "," => Some(Msg::FrameStep(-1)),
+        "." => Some(Msg::FrameStep(1)),
         "delete" | "backspace" => Some(Msg::Edit(Edit::Remove)),
         "arrowleft" => Some(Msg::Step(-1)),
         "arrowright" => Some(Msg::Step(1)),
@@ -285,11 +293,56 @@ impl App {
     }
 
     pub fn active_text(&self) -> impl Iterator<Item = &crate::project::TextCue> {
-        self.text_cues.iter().filter(|cue| {
-            !crate::browser::cue_hidden(&cue.id)
+        let hide_all = crate::browser::captions_hidden();
+        self.text_cues.iter().filter(move |cue| {
+            !hide_all
+                && !crate::browser::cue_hidden(&cue.id)
                 && cue.start_ms <= self.editor.track.position
                 && self.editor.track.position < cue.end_ms
         })
+    }
+
+    fn snap_time(&self, raw: u64, total: u64) -> u64 {
+        if !self.snap || total == 0 {
+            return raw.min(total);
+        }
+        let threshold = (total / 80).clamp(40, 250);
+        let mut best = raw.min(total);
+        let mut best_dist = threshold + 1;
+        let mut consider = |point: u64| {
+            let d = point.abs_diff(raw);
+            if d < best_dist {
+                best_dist = d;
+                best = point.min(total);
+            }
+        };
+        consider(0);
+        consider(total);
+        let mut offset = 0;
+        for c in &self.editor.track.clips {
+            offset += c.duration();
+            consider(offset);
+        }
+        for m in &self.markers {
+            consider(m.at_ms);
+        }
+        for cue in &self.text_cues {
+            consider(cue.start_ms);
+            consider(cue.end_ms);
+        }
+        if let Ok(summary) = serde_json::from_str::<serde_json::Value>(&crate::browser::layer_summary()) {
+            if let Some(items) = summary.get("items").and_then(|v| v.as_array()) {
+                for item in items {
+                    if let Some(s) = item.get("start").and_then(|v| v.as_u64()) {
+                        consider(s);
+                    }
+                    if let Some(e) = item.get("end").and_then(|v| v.as_u64()) {
+                        consider(e);
+                    }
+                }
+            }
+        }
+        best
     }
 
     fn install_agent_project(&mut self, project: Project) -> Result<(), String> {
@@ -482,6 +535,7 @@ impl Component for App {
             manga_provider_busy: false,
             timeline_track: NodeRef::default(),
             markers: vec![],
+            snap: true,
             trim_drag: None,
             _keys: keys,
             _pointer_move: pointer_move,
@@ -574,9 +628,20 @@ impl Component for App {
             return false;
         }
         let mix_duration = if self.editor.track.clips.is_empty()
-            && matches!(msg, Seek(_) | Step(_) | Play | Tick | Ended)
+            && matches!(msg, Seek(_) | Step(_) | FrameStep(_) | Play | Tick | Ended)
         {
             self.duration()
+        } else {
+            0
+        };
+        let snap_seek = matches!(msg, Seek(_));
+        let track_total = if snap_seek { self.duration() } else { 0 };
+        let snapped_target = if let Seek(t) = msg {
+            if t == u64::MAX {
+                track_total
+            } else {
+                self.snap_time(t, track_total)
+            }
         } else {
             0
         };
@@ -1762,14 +1827,49 @@ impl Component for App {
                     self.project_revision = self.project_revision.saturating_add(1);
                 }
             }
-            Seek(t) if track.clips.is_empty() => track.position = t.min(mix_duration),
+            Seek(_) if track.clips.is_empty() => track.position = snapped_target.min(mix_duration),
             Step(n) if track.clips.is_empty() => {
                 track.position = track
                     .position
                     .saturating_add_signed(n * self.settings.step as i64 * 1000)
                     .min(mix_duration)
             }
-            Seek(t) => track.seek(t),
+            FrameStep(n) => {
+                let frame_ms = (1000.0 / self.settings.effective().fps.max(1) as f64).round() as i64;
+                let max_t = if track.clips.is_empty() {
+                    mix_duration
+                } else {
+                    track.duration()
+                };
+                let next = track.position.saturating_add_signed(n * frame_ms.max(1)).min(max_t);
+                if track.clips.is_empty() {
+                    track.position = next;
+                } else {
+                    track.seek(next);
+                }
+            }
+            ToggleSnap => {
+                self.snap = !self.snap;
+                return true;
+            }
+            AddTimelineTrack(kind) => {
+                crate::browser::add_track(kind);
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
+            }
+            RemoveTimelineTrack(kind) => {
+                crate::browser::remove_track(kind);
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.sync();
+                return true;
+            }
+            ToggleTrackFlag(track_id, flag) => {
+                crate::browser::toggle_track_flag(&track_id, flag);
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.sync();
+                return true;
+            }
+            Seek(_) => track.seek(snapped_target),
             Step(n) => track.seek(
                 track
                     .position

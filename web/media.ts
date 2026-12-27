@@ -15,7 +15,17 @@ import { browse, pageFiles } from './chapters'
 import { agent, local } from './local'
 import { studio } from './studio'
 import { scenesFor } from './composition'
-import { lengthOf, layers, restore, empty, install, type Layers } from './layers'
+import {
+  lengthOf,
+  layers,
+  restore,
+  empty,
+  install,
+  layerTrackId,
+  videoTrackCount,
+  audioTrackCount,
+  type Layers,
+} from './layers'
 import { encode } from './export'
 import sample from './stillwater.mp4?inline'
 let chapterJob: AbortController | undefined
@@ -164,6 +174,70 @@ export const media = {
   cueLocked: (id: string) => layers.locked.includes(id),
   cueHidden: (id: string) => layers.hidden.includes(id),
   layerDuration: () => lengthOf(layers.tracks.filter((t) => !t.panel)),
+  layerSummary() {
+    const items = layers.tracks
+      .filter((t) => !t.panel)
+      .map((t) => {
+        const meta = layers.library.get(t.assetId)
+        return {
+          id: t.id,
+          name: meta?.file.name ?? 'Layer',
+          kind: meta?.kind ?? 'audio',
+          trackId: layerTrackId(layers, t),
+          start: t.start,
+          end: t.start + t.to - t.from,
+          muted: !!t.muted,
+          solo: !!t.solo,
+          hidden: !!t.hidden,
+          locked: t.locked,
+        }
+      })
+    return JSON.stringify({
+      items,
+      flags: layers.trackFlags ?? {},
+      videoTracks: videoTrackCount(layers),
+      audioTracks: audioTrackCount(layers),
+    })
+  },
+  addTrack(kind: string) {
+    if (kind === 'video') layers.videoTracks = Math.min(64, videoTrackCount(layers) + 1)
+    if (kind === 'audio') layers.audioTracks = Math.min(64, audioTrackCount(layers) + 1)
+  },
+  removeTrack(kind: string) {
+    if (kind === 'video') {
+      const count = videoTrackCount(layers)
+      const highestUsed = Math.max(
+        2,
+        ...layers.tracks
+          .filter((t) => layers.library.get(t.assetId)?.kind === 'overlay')
+          .map((t) => (t.lane ?? 0) + 2),
+      )
+      if (count > highestUsed) {
+        delete layers.trackFlags?.['V' + count]
+        layers.videoTracks = count - 1
+      }
+    } else if (kind === 'audio') {
+      const count = audioTrackCount(layers)
+      const highestUsed = Math.max(
+        2,
+        ...layers.tracks
+          .filter((t) => layers.library.get(t.assetId)?.kind === 'audio')
+          .map((t) => (t.lane ?? 0) + 1),
+      )
+      if (count > highestUsed) {
+        delete layers.trackFlags?.['A' + count]
+        layers.audioTracks = count - 1
+      }
+    }
+  },
+  toggleTrackFlag(trackId: string, flag: string) {
+    if (!['muted', 'solo', 'hidden'].includes(flag) || !/^[VTA][1-9]\d?$/.test(trackId)) return
+    const flags = (layers.trackFlags ??= {})
+    const entry = (flags[trackId] ??= {})
+    const key = flag as 'muted' | 'solo' | 'hidden'
+    entry[key] = !entry[key]
+  },
+  captionsHidden: () => !!layers.trackFlags?.T1?.hidden,
   finishOpen,
   hasLayers: () => layers.library.size > 0,
   probe,

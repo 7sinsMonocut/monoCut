@@ -14,6 +14,9 @@ The clock shows minutes, seconds and hundredths. Zoom changes the ruler scale. S
 - **In** and **Out** are positions in the original file in seconds. Type a value such as `1.250`, then leave the field. **Set in** or **Set out** uses the current frame position.
 - **Restore full clip** resets the selected copy to the complete original range. Delete adjacent copies if needed.
 - **Marker** (or `M`) pins the current playhead time on the ruler. Click a marker pin or chip to jump back to it, or remove it from the marker strip. Markers are saved inside the `.monocut` project.
+- Use **+V** and **+A** to add as many video overlay (`V2`, `V3`, …) or audio (`A1`, `A2`, …) tracks as needed alongside **V1** (primary video) and **T1** (titles/subtitles). Empty extra tracks can be removed with **×**.
+- Each track header offers **V** (hide/show visual track), **M** (mute audio), and **S** (solo audio) toggles that apply to both live preview and export.
+- **Snap** (enabled by default) snaps playhead seeks near clip edges, markers, cues, and layer edges. Use **<** / **>** in the transport (or `,` / `.`) to step by one frame.
 - Use the left and right buttons to move a clip one place. Duplicate inserts a copy immediately after it. Mute affects only the selected copy.
 - Delete removes a timeline item. The media library and original files stay intact.
 - **New project** asks before clearing the timeline, library and undo history.
@@ -22,6 +25,7 @@ The clock shows minutes, seconds and hundredths. Zoom changes the ruler scale. S
 | --- | --- |
 | Space | Play or pause with focus on the editor or ruler |
 | Left / Right | Seek by the configured 1, 5 or 10 seconds |
+| , / . | Step backward or forward one frame |
 | S | Split |
 | M | Add or remove marker at playhead |
 | Delete / Backspace | Remove selection |

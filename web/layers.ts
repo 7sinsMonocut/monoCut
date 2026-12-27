@@ -3,6 +3,11 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
 
 export type Kind = 'audio' | 'overlay' | 'font'
+export interface TrackFlags {
+  muted?: boolean
+  solo?: boolean
+  hidden?: boolean
+}
 export interface Layer {
   id: string
   assetId: string
@@ -14,6 +19,8 @@ export interface Layer {
   locked: boolean
   muted?: boolean
   solo?: boolean
+  hidden?: boolean
+  lane?: number
   x: number
   y: number
   width: number
@@ -49,6 +56,9 @@ export interface Layers {
   visual: 'off' | 'wave' | 'spectrum' | 'pulse'
   blur: number
   color?: ColorGrade
+  trackFlags?: Record<string, TrackFlags>
+  videoTracks?: number
+  audioTracks?: number
   captions: boolean
   karaoke: boolean
   styles: { name: string; style: Style }[]
@@ -57,10 +67,43 @@ export interface Layers {
   library: Map<string, LibraryItem>
 }
 export const neutralColor = (): ColorGrade => ({ brightness: 1, contrast: 1, saturation: 1 })
+export function layerTrackId(data: Layers, t: Layer) {
+  const kind = data.library.get(t.assetId)?.kind
+  const lane = t.lane ?? 0
+  return kind === 'overlay' ? 'V' + (lane + 2) : 'A' + (lane + 1)
+}
+function hasAnySolo(data: Layers) {
+  return (
+    data.tracks.some((row) => !row.panel && row.solo) ||
+    Object.values(data.trackFlags ?? {}).some((flag) => flag.solo)
+  )
+}
 export function isAudible(data: Layers, t: Layer) {
   if (t.muted || t.gain <= 0) return false
-  const hasSolo = data.tracks.some((row) => !row.panel && row.solo)
-  return !hasSolo || !!t.solo
+  const flag = data.trackFlags?.[layerTrackId(data, t)]
+  if (flag?.muted) return false
+  if (hasAnySolo(data)) return !!t.solo || !!flag?.solo
+  return true
+}
+export function primaryAudible(data: Layers, clipMuted: boolean) {
+  if (clipMuted) return false
+  const flag = data.trackFlags?.V1
+  if (flag?.muted) return false
+  if (hasAnySolo(data)) return !!flag?.solo
+  return true
+}
+export function isVisible(data: Layers, t: Layer) {
+  if (t.hidden) return false
+  return !data.trackFlags?.[layerTrackId(data, t)]?.hidden
+}
+export function primaryVisible(data: Layers) {
+  return !data.trackFlags?.V1?.hidden
+}
+export function captionsVisible(data: Layers) {
+  return !data.trackFlags?.T1?.hidden
+}
+export function trackFlag(data: Layers, trackId: string): TrackFlags {
+  return data.trackFlags?.[trackId] ?? {}
 }
 export function filterCss(data: Layers, heightPx: number, includeBlur: boolean) {
   const parts: string[] = []
@@ -73,6 +116,18 @@ export function filterCss(data: Layers, heightPx: number, includeBlur: boolean) 
   }
   return parts.join(' ')
 }
+export function videoTrackCount(data: Layers) {
+  let max = Math.max(2, data.videoTracks ?? 2)
+  for (const t of data.tracks)
+    if (data.library.get(t.assetId)?.kind === 'overlay') max = Math.max(max, (t.lane ?? 0) + 2)
+  return Math.min(64, max)
+}
+export function audioTrackCount(data: Layers) {
+  let max = Math.max(2, data.audioTracks ?? 2)
+  for (const t of data.tracks)
+    if (data.library.get(t.assetId)?.kind === 'audio') max = Math.max(max, (t.lane ?? 0) + 1)
+  return Math.min(64, max)
+}
 export function empty(): Layers {
   return {
     version: 1,
@@ -80,6 +135,9 @@ export function empty(): Layers {
     visual: 'off',
     blur: 0,
     color: neutralColor(),
+    trackFlags: {},
+    videoTracks: 2,
+    audioTracks: 2,
     captions: true,
     karaoke: false,
     styles: [],
@@ -134,6 +192,8 @@ export async function addFile(
         locked: false,
         muted: false,
         solo: false,
+        hidden: false,
+        lane: 0,
         x: 50,
         y: 50,
         width: 50,
@@ -160,6 +220,10 @@ export function validateLayers(data: Layers) {
         !valid(data.color.brightness, 0.1, 3) ||
         !valid(data.color.contrast, 0.1, 3) ||
         !valid(data.color.saturation, 0, 3))) ||
+    (data.trackFlags !== undefined &&
+      (!data.trackFlags || typeof data.trackFlags !== 'object' || Array.isArray(data.trackFlags))) ||
+    (data.videoTracks !== undefined && (!Number.isSafeInteger(data.videoTracks) || !valid(data.videoTracks, 1, 64))) ||
+    (data.audioTracks !== undefined && (!Number.isSafeInteger(data.audioTracks) || !valid(data.audioTracks, 1, 64))) ||
     !['off', 'wave', 'spectrum', 'pulse'].includes(data.visual) ||
     typeof data.captions !== 'boolean' ||
     typeof data.karaoke !== 'boolean' ||
@@ -202,6 +266,8 @@ export function validateLayers(data: Layers) {
       typeof t.locked !== 'boolean' ||
       (t.muted !== undefined && typeof t.muted !== 'boolean') ||
       (t.solo !== undefined && typeof t.solo !== 'boolean') ||
+      (t.hidden !== undefined && typeof t.hidden !== 'boolean') ||
+      (t.lane !== undefined && (!Number.isSafeInteger(t.lane) || !valid(t.lane, 0, 63))) ||
       ![t.from, t.to, t.start, t.fade].every(Number.isSafeInteger) ||
       !valid(t.start, 0, 86400000) ||
       !valid(t.from, 0, t.to - 1) ||
@@ -223,6 +289,7 @@ export async function restore(project: Project, assets: Map<string, File>) {
     ...empty(),
     ...((raw as Partial<Layers>) ?? {}),
     color: { ...neutralColor(), ...((raw as Partial<Layers>)?.color ?? {}) },
+    trackFlags: { ...((raw as Partial<Layers>)?.trackFlags ?? {}) },
     library: new Map(),
   }
   for (const a of project.assets)

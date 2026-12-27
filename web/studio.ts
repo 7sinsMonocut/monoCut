@@ -7,6 +7,8 @@ import {
   neutralColor,
   validateLayers,
   lengthOf,
+  videoTrackCount,
+  audioTrackCount,
   type Layers,
   type Kind,
   type Style,
@@ -197,6 +199,31 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
       box.append(
         row(
           el('b', i + 1 + ' · ' + item.file.name),
+          select(
+            'Track',
+            String(t.lane ?? 0),
+            item.kind === 'overlay'
+              ? Array.from({ length: Math.max(1, videoTrackCount(data) - 1) }, (_, idx): [string, string] => [
+                  String(idx),
+                  'V' + (idx + 2),
+                ])
+              : Array.from({ length: audioTrackCount(data) }, (_, idx): [string, string] => [
+                  String(idx),
+                  'A' + (idx + 1),
+                ]),
+            (v) => {
+              t.lane = Number(v)
+              refresh()
+            },
+          ),
+          ...(item.kind === 'overlay'
+            ? [
+                check('Hide', !!t.hidden, (v) => {
+                  t.hidden = v
+                  refresh()
+                }),
+              ]
+            : []),
           check('Mute', !!t.muted, (v) => {
             t.muted = v
             refresh()

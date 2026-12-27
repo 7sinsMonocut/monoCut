@@ -87,14 +87,32 @@ aside { display: flex; flex-direction: column; border-right: 1px solid var(--lin
 .tools { border-bottom: 1px solid var(--line); gap: 4px; min-height: 54px; }
 .tools h2 { margin-right: 6px; }
 .zoom { width: 29px; text-align: center; }
-.scroll { margin: 0 23px; overflow-x: auto; overflow-y: hidden; padding: 3px 6px 0; }
+.scroll { margin: 0; overflow-x: auto; overflow-y: hidden; padding: 0 6px 0; flex: 1; min-width: 0; }
+.mt-wrap { display: flex; max-height: 250px; overflow-y: auto; overflow-x: hidden; margin: 0 16px; border-bottom: 1px solid var(--line); }
+.mt-headers { width: 128px; flex: 0 0 128px; background: #101010; border-right: 1px solid var(--line); z-index: 2; }
+.mt-ruler-spacer { height: 44px; border-bottom: 1px solid var(--line); }
+.mt-head { display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 5px; border-bottom: 1px solid #242424; }
+.mt-head-v1 { height: 52px; }
+.mt-label { font: 10px var(--mono); color: #ddd; min-height: 20px; padding: 0 4px; border: 0; margin-right: auto; justify-content: flex-start; }
+.trk-btn { min-height: 19px; width: 19px; padding: 0; font: 9px var(--mono); border: 1px solid #333; border-radius: 3px; color: #aaa; background: #181818; }
+.trk-btn[aria-pressed=true] { background: #eaeaea; color: #0b0b0b; border-color: #eaeaea; font-weight: 700; }
+.mt-lane { position: relative; height: 28px; background: #161616; border-bottom: 1px solid #242424; overflow: hidden; }
+.mt-video { background: #181818; }
+.mt-text { background: #141414; }
+.mt-v1 { height: 52px; margin-top: 0; border-radius: 0; border-bottom: 1px solid #242424; }
+.mt-bar { position: absolute; top: 3px; bottom: 3px; min-height: 0; padding: 0 6px; border-radius: 4px; border: 1px solid #555; background: #2c2c2c; color: #f0f0f0; font: 10px var(--mono); justify-content: flex-start; overflow: hidden; }
+.mt-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-bar-text { background: #232323; border-style: dashed; border-color: #666; }
+.mt-bar.muted, .mt-bar.hidden { opacity: 0.35; }
+.mt-bar.solo { border-color: #fff; background: #3c3c3c; }
+.mt-bar.clipped { border-right: 3px solid #ddd; }
 .track { position: relative; }
-.ruler { display: flex; height: 44px; padding-top: 8px; color: #999; font: 10px var(--mono); }
+.ruler { display: flex; height: 44px; padding-top: 8px; color: #999; font: 10px var(--mono); border-bottom: 1px solid var(--line); }
 .ruler span { flex: 1; min-width: 0; padding-left: 7px; overflow: hidden; background: linear-gradient(#555,#555) bottom left/1px 11px no-repeat,
   repeating-linear-gradient(90deg,#414141 0 1px, transparent 1px 20%) bottom left/100% 6px no-repeat; }
 .scrub { position: absolute; top: 0; left: -7px; width: calc(100% + 14px); margin: 0; height: 45px; opacity: 0; cursor: ew-resize; z-index: 1; }
-.lane { display: flex; align-items: center; height: clamp(70px,10vh,123px); margin-top: 6px; background: #1d1d1d; border-radius: 6px; }
-.lane > span { width: 100%; text-align: center; color: #939393; font-size: 13px; line-height: 68px; }
+.lane { display: flex; align-items: center; height: 52px; margin-top: 0; background: #1d1d1d; border-radius: 0; }
+.lane > span { width: 100%; text-align: center; color: #939393; font-size: 13px; line-height: 52px; }
 .clip { position: relative; border-color: #555; height: 100%; background-size: 100% 100%, auto 100%; background-repeat: repeat-x; font-size: 12px; overflow: hidden;
   justify-content: start; align-items: end; padding: 0; min-width: 0; }
 .clip span { padding: 7px 11px; }
@@ -230,7 +248,11 @@ p { font-size: 13px; color: #bbb; margin: 16px 0; line-height: 1.6; overflow-wra
   .tools { gap: 0; padding: 0 6px; overflow: auto; }
   .tools button { padding: 0 6px; gap: 5px; }
   .timeline { flex: 1; }
-  .scroll { margin: 0 9px; }
+  .scroll { margin: 0; }
+  .mt-wrap { margin: 0 6px; max-height: 200px; }
+  .mt-headers { width: 92px; flex: 0 0 92px; }
+  .mt-head { gap: 2px; padding: 0 3px; }
+  .trk-btn { min-height: 18px; width: 17px; }
   .ruler span { overflow: visible; }
   .ruler span:nth-child(even) { color: transparent; }
   .ruler span:last-child { overflow: hidden; }

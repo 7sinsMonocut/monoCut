@@ -10,7 +10,19 @@ import {
   canEncodeAudio,
   type Input,
 } from 'mediabunny'
-import { type Layers, filterCss, isAudible, layers, lengthOf, openInput, tracksFor } from './layers'
+import {
+  type Layers,
+  captionsVisible,
+  filterCss,
+  isAudible,
+  isVisible,
+  layers,
+  lengthOf,
+  openInput,
+  primaryAudible,
+  primaryVisible,
+  tracksFor,
+} from './layers'
 import type { TextCue } from './project'
 import { Composite, mix, rate, visualize, type Sound, type Picture } from './mixer'
 import { SceneRenderer, type Scene } from './scenes'
@@ -130,8 +142,10 @@ export async function encode(
         video = await input.getPrimaryVideoTrack()
       if (!video || !(await video.canDecode())) throw Error('Cannot decode a video source.')
       const range = { start: elapsed, from: c.start, to: c.end, gain: 1, fade: 0 }
-      pictures.push({ ...range, video, x: 50, y: 50, width: 100, opacity: 1, primary: true })
-      const audio = !c.muted && (await input.getPrimaryAudioTrack())
+      if (primaryVisible(data)) {
+        pictures.push({ ...range, video, x: 50, y: 50, width: 100, opacity: 1, primary: true })
+      }
+      const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
       if (audio) sounds.push({ ...range, audio })
       elapsed += c.end - c.start
     }
@@ -139,10 +153,10 @@ export async function encode(
       signal.throwIfAborted()
       const item = data.library.get(t.assetId)!,
         input = source(item.file)
-      if (item.kind === 'overlay') {
+      if (item.kind === 'overlay' && isVisible(data, t)) {
         const video = await input.getPrimaryVideoTrack()
         if (!video) throw Error('Missing video layer.')
-        pictures.push({ ...t, video, z })
+        pictures.push({ ...t, video, z: z + (t.lane ?? 0) * 1000 })
       }
       const audio = isAudible(data, t) && (await input.getPrimaryAudioTrack())
       if (audio) sounds.push({ ...t, audio })
@@ -150,7 +164,7 @@ export async function encode(
     for (const sound of sounds)
       if (!(await sound.audio.canDecode()))
         throw Error('Cannot decode audio. Mute that track or convert it to WAV.')
-    const cues = plan.textCues.filter((c) => !data.hidden.includes(c.id))
+    const cues = captionsVisible(data) ? plan.textCues.filter((c) => !data.hidden.includes(c.id)) : []
     for (const s of scenes) {
       s.keys.sort((a, b) => a.atMs - b.atMs)
       if (data.captions && s.narration.trim())
