@@ -1,6 +1,6 @@
 # monoCut release plan
 
-**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls, versioned built-in plugin registry, local Agent Control, timed text and subtitles, and direct clip-edge trimming are implemented. Agent Control starts disabled and requires an explicit local setting. Cross-device archive checks and validation hardening remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
+**Current release:** v0.1.0. **v0.2 is in preview.** The portable project model, archive read/write, editor Open/Save/Close controls, versioned built-in plugin registry, local Agent Control, timed text and subtitles, and direct clip-edge trimming are implemented. Agent Control starts disabled and requires an explicit local setting. Cross-device archive checks and validation hardening remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
 
 ## Before starting v0.2
 
@@ -39,7 +39,7 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 
 | Release | Module | What becomes possible |
 | --- | --- | --- |
-| v0.3 | **Plugin 2 — Manga Recap core** | **In progress:** local image-page import, project-contained page bytes, bounded source views, editable gutter suggestions, narration cues, and saved composition/focus-keyframe data. Remaining: compose still panels in preview/export and complete layout controls. |
+| v0.3 | **Plugin 2 — Manga Recap core** | **In progress:** local image-page import, project-contained page bytes, bounded source views, editable gutter suggestions, narration cues, and saved composition/focus-keyframe data. Approved panels can be exported. Remaining work includes live composition preview and layout controls. |
 | v0.3.1 | Manga provider adapters | **Partial:** MangaDex search links and project chapter bookmarks for MangaDex, Asura Scans and Comix. Keep manual local import available. Inline chapter lists and downloads require an authorized route that works from the app origin. |
 | v0.3.2 | Text and typography | **Partial:** per-cue layout, system fonts, alignment, color, outline, box and screen position are saved and exported. Custom named style library and local font imports remain. |
 | v0.3.3 | Subtitle editing | **Partial:** edit cue text/times, split, merge with next, shift all, find/replace, inspect overlap warnings, and retain cue style overrides. Multi-select, track locks and richer timing tools remain. |

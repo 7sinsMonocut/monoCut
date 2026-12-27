@@ -119,7 +119,7 @@ impl Track {
                 self.position = self.offset(self.selected);
             }
             Edit::Duplicate => {
-                self.clips.insert(i + 1, c.clone());
+                self.clips.insert(i + 1, Clip { id: fresh_id("clip"), ..c });
                 self.select(i + 1);
             }
             Edit::Move(to) if to < self.clips.len() => {

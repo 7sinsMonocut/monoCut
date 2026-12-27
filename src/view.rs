@@ -112,7 +112,7 @@ impl App {
                     if self.loading && !self.sources.is_empty() {<p>{"Opening video…"}</p>}
                     </div>
                     <div class="foot"><span class="dot"/>{"Local session"}<div class="space"/>
-                    <button class="text" disabled={self.loading||(self.sources.is_empty()&&self.manga.pages.is_empty())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
+                    <button class="text" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
                 </aside>
                 <section class="monitor">
                     <div class="bar"><h2>{icon("monitor")}{"Preview"}</h2><div class="space"/>
@@ -398,7 +398,7 @@ impl App {
                     </select></label>
                 </div>
                 <div class="manga-actions">
-                    <label class="manga-check">{"Blur same-page background"}<input type="checkbox" checked={self.manga.composition.blur_background} onchange={link.callback(|e:Event|Msg::MangaBlur(e.target_unchecked_into::<HtmlInputElement>().checked()))}/></label>
+                    <label class="manga-check">{"Blur panel background"}<input type="checkbox" checked={self.manga.composition.blur_background} onchange={link.callback(|e:Event|Msg::MangaBlur(e.target_unchecked_into::<HtmlInputElement>().checked()))}/></label>
                     <label>{"Blur strength"}<input type="range" min="0" max="48" step="1" value={self.manga.composition.blur_radius.to_string()} oninput={link.callback(|e:InputEvent|Msg::MangaBlurRadius(e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
                 </div>
                 if self.manga.pages.is_empty() {

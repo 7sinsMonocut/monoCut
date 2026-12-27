@@ -2,7 +2,7 @@
 
 A small, single-track editor for short videos. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
 
-[Download monoCut v0.1.0](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut with the built-in Stillwater sample](docs/editor.png)
 
@@ -18,6 +18,8 @@ A small, single-track editor for short videos. Rust handles the timeline, edit h
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
 The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad edition is a progressive web app. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
+
+For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
 
 ## First cut
 

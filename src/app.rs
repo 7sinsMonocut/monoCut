@@ -508,6 +508,7 @@ impl Component for App {
         {
             return false;
         }
+        if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {return false;}
         let track = &mut self.editor.track;
         match msg {
             Error(e) => {
@@ -757,11 +758,11 @@ impl Component for App {
                 let Some(drag) = self.trim_drag.as_ref() else {
                     return false;
                 };
-                let timeline_duration = track.duration();
+                let timeline_duration = drag.before.duration();
                 let Some(clip) = track.clips.get_mut(drag.index) else {
                     return false;
                 };
-                let delta = (x - drag.x) / drag.width * timeline_duration as f64 * self.zoom as f64;
+                let delta = (x - drag.x) / drag.width * timeline_duration as f64;
                 match drag.edge {
                     TrimEdge::In => {
                         let max_start = drag.end.saturating_sub(crate::timeline::MIN_CLIP);
@@ -862,7 +863,7 @@ impl Component for App {
                 let chapter_id=if create_chapter{crate::project::fresh_id("chapter")}else{self.manga.chapters[0].id.clone()};
                 if create_chapter{let title=if self.manga.chapters.is_empty(){"Imported pages".into()}else{format!("Chapter {}",self.manga.chapters.len()+1)};self.manga.chapters.push(Chapter{id:chapter_id.clone(),title,provider:"local".into(),source_url:String::new(),language:String::new(),reading_order:"top-to-bottom".into(),page_ids:vec![]});}
                 let chapter=self.manga.chapters.iter_mut().find(|c|c.id==chapter_id).unwrap();
-                let base=chapter.page_ids.len() as u32;
+                let base=self.manga.pages.iter().filter(|p|p.chapter_id==chapter_id).map(|p|p.order).max().map_or(0,|n|n.saturating_add(1));
                 for (i,item) in imported.into_iter().enumerate(){
                     let id=crate::project::fresh_id("page");let order=base+i as u32;
                     chapter.page_ids.push(id.clone());
@@ -875,14 +876,17 @@ impl Component for App {
                 let Some(page)=self.manga_pages.iter().find(|p|p.id==page_id) else{return false};
                 let url=page.url.clone();let min=self.manga.detection.minimum_gutter_px;let brightness=self.manga.detection.gutter_brightness;
                 let link=ctx.link().clone();spawn_local(async move{
-                    let result=crate::browser::detect_panels(&url,min,brightness).await
+                    let result=crate::browser::detect_panels(&page_id,&url,min,brightness).await
                         .map_err(|e|e.as_string().unwrap_or_else(||"Panel suggestions could not be generated.".into()))
                         .and_then(|v|serde_json::from_str::<Vec<MangaPanel>>(&v.as_string().unwrap_or_default()).map_err(|e|e.to_string()));
                     link.send_message(MangaDetected(page_id,result));
                 });return false;
             }
             MangaDetected(page_id,Ok(mut panels))=>{
-                self.manga.panels.retain(|p|p.page_id!=page_id||p.state!="suggested");
+                if !self.manga.pages.iter().any(|page|page.id==page_id){return false;}
+                self.manga.panels.retain(|p|p.page_id!=page_id||p.state!="suggested"
+                    ||self.manga.narration.iter().any(|cue|cue.panel_ids.contains(&p.id))
+                    ||self.manga.keyframes.iter().any(|key|key.panel_id==p.id));
                 for panel in &mut panels{panel.page_id=page_id.clone();}
                 self.manga.panels.extend(panels);self.project_revision=self.project_revision.saturating_add(1);return true;
             }
@@ -922,7 +926,7 @@ impl Component for App {
                 }return true;
             }
             MangaCrop(panel_id,shape)=>{if let Some(panel)=self.manga.panels.iter_mut().find(|p|p.id==panel_id){if matches!(shape.as_str(),"rectangle"|"square"|"circle"|"polygon"){panel.crop_shape=shape;self.project_revision=self.project_revision.saturating_add(1);}}return true;}
-            MangaRemovePanel(panel_id)=>{self.manga.panels.retain(|p|p.id!=panel_id);self.manga.narration.retain(|cue|!cue.panel_ids.contains(&panel_id));self.project_revision=self.project_revision.saturating_add(1);return true;}
+            MangaRemovePanel(panel_id)=>{self.manga.keyframes.retain(|key|key.panel_id!=panel_id);self.manga.panels.retain(|p|p.id!=panel_id);self.manga.narration.retain(|cue|!cue.panel_ids.contains(&panel_id));self.project_revision=self.project_revision.saturating_add(1);return true;}
             MangaAddFocus(panel_id)=>{
                 if let Some(panel)=self.manga.panels.iter().find(|p|p.id==panel_id){
                     let center_x=panel.polygon.iter().map(|p|p.x).sum::<f32>()/panel.polygon.len() as f32;
@@ -969,9 +973,12 @@ impl Component for App {
                 if let Some(asset_id)=asset.as_deref(){crate::browser::release_manga_page(asset_id);}
                 self.manga.pages.retain(|p|p.id!=page_id);self.manga.panels.retain(|p|p.page_id!=page_id);
                 let panel_ids:std::collections::HashSet<_>=self.manga.panels.iter().map(|p|p.id.as_str()).collect();
+                self.manga.keyframes.retain(|key|panel_ids.contains(key.panel_id.as_str()));
                 self.manga.narration.retain(|cue|!cue.panel_ids.iter().any(|id|!panel_ids.contains(id.as_str())));
                 for chapter in &mut self.manga.chapters{chapter.page_ids.retain(|id|id!=&page_id);}
                 if let Some(asset)=asset{self.manga_pages.retain(|p|p.id!=page_id&&p.asset_id!=asset);}
+                self.manga_page_start=self.manga_page_start.min(self.manga_pages.len().saturating_sub(1)/30*30);
+                self.project_revision+=1;
                 return true;
             }
             MangaPageWindow(delta)=>{
@@ -1083,10 +1090,9 @@ impl Component for App {
                 }
             }
             SaveProject => {
-                if self.sources.is_empty() && self.manga.pages.is_empty() {
+                if self.sources.is_empty() && self.manga.chapters.is_empty() && self.text_cues.is_empty() && !crate::browser::has_layers() {
                     return false;
                 }
-                self.project_revision += 1;
                 let project_metadata = serde_json::json!({
                     "projectId":self.project_id,
                     "revision":self.project_revision
@@ -1104,6 +1110,7 @@ impl Component for App {
                 if let Some(o) = payload.as_object_mut() {
                     o.insert("projectMetadata".into(), project_metadata);
                 }
+                self.release_output();
                 self.panel = Some(crate::app::Panel::Saving);
                 let link = ctx.link().clone();
                 spawn_local(async move {
@@ -1123,7 +1130,6 @@ impl Component for App {
                 return true;
             }
             SaveFinished(Ok(url)) => {
-                self.release_output();
                 self.download = url;
                 self.project_download = true;
                 self.subtitle_download = false;
@@ -1154,10 +1160,11 @@ impl Component for App {
                 return true;
             }
             ProjectOpened(Ok(json)) => {
-                self.agent_host = AgentControl::default();
-                self.agent_context.clear();
-                self.agent_input.clear();
-                self.agent_output.clear();
+                struct PendingOpen;
+                impl Drop for PendingOpen {
+                    fn drop(&mut self) { crate::browser::finish_open(false); }
+                }
+                let _pending = PendingOpen;
                 #[derive(serde::Deserialize)]
                 struct Opened {
                     project: Project,
@@ -1185,12 +1192,18 @@ impl Component for App {
                         .sources
                         .iter()
                         .zip(&video_assets)
-                        .any(|(source, asset)| source.id != asset.id)
+                        .any(|(source, asset)| source.id != asset.id || source.duration.abs_diff(asset.duration_ms)>100)
                 {
                     self.loading = false;
                     self.error = "Project media does not match its manifest.".into();
                     return true;
                 }
+                crate::browser::finish_open(true);
+                self.agent_host = AgentControl::default();
+                self.agent_context.clear();
+                self.agent_input.clear();
+                self.agent_output.clear();
+                self.playing=false;
                 for source in &self.sources {
                     crate::browser::release_source(&source.url, &source.thumb);
                 }
@@ -1246,6 +1259,7 @@ impl Component for App {
                 self.editor = Editor::default();
                 self.sources.clear();
                 self.manga=MangaProject::default();
+                self.manga_series.clear();self.manga_search.clear();self.new_manga_chapter=false;
                 self.manga_pages.clear();
                 self.manga_page_start=0;
                 self.text_cues.clear();

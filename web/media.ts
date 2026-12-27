@@ -8,9 +8,36 @@ const files = new Map<string, File>()
 const thumbnails = new Set<string>()
 let controller: AbortController | undefined
 let animation = 0
-const mangaViews = new Map<string,{url:string;thumb:string;name:string;width:number;height:number}>()
+type PageView={url:string;thumb:string;name:string;width:number;height:number}
+const mangaViews = new Map<string,PageView>()
+type Staged = {pages:Map<string,PageView>,sources:{url:string;thumb:string}[], assets:Map<string,File>}
+let pending:Staged|undefined
+function dropPages(views:Map<string,PageView>) {
+  for(const view of views.values()) {
+    URL.revokeObjectURL(view.url)
+    URL.revokeObjectURL(view.thumb)
+    files.delete(view.url)
+  }
+  views.clear()
+}
+function finishOpen(accept:boolean) {
+  if(!pending)return
+  const stage=pending
+  pending=undefined
+  if(!accept){
+    dropPages(stage.pages)
+    for(const source of stage.sources)releaseSource(source.url,source.thumb)
+    return
+  }
+  dropPages(mangaViews)
+  unregisterMangaFiles()
+  for(const [id,view] of stage.pages){
+    mangaViews.set(id,view)
+    registerMangaFile(id,stage.assets.get(id)!)
+  }
+}
 
-async function mangaView(file:File,id:string,meta:Record<string,unknown>={}) {
+async function mangaView(file:File,id:string,views=mangaViews) {
   const bitmap=await createImageBitmap(file)
   const imageWidth=bitmap.width,imageHeight=bitmap.height
   const canvas=document.createElement('canvas')
@@ -22,9 +49,9 @@ async function mangaView(file:File,id:string,meta:Record<string,unknown>={}) {
   if(!thumb) throw Error('Cannot create a manga page thumbnail.')
   const url=URL.createObjectURL(file),thumbnail=URL.createObjectURL(thumb)
   files.set(url,file)
-  mangaViews.set(id,{url,thumb:thumbnail,name:file.name,width:imageWidth,height:imageHeight})
-  registerMangaFile(id,file)
-  return {assetId:id,name:file.name,url,thumb:thumbnail,width:imageWidth,height:imageHeight,...meta}
+  views.set(id,{url,thumb:thumbnail,name:file.name,width:imageWidth,height:imageHeight})
+  if(views===mangaViews) registerMangaFile(id,file)
+  return {assetId:id,name:file.name,url,thumb:thumbnail,width:imageWidth,height:imageHeight}
 }
 
 function releaseSource(url:string,thumb:string) {
@@ -114,7 +141,7 @@ function preview(v: HTMLVideoElement, url: string, at: number, end: number, mute
 }
 
 export const media = {
-  probe, preview, forget, shareable, share,
+  finishOpen, hasLayers:()=>false, probe, preview, forget, shareable, share,
   async importManga(filesIn:File[]) {
     const pages=[]
     for(const file of filesIn) {
@@ -131,7 +158,7 @@ export const media = {
     if(view){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url);mangaViews.delete(assetId)}
     unregisterMangaFile(assetId)
   },
-  async detectPanels(url:string,minGutter:number,brightness:number) {
+  async detectPanels(pageId:string,url:string,minGutter:number,brightness:number) {
     const image=new Image();image.src=url
     await image.decode()
     const width=Math.min(160,image.naturalWidth)
@@ -180,12 +207,12 @@ export const media = {
     }
     const usable=cells.length?cells:[[0,0,width,height]]
     return JSON.stringify(usable.slice(0,200).map(([left,top,right,bottom],index)=>({
-      id:crypto.randomUUID(),order:index,confidence:cells.length ? 0.6 : 0.25,state:'suggested',cropShape:'rectangle',
+      id:crypto.randomUUID(),pageId,order:index,confidence:cells.length ? 0.6 : 0.25,state:'suggested',cropShape:'rectangle',
       polygon:[{x:left/width,y:top/height},{x:right/width,y:top/height},{x:right/width,y:bottom/height},{x:left/width,y:bottom/height}]
     })))
   },
   subtitleExport(text:string,format:string) {
-    return URL.createObjectURL(new Blob([text], {type:format==='vtt'?'text/vtt;charset=utf-8':'application/x-subrip;charset=utf-8'}))
+    return remember(new Blob([text], {type:format==='vtt'?'text/vtt;charset=utf-8':'application/x-subrip;charset=utf-8'}))
   },
   releaseSource,
   async saveProject(json:string) {
@@ -198,32 +225,17 @@ export const media = {
   async openProject(file:File) {
     try {
     const {project,assets}=await readProject(file)
-    for(const view of mangaViews.values()){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url)}
-    mangaViews.clear();unregisterMangaFiles()
-    const sources=[]
-    try {
-      for(const asset of project.assets) {
-        const sourceFile=assets.get(asset.id)!
-        if((asset.kind??'video')==='video') {
-          const meta=JSON.parse(await probe(sourceFile,asset.id))
-          sources.push(meta)
-        } else if(asset.kind==='image') {
-          const existing=mangaViews.get(asset.id)
-          if(existing){URL.revokeObjectURL(existing.url);URL.revokeObjectURL(existing.thumb)}
-          await mangaView(sourceFile,asset.id)
-        }
-      }
-    } catch(e) {
-      for(const source of sources) releaseSource(source.url,source.thumb)
-      for(const view of mangaViews.values()){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url)}
-      mangaViews.clear();unregisterMangaFiles()
-      throw e
+    const stage:Staged={sources:[],pages:new Map(),assets}
+    pending=stage
+    for(const asset of project.assets) {
+      const sourceFile=assets.get(asset.id)!
+      if((asset.kind??'video')==='video') stage.sources.push(JSON.parse(await probe(sourceFile,asset.id)))
+      else if(asset.kind==='image') await mangaView(sourceFile,asset.id,stage.pages)
     }
-    const manga=project.plugins['manga-recap']??null
-    const pages=(manga&&typeof manga==='object'&&Array.isArray((manga as {pages?:unknown[]}).pages))
-      ?(manga as {pages:{assetId:string}[]}).pages.map(page=>({...page,...mangaViews.get(page.assetId)})):[]
-    return JSON.stringify({project,sources,pages,manga})
-    } catch(e) { throw String(e) }
+    const manga=project.plugins['manga-recap'] as {pages:{assetId:string}[]}|undefined
+    const pages=manga?.pages.map(page=>({...page,...stage.pages.get(page.assetId)}))??[]
+    return JSON.stringify({project,sources:stage.sources,pages,manga:manga??null})
+    } catch(e) { finishOpen(false); throw String(e) }
   },
   apple: () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent),
   economical: () => navigator.hardwareConcurrency <= 4 ||

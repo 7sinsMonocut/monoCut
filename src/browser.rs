@@ -12,7 +12,7 @@ extern "C" {
     #[wasm_bindgen(js_namespace = media, catch, js_name = searchMangaProvider)]
     pub async fn search_manga_provider(query: &str) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = detectPanels)]
-    pub async fn detect_panels(url: &str, minimum_gutter_px: u32, brightness: f32) -> Result<JsValue, JsValue>;
+    pub async fn detect_panels(page_id: &str,url: &str, minimum_gutter_px: u32, brightness: f32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, js_name = releaseMangaPage)]
     pub fn release_manga_page(asset_id: &str);
     #[wasm_bindgen(js_namespace = media)]
@@ -39,6 +39,10 @@ extern "C" {
     pub fn cancel();
     #[wasm_bindgen(js_namespace = media)]
     pub fn clear();
+    #[wasm_bindgen(js_namespace = media, js_name = finishOpen)]
+    pub fn finish_open(accept: bool);
+    #[wasm_bindgen(js_namespace = media, js_name = hasLayers)]
+    pub fn has_layers() -> bool;
     #[wasm_bindgen(js_namespace = media, js_name = releaseSource)]
     pub fn release_source(url: &str, thumb: &str);
     #[wasm_bindgen(js_namespace = media)]

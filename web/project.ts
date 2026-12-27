@@ -55,7 +55,7 @@ const pathSafe = (path: string) => path.length > 0 && path.length <= 1024 &&
 
 export function validateProject(value: unknown): asserts value is Project {
   const p = value as Project
-  if (!p || p.schemaVersion !== 1 || typeof p.projectId !== 'string' ||
+  if (!p || !Number.isSafeInteger(p.revision ?? 0) || (p.revision ?? 0)<0 || p.schemaVersion !== 1 || typeof p.projectId !== 'string' ||
       typeof p.title !== 'string' || !p.title.trim() || p.title.length > 256 ||
       !Array.isArray(p.assets) || !Array.isArray(p.clips) ||
       p.assets.length > MAX_FILES || p.clips.length > MAX_FILES * 10 ||
@@ -63,6 +63,7 @@ export function validateProject(value: unknown): asserts value is Project {
     throw Error('Unsupported or invalid monoCut project.')
   }
   p.textCues ??= []
+  if (!Array.isArray(p.textCues) || p.textCues.length > 100_000) throw Error('Invalid text cues.')
   for(const cue of p.textCues) {
     cue.positionX ??= 50;cue.positionY ??= cue.kind==='title'?35:84;cue.maxWidth ??= 90
     cue.alignment ??= 'center';cue.color ??= '#ffffff';cue.outline ??= true;cue.background ??= false
@@ -72,18 +73,19 @@ export function validateProject(value: unknown): asserts value is Project {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
       typeof a.name !== 'string' || !Number.isSafeInteger(a.size) || a.size <= 0 ||
       !['video','image','audio'].includes(a.kind ?? 'video') ||
-      !/^[a-f0-9]{64}$/i.test(a.sha256) || !pathSafe(a.path) || paths.has(a.path) ||
+      !/^[a-f0-9]{64}$/i.test(a.sha256) || a.path==='project.json' || !pathSafe(a.path) || paths.has(a.path) ||
       !Number.isSafeInteger(a.durationMs) || a.durationMs < 0) {
       throw Error('Invalid or duplicate project asset.')
     }
     ids.add(a.id); paths.add(a.path)
   }
+  const byId = new Map(p.assets.map(asset=>[asset.id,asset]))
   const clipIds = new Set<string>()
   for (const c of p.clips) {
-    const a = p.assets.find(asset => asset.id === c.assetId)
+    const a = byId.get(c?.assetId)
     if (!c || typeof c.id !== 'string' || !c.id || clipIds.has(c.id) || !a ||
       !Number.isSafeInteger(c.inMs) || !Number.isSafeInteger(c.outMs) ||
-      c.inMs < 0 || c.outMs <= c.inMs || c.outMs > a.durationMs ||
+      c.inMs < 0 || c.outMs - c.inMs < 100 || c.outMs > a.durationMs ||
       (a.kind??'video')!=='video' || typeof c.muted !== 'boolean') throw Error('Invalid clip or missing video asset reference.')
     clipIds.add(c.id)
   }
@@ -91,7 +93,7 @@ export function validateProject(value: unknown): asserts value is Project {
   const cueIds = new Set<string>()
   for (const c of p.textCues) {
     if (!c || typeof c.id !== 'string' || !c.id || cueIds.has(c.id) ||
-        typeof c.text !== 'string' || !c.text.trim() || c.text.length > 40_000 ||
+        typeof c.text !== 'string' || !c.text.trim() || [...c.text].length > 10_000 ||
         !Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.startMs < 0 || c.endMs <= c.startMs ||
         !['title','subtitle'].includes(c.kind) || !Number.isInteger(c.fontSize) || c.fontSize < 1 || c.fontSize > 512 ||
         !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily) || !Number.isInteger(c.positionX)||c.positionX<0||c.positionX>100||
@@ -121,7 +123,7 @@ export function validateProject(value: unknown): asserts value is Project {
     }
     const pageIds=new Set<string>()
     for(const page of manga.pages){
-      const asset=p.assets.find(a=>a.id===page.assetId)
+      const asset=byId.get(page.assetId)
       if(!page.id||mangaIds.has(page.id)||!asset||(asset.kind??'video')!=='image'||!Number.isSafeInteger(page.width)||page.width<1||
          !Number.isSafeInteger(page.height)||page.height<1||!manga.chapters.some(c=>c.id===page.chapterId))throw Error('Invalid manga page data.')
       mangaIds.add(page.id);pageIds.add(page.id)
@@ -148,7 +150,8 @@ export async function writeProject(project: Project, files: Map<string, File>): 
     useWebWorkers: false,
   })
   await writer.add('project.json', new TextReader(JSON.stringify(project)))
-  let total = 0
+  let total = new TextEncoder().encode(JSON.stringify(project)).length
+  if(total>32*1024*1024) throw Error('Project metadata exceeds 32 MiB.')
   for (const asset of project.assets) {
     const file = files.get(asset.id)
     if (!file || file.size !== asset.size) throw Error('Missing or changed asset ' + asset.name)
@@ -175,7 +178,7 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
       byName.set(entry.filename, entry)
     }
     const manifest = byName.get('project.json')
-    if (!manifest || manifest.directory) throw Error('Project is missing project.json.')
+    if (!manifest || manifest.directory || manifest.uncompressedSize>32*1024*1024) throw Error('Project is missing project.json.')
     const project = JSON.parse(await manifest.getData(new TextWriter())) as unknown
     validateProject(project)
     if (byName.size !== project.assets.length + 1) throw Error('Project has unreferenced archive files.')

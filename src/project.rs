@@ -167,20 +167,20 @@ impl Project {
         let assets: std::collections::HashMap<_, _> = self
             .assets
             .iter()
-            .map(|a| (a.id.as_str(), a.duration_ms))
+            .map(|a| (a.id.as_str(), a))
             .collect();
         let mut clip_ids = HashSet::new();
         for clip in &self.clips {
             if clip.id.is_empty() || !clip_ids.insert(clip.id.as_str()) {
                 return Err("Clip IDs must be present and unique.".into());
             }
-            let duration = assets
+            let asset = assets
                 .get(clip.asset_id.as_str())
                 .ok_or_else(|| format!("Clip {} refers to a missing asset.", clip.id))?;
-            if self.asset(&clip.asset_id).is_some_and(|asset| asset.kind != "video") {
+            if asset.kind != "video" {
                 return Err(format!("Clip {} must refer to a video asset.", clip.id));
             }
-            if clip.out_ms <= clip.in_ms || clip.out_ms > *duration {
+            if clip.out_ms.saturating_sub(clip.in_ms) < 100 || clip.out_ms > asset.duration_ms {
                 return Err(format!("Clip {} has an invalid source range.", clip.id));
             }
         }
