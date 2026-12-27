@@ -109,6 +109,14 @@ aside { display: flex; flex-direction: column; border-right: 1px solid var(--lin
 .overlay, .toast { position: fixed; z-index: 4; }
 .overlay { inset: 0; display: grid; place-items: center; background: #000a; padding: 15px; overflow: auto; }
 [role=dialog], .toast { padding: 22px; background: #191919; border: 1px solid #393939; box-shadow: 0 16px 64px #0008; border-radius: 14px; width: min(415px,100%); }
+[role=dialog]:has(.agent-json) { width: min(760px,100%); }
+.agent-json { display: block; width: 100%; height: 145px; resize: vertical; margin: 8px 0; background: #101010; color: var(--white); font: 12px/1.5 var(--mono); }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+.agent-result { white-space: pre-wrap; overflow: auto; max-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; color: #ccc; font: 11px/1.5 var(--mono); }
+[role=dialog]:has(.agent-json) { width: min(760px,100%); }
+.agent-json { display: block; width: 100%; height: 145px; resize: vertical; margin: 8px 0; background: #101010; color: var(--white); font: 12px/1.5 var(--mono); }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+.agent-result { white-space: pre-wrap; overflow: auto; max-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; color: #ccc; font: 11px/1.5 var(--mono); }
 [role=dialog] .bar { min-height: 34px; padding: 0; margin-bottom: 14px; }
 [role=dialog] h2 { font-size: 18px; }
 [role=dialog] label { display: flex; justify-content: space-between; align-items: center; min-height: 50px; border-top: 1px solid var(--line); }

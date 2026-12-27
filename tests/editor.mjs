@@ -91,7 +91,7 @@ try {
   await page.setViewportSize({width:390,height:844})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
   await click('New project')
-  await click('Clear project')
+  await click('Close project')
   await click('Try sample')
   await track.first().waitFor()
   await trim('Out seconds',0.5)

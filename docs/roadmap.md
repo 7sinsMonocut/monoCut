@@ -1,6 +1,6 @@
 # monoCut release plan
 
-**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls and transactional Agent Control core are implemented. A browser smoke check saves, closes and reopens a project. Cross-device archive checks, validation hardening and the Agent Control UI remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
+**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls, transactional Agent Control core, and local Agent Control interface are implemented. Agent Control starts disabled and requires an explicit local setting. Cross-device archive checks and validation hardening remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
 
 ## Before starting v0.2
 
@@ -15,7 +15,7 @@ The release should let one person send a project to a second person, who can ope
 | 1 | Versioned project document and stable asset and clip IDs | Save, reopen, relink moved files and preserve trims and mute states. |
 | 2 | Portable `.monocut` archive | A different device opens it offline. Reused source media appears once. |
 | 3 | Bundled plugin registry, version checks, settings and permissions | Disabling a plugin unloads its commands. Ordinary projects remain editable. |
-| 4 | **Plugin 1 — Agent Control** | An agent reads compact state and submits an edit batch through files or a local CLI. The user previews, applies and undoes it once. |
+| 4 | **Plugin 1 — Agent Control** | An agent reads compact state and submits an edit batch through the local interface. The user previews, applies and undoes it once. |
 | 5 | Cross-platform and low-memory testing | Test missing media, invalid archives, interrupted saves, stale agent edits and a low-memory fallback on mobile. |
 
 **Scope limit.** Keep the current single video track. Use built-in modules first. Defer a live MCP bridge, arbitrary plugin installation, hosted model calls, media analysis and new render effects. If delivery slips, move the CLI to v0.2.1 while retaining file-based agent control and portable sharing.

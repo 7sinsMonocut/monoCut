@@ -1,6 +1,12 @@
 # Project files and Agent Control
 
-**Design proposal for v0.2.0.** The v0.1 editor cannot open these examples. Use the [release plan](../roadmap.md) for scope and acceptance checks.
+**v0.2 development design and current implementation.** The public v0.1 release cannot open these examples. The current development build includes project archives and Agent Control preview/apply/undo. Use the [release plan](../roadmap.md) for remaining acceptance checks.
+
+## Current Agent Control interface
+
+Enable **Agent Control** from Settings. It is disabled by default and the permission stays on the local device. Select **Agent Control** in the header, refresh the compact edit context, and copy it into the agent you use. Paste the returned JSON batch, preview it, and apply it after reviewing the result. Undo reverses the entire batch as one editor operation. monoCut makes no model request and sends no data to a service.
+
+The batch protocol uses `apiVersion`, `projectId`, `baseRevision`, `requestId` and `commands`. Operations and fields use camel case, for example `{"op":"setMute","clipId":"clip-1","muted":true}`. Edits are limited to the current project and the existing trim, split, duplicate, mute, move and remove commands. A failed operation rejects the complete batch.
 
 ## One project model
 

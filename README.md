@@ -36,7 +36,7 @@ Preview uses one native video element. Exports decode selected ranges, reuse can
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, one video track, per-clip audio mute and 64 undo steps. The v0.2 development build adds portable project files; transitions and background rendering are not included yet.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, one video track, per-clip audio mute and 64 undo steps. The v0.2 development build adds portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Transitions and background rendering are not included yet.
 
 ## Build from source
 

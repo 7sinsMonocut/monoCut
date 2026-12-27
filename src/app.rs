@@ -1,5 +1,6 @@
 use crate::browser::{cancel, clear, open_project, preview, probe, render, save_project, Source};
 use crate::{
+    agent::{AgentControl, Batch},
     project::Project,
     settings::Settings,
     timeline::{Edit, Editor},
@@ -18,6 +19,7 @@ pub enum Panel {
     Saving,
     Download,
     Reset,
+    Agent,
 }
 
 pub enum Msg {
@@ -47,6 +49,11 @@ pub enum Msg {
     OpenProject(File),
     ProjectOpened(Result<String, String>),
     Zoom(u32),
+    AgentText(String),
+    AgentContext,
+    AgentPreview,
+    AgentApply,
+    AgentUndo,
 }
 
 pub struct App {
@@ -66,6 +73,10 @@ pub struct App {
     pub error: String,
     pub download: String,
     pub zoom: u32,
+    pub agent_input: String,
+    pub agent_context: String,
+    pub agent_output: String,
+    pub agent_host: AgentControl,
     _keys: EventListener,
 }
 
@@ -105,6 +116,67 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
 }
 
 impl App {
+    fn agent_project(&self) -> Project {
+        let mut project = Project::new(self.title.clone());
+        project.project_id = self.project_id.clone();
+        project.revision = self.project_revision;
+        project.export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
+        project.assets = self
+            .sources
+            .iter()
+            .map(|source| crate::project::Asset {
+                id: source.id.clone(),
+                name: source.name.clone(),
+                path: format!("media/{}.bin", source.id),
+                size: 1,
+                sha256: "0".repeat(64),
+                duration_ms: source.duration,
+            })
+            .collect();
+        project.clips = self
+            .editor
+            .track
+            .clips
+            .iter()
+            .map(|clip| crate::project::Clip {
+                id: clip.id.clone(),
+                asset_id: self.sources[clip.source].id.clone(),
+                in_ms: clip.start,
+                out_ms: clip.end,
+                muted: clip.muted,
+            })
+            .collect();
+        project
+    }
+
+    fn install_agent_project(&mut self, project: Project) -> Result<(), String> {
+        project.validate()?;
+        let mut track = crate::timeline::Track::default();
+        for clip in &project.clips {
+            let source = project
+                .assets
+                .iter()
+                .position(|a| a.id == clip.asset_id)
+                .ok_or_else(|| "Agent edit refers to a missing source.".to_string())?;
+            track.clips.push(crate::timeline::Clip {
+                id: clip.id.clone(),
+                source,
+                start: clip.in_ms,
+                end: clip.out_ms,
+                muted: clip.muted,
+            });
+        }
+        track.selected = self
+            .editor
+            .track
+            .selected
+            .min(track.clips.len().saturating_sub(1));
+        self.editor.replace_track(track);
+        self.project_revision = project.revision;
+        self.sync();
+        Ok(())
+    }
+
     fn sync(&self) {
         let player = self.player.cast::<HtmlVideoElement>().unwrap();
         let track = &self.editor.track;
@@ -200,6 +272,10 @@ impl Component for App {
             download: String::new(),
             panel: None,
             zoom: 1,
+            agent_input: String::new(),
+            agent_context: String::new(),
+            agent_output: String::new(),
+            agent_host: AgentControl::default(),
             _keys: keys,
         }
     }
@@ -210,6 +286,11 @@ impl Component for App {
             && !matches!(
                 msg,
                 Panel(_)
+                    | AgentText(_)
+                    | AgentContext
+                    | AgentPreview
+                    | AgentApply
+                    | AgentUndo
                     | Cancel
                     | Finished(_)
                     | SaveFinished(_)
@@ -244,6 +325,8 @@ impl Component for App {
                 } else {
                     t
                 };
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.agent_host = AgentControl::default();
                 return true;
             }
             Zoom(n) => {
@@ -257,6 +340,59 @@ impl Component for App {
                     }
                     self.settings = s;
                 }
+                return true;
+            }
+            AgentText(text) => {
+                self.agent_input = text;
+                return true;
+            }
+            AgentContext => {
+                self.agent_context = self
+                    .agent_host
+                    .inspect(&self.agent_project())
+                    .unwrap_or_else(|e| e);
+                return true;
+            }
+            AgentPreview => {
+                if !self.settings.agent_control {
+                    return false;
+                }
+                self.agent_output = match serde_json::from_str::<Batch>(&self.agent_input) {
+                    Ok(batch) => serde_json::to_string_pretty(
+                        &self.agent_host.preview(&self.agent_project(), &batch),
+                    )
+                    .unwrap_or_default(),
+                    Err(e) => format!("Invalid edit batch: {e}"),
+                };
+                return true;
+            }
+            AgentApply => {
+                if !self.settings.agent_control {
+                    return false;
+                }
+                let mut project = self.agent_project();
+                let result = serde_json::from_str::<Batch>(&self.agent_input)
+                    .map_err(|e| format!("Invalid edit batch: {e}"))
+                    .and_then(|batch| self.agent_host.apply(&mut project, &batch).map(|_| ()))
+                    .and_then(|_| self.install_agent_project(project));
+                self.agent_output = result.err().unwrap_or_else(|| {
+                    "Changes applied. Use Undo agent batch to reverse this update.".into()
+                });
+                return true;
+            }
+            AgentUndo => {
+                if !self.settings.agent_control {
+                    return false;
+                }
+                let mut project = self.agent_project();
+                self.agent_output = if self.agent_host.undo(&mut project) {
+                    match self.install_agent_project(project) {
+                        Ok(()) => "Agent batch undone.".into(),
+                        Err(e) => e,
+                    }
+                } else {
+                    "There is no agent batch to undo.".into()
+                };
                 return true;
             }
             Import(files) if !self.loading && !files.is_empty() => {
@@ -276,6 +412,8 @@ impl Component for App {
             Import(_) | Sample => return false,
             Loaded(result, sample) => match result {
                 Ok(source) => {
+                    self.project_revision = self.project_revision.saturating_add(1);
+                    self.agent_host = AgentControl::default();
                     let edit = crate::timeline::Edit::Add(self.sources.len(), source.duration);
                     self.sources.push(source);
                     if self.settings.append || sample {
@@ -293,13 +431,31 @@ impl Component for App {
             }
             Edit(edit) => {
                 self.error.clear();
+                let before = self.editor.track.clone();
                 if let Err(e) = self.editor.edit(edit) {
                     self.error = e.into();
+                } else if self.editor.track != before {
+                    self.agent_host = AgentControl::default();
+                    self.project_revision = self.project_revision.saturating_add(1);
                 }
             }
             Select(i) => track.select(i),
-            Undo => self.editor.undo(),
-            Redo => self.editor.redo(),
+            Undo => {
+                let before = self.editor.track.clone();
+                self.editor.undo();
+                if self.editor.track != before {
+                    self.agent_host = AgentControl::default();
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+            }
+            Redo => {
+                let before = self.editor.track.clone();
+                self.editor.redo();
+                if self.editor.track != before {
+                    self.agent_host = AgentControl::default();
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+            }
             Seek(t) => track.seek(t),
             Step(n) => track.seek(
                 track
@@ -365,10 +521,14 @@ impl Component for App {
                     "projectId":self.project_id,
                     "revision":self.project_revision
                 });
+                let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
+                if let Some(settings) = export_settings.as_object_mut() {
+                    settings.remove("agentControl");
+                }
                 let mut payload = serde_json::json!({
                     "title":self.title,
                     "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration})).collect::<Vec<_>>(),
-                    "clips":self.editor.track.clips,"exportSettings":self.settings
+                    "clips":self.editor.track.clips,"exportSettings":export_settings
                 });
                 if let Some(o) = payload.as_object_mut() {
                     o.insert("projectMetadata".into(), project_metadata);
@@ -422,6 +582,10 @@ impl Component for App {
                 return true;
             }
             ProjectOpened(Ok(json)) => {
+                self.agent_host = AgentControl::default();
+                self.agent_context.clear();
+                self.agent_input.clear();
+                self.agent_output.clear();
                 #[derive(serde::Deserialize)]
                 struct Opened {
                     project: Project,
@@ -479,8 +643,11 @@ impl Component for App {
                 self.project_revision = opened.project.revision;
                 self.sources = opened.sources;
                 self.title = opened.project.title;
-                if let Ok(s) = serde_json::from_value::<Settings>(opened.project.export_settings) {
+                if let Ok(mut s) =
+                    serde_json::from_value::<Settings>(opened.project.export_settings)
+                {
                     if s.valid() {
+                        s.agent_control = self.settings.agent_control;
                         self.settings = s;
                     }
                 }
@@ -492,6 +659,10 @@ impl Component for App {
                 return true;
             }
             Reset => {
+                self.agent_host = AgentControl::default();
+                self.agent_context.clear();
+                self.agent_input.clear();
+                self.agent_output.clear();
                 self.editor = Editor::default();
                 self.sources.clear();
                 self.title = "Untitled project".into();

@@ -1,0 +1,28 @@
+import {chromium} from 'playwright-core'
+import {resolve} from 'node:path'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome'})
+try {
+ const page=await browser.newPage(); page.setDefaultTimeout(15000)
+ const errors=[]; page.on('pageerror',e=>errors.push(e.message))
+ await page.goto('file://'+resolve('dist/monoCut.html'))
+ await page.getByRole('button',{name:'Try sample'}).click()
+ await page.locator('.clip').waitFor()
+ await page.getByRole('button',{name:'Settings'}).click()
+ await page.getByLabel('Enable Agent Control').check()
+ await page.getByRole('button',{name:'Done'}).click()
+ await page.getByRole('button',{name:'Agent Control'}).click()
+ await page.getByRole('button',{name:'Refresh edit context'}).click()
+ const context=JSON.parse(await page.getByLabel('Edit context').inputValue())
+ const batch={apiVersion:1,projectId:context.projectId,baseRevision:context.revision,requestId:'browser-agent-smoke',commands:[{op:'setMute',clipId:context.clips[0].id,muted:true}]}
+ await page.getByLabel('Agent edit batch').fill(JSON.stringify(batch))
+ await page.getByRole('button',{name:'Preview batch'}).click()
+ assert.match(await page.locator('.agent-result').innerText(),/changedClipIds/)
+ await page.getByRole('button',{name:'Apply batch'}).click()
+ if(!(await page.locator('.agent-result').innerText()).includes('Changes applied')) throw Error('Batch did not apply')
+ if(!(await page.locator('.clip').innerText()).includes('[Muted]')) throw Error('Timeline did not update')
+ await page.getByRole('button',{name:'Undo agent batch'}).click()
+ assert.ok(!(await page.locator('.clip').innerText()).includes('[Muted]'),'Undo did not restore timeline')
+ assert.equal(errors.length,0,errors.join('; '))
+ console.log('Agent permission, context, preview, apply and undo passed')
+} finally {await browser.close()}

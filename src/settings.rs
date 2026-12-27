@@ -10,6 +10,8 @@ pub struct Settings {
     pub step: u32,
     pub repeat: bool,
     pub eco: bool,
+    #[serde(default)]
+    pub agent_control: bool,
     pub append: bool,
 }
 
@@ -24,6 +26,7 @@ impl Default for Settings {
             repeat: false,
             append: true,
             eco: false,
+            agent_control: false,
         }
     }
 }
