@@ -8,7 +8,7 @@ Confirm that a signed-out visitor can see the [source](https://github.com/milfyf
 
 ## v0.2 — Share an edit and let an agent change it
 
-The release should let one person send a project to a second person, who can open it offline, review an agent's proposed changes and undo them together. That is the smallest useful test of the project format, plugin host and first default plugin.
+The release should let one person send a project to a second person, who can open it offline, review an agent's proposed changes and undo them together. Establish stable sources, chapters, clips and cue data so the Manga Recap plugin can add pages and narration in later releases.
 
 | Order | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -26,13 +26,13 @@ The release should let one person send a project to a second person, who can ope
 
 | Release | Module | What becomes possible |
 | --- | --- | --- |
-| v0.3 | Still images, reusable blur and shadow effects, **Plugin 2 — Manga Recap** | Import ordered local pages, browse a continuous strip, crop panels and export a sequence with a sharp foreground over a softened background. |
-| v0.3.1 | Text overlays and fonts | Add timed titles, labels and dialogue. Load local fonts and reuse named styles. |
-| v0.3.2 | Subtitle track | Enter timed captions, import and export SRT or WebVTT, and burn captions into video. |
-| After v0.3 | Source adapters, one provider at a time | Bring chapters into the same strip from MangaDex, Asura Scans or Comix where a supported download route is available. Each adapter ships independently. |
-| v0.4 | Narration track, cue markers and motion presets | Record or import narration, tap to advance panels, and adjust timing. Add vertical reveals, overlapping panels and close-ups. |
-| v0.5 | Independent OCR and text-to-speech modules | Extract editable text from selected panels, correct it, write a script and generate replaceable voice clips. |
-| v0.6 | Speech-to-text and forced alignment | Produce a transcript from audio or time an existing script against the recording. Link panels and captions to words or phrases. |
+| v0.3 | **Plugin 2 — Manga Recap core** | Import local pages in vertical-scroll or page-spread mode, propose editable panels, build a keyframable sequence, and attach written narration cues. |
+| v0.3.1 | Manga provider adapters | Search or paste a URL and list chapters where each provider offers an authorized download route. Keep manual local import available. |
+| v0.3.2 | Text overlays and fonts | Add timed titles, labels and dialogue. Load local fonts and reuse named styles. |
+| v0.3.3 | Subtitle track | Enter timed captions, import and export SRT or WebVTT, and burn captions into video. |
+| v0.4 | Narration and audio matching | Import multiple audio files, review suggested cue and panel matches, and place approved segments on a narration track. |
+| v0.5 | OCR and text-to-speech | Extract draft text from a selected panel and generate replaceable speech from reviewed narration. |
+| v0.6 | Speech-to-text and forced alignment | Transcribe existing audio and align a supplied script. Review and lock phrase or word times, then link cues to panels and captions. |
 | Later | Live agent transport and third-party plugin tooling | Connect an external agent interactively through the existing command API. Test an isolated third-party module against a published compatibility suite. |
 
 [Reference analysis and Manga Recap](planning/manga-and-speech.md) · [Text, subtitles and fonts](planning/text-and-subtitles.md)

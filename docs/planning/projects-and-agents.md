@@ -6,7 +6,7 @@
 
 Today a clip refers to an index in the current media array. The browser uses temporary blob URLs. Neither makes a reliable reference in a file someone else opens. Give each project, source and clip its own persistent ID. Keep the current single-track model, integer milliseconds and half-open trim ranges. Reordering keeps IDs. After a split the left clip keeps its ID and the right clip gets a new one.
 
-Start with [the example manifest](examples/project.json). Its clip uses seconds 1 through 5 of the six-second Stillwater sample. The timeline plays for four seconds. The file stores the chosen export settings. Hardware-specific low-power preferences, undo history, access tokens, local paths, temporary URLs and plugin executables stay on the originating device.
+Start with [the example manifest](examples/project.json). Its clip uses seconds 1 through 5 of the six-second Stillwater sample. The timeline plays for four seconds. The file stores the chosen export settings. Hardware-specific low-power preferences, undo history, access tokens, local paths, temporary URLs and plugin executables stay on the originating device. Manga chapter pages, narration recordings, TTS audio and permitted font files are included once in the media folder when the user chooses a portable package.
 
 | User action | File | Intended use |
 | --- | --- | --- |

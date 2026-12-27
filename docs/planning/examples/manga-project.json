@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "projectId": "recap-example",
+  "revision": 12,
+  "title": "Chapter recap",
+  "sources": [
+    {
+      "id": "source-chapter-1-page-1",
+      "kind": "image",
+      "name": "001.webp",
+      "archivePath": "media/page-001.webp",
+      "sizeBytes": 684211,
+      "sha256": "replace-with-lowercase-sha256",
+      "provider": "mangadex",
+      "seriesId": "provider-series-id",
+      "chapterId": "provider-chapter-id",
+      "chapterNumber": "1",
+      "chapterTitle": "Opening",
+      "language": "en",
+      "readingDirection": "vertical",
+      "pageNumber": 1,
+      "attributionUrl": "https://mangadex.org/"
+    },
+    {
+      "id": "narration-audio-1",
+      "kind": "audio",
+      "name": "narration-01.wav",
+      "archivePath": "media/narration-01.wav",
+      "sizeBytes": 1944000,
+      "sha256": "replace-with-lowercase-sha256",
+      "durationMs": 11000
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-1",
+      "providerId": "mangadex",
+      "seriesId": "provider-series-id",
+      "remoteChapterId": "provider-chapter-id",
+      "title": "Opening",
+      "number": "1",
+      "language": "en",
+      "sourcePageIds": ["source-chapter-1-page-1"],
+      "downloaded": true,
+      "readingMode": "vertical",
+      "attributionUrl": "https://mangadex.org/"
+    }
+  ],
+  "panels": [
+    {
+      "id": "panel-1",
+      "chapterId": "chapter-1",
+      "pageId": "source-chapter-1-page-1",
+      "readingOrder": 1,
+      "shape": {
+        "type": "polygon",
+        "points": [[0.12, 0.04], [0.88, 0.04], [0.91, 0.38], [0.08, 0.4]]
+      },
+      "detection": {
+        "method": "gutter-suggestion",
+        "reviewed": true,
+        "confidence": 0.82
+      },
+      "narrationCueId": "narration-cue-1"
+    }
+  ],
+  "clips": [
+    {
+      "id": "panel-shot-1",
+      "panelId": "panel-1",
+      "sourceId": "source-chapter-1-page-1",
+      "startMs": 0,
+      "endMs": 11000,
+      "cropShape": "polygon",
+      "motionKeyframes": [
+        {
+          "timeMs": 0,
+          "center": [0.5, 0.22],
+          "scale": 1.1,
+          "rotationDegrees": 0,
+          "opacity": 1
+        },
+        {
+          "timeMs": 11000,
+          "center": [0.5, 0.22],
+          "scale": 1.18,
+          "rotationDegrees": 0,
+          "opacity": 1
+        }
+      ],
+      "layout": {
+        "preset": "focus",
+        "background": {
+          "source": "active-panel",
+          "fit": "fill",
+          "blurRadius": 28,
+          "brightness": 0.74
+        },
+        "shadow": {
+          "blur": 16,
+          "offsetX": 0,
+          "offsetY": 8,
+          "opacity": 0.48
+        }
+      }
+    }
+  ],
+  "narrationCues": [
+    {
+      "id": "narration-cue-1",
+      "text": "An editable narration line for this panel.",
+      "language": "en",
+      "speakerId": "narrator",
+      "panelIds": ["panel-1"],
+      "audioSegments": [
+        {
+          "sourceId": "narration-audio-1",
+          "inMs": 1000,
+          "outMs": 12000,
+          "confidence": 0.91,
+          "reviewed": true,
+          "manualLock": false
+        }
+      ],
+      "alignment": {
+        "method": "forced-alignment",
+        "status": "reviewed",
+        "matchedWordCount": 7,
+        "unmatchedSpans": []
+      },
+      "subtitleStyleId": "style-caption-default"
+    }
+  ],
+  "textStyles": [
+    {
+      "id": "style-caption-default",
+      "fontFamily": "user-selected-font",
+      "fontAssetSourceId": null,
+      "fontSizeRelativeToFrame": 0.045,
+      "weight": 600,
+      "lineHeight": 1.2,
+      "alignment": "center",
+      "fill": "#FFFFFF",
+      "outline": {"color": "#000000", "width": 0.004},
+      "shadow": {"blur": 0.006, "offsetY": 0.003},
+      "background": {"color": "#000000", "opacity": 0.45, "padding": 0.02}
+    }
+  ],
+  "exportSettings": {
+    "format": "mp4",
+    "fps": 30,
+    "edge": 1920,
+    "mbps": 6
+  },
+  "plugins": {
+    "monocut.manga-recap": {
+      "version": "0.3.0",
+      "activeChapterIds": ["chapter-1"],
+      "sourceDownloadConsent": true
+    }
+  }
+}

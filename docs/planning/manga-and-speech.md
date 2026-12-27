@@ -20,17 +20,68 @@ I sampled the [2 h 32 min reference video](https://www.youtube.com/watch?v=OggDQ
 
 ## Plugin 2 — Manga Recap
 
-### First usable version
+The user flow starts with a search or a pasted link. A source adapter returns available series and chapters. The user chooses one or more chapters and downloads them through an authorized route. The project records the source and chapter details alongside the downloaded pages. The editor keeps a local content copy so an offline project does not depend on the source website remaining available.
 
-1. Import ordered JPG, PNG or WebP pages from the device. Use natural filename order and allow manual correction. Add CBZ as a follow-up. Keep chapter, page and source credit metadata.
-2. Present pages as one continuous vertical strip. Store page offsets and load only the visible tiles plus a small buffer. Avoid allocating a chapter-sized bitmap. A selection crossing a page boundary references both page rectangles.
-3. Drag a rectangle to select a panel. Offer trim whitespace, split, merge, reorder, skip and editable reading order. Ship manual selection first. Whitespace-based suggestions can follow, with a review screen for mistakes.
-4. Add a selection as an ordinary still clip with an editable duration, crop and layout. Allow batch application of a preset and per-panel overrides. One source may produce several shots without duplicating pixels.
-5. Choose **Focus** or **Fill**. Preview the result, scrub, export and reopen the shared project. Store the resulting crop and effect parameters in editor-owned fields so the recipient can edit the sequence without installing the manga tool.
+### 1. Find and select
+
+- Search a supported provider or paste a series or chapter URL. Show provider, title, language, chapter number, page count, availability and attribution before download.
+- Fetch a chapter list and let the user select individual chapters or a range. Resume, cancel and retry downloads. Keep a per chapter progress and error state.
+- Provide separate provider adapters for MangaDex, Asura Scans and Comix. Adapters use a documented, authorized download route. When a provider does not permit automation or no supported route exists, open its link and let the user import files they are allowed to use. Never work around access controls.
+- Give the user a manual source option for Webtoon style vertical images and page style books. Support ordered local JPG, PNG and WebP first. Add CBZ later.
+
+### 2. Organize source pages
+
+A chapter has ordered source pages. The user chooses a **Vertical scroll** view or **Page spread** view. Keep the original page files separate from detected panels.
+
+- **Vertical scroll** puts the source pages on one continuous, vertically scrollable canvas. Preserve the reading order and page boundaries. Let the user scroll, zoom, place markers and scrub through a tall chapter without making one enormous bitmap.
+- **Page spread** shows one or two source pages at a time. Track left-to-right or right-to-left reading order, including the separate ordering of pages and panels.
+- Use virtualized pages and a bounded decoded-image cache. Project history stores references and coordinates, never another copy of the page pixels.
+- Display download and local storage size before packaging. Track each file by stable ID, byte length and content digest so the project can check that a relink is correct.
+
+### 3. Detect and edit panels
+
+Offer detection for both vertical-scroll and page-spread material. First create suggestions, then let the user correct them before creating timeline clips.
+
+1. Find likely panel boundaries using whitespace gutters and page edges. Webtoon suggestions can also use large vertical gaps and repeated column width. Page-style suggestions can use horizontal and vertical gutters.
+2. Show numbered outlines in reading order over the original page or long strip. Let the user drag, resize, delete, split, merge, reorder, skip or create an arbitrary polygon. Always allow manual selection if detection finds nothing.
+3. Keep the original page coordinate system. A detection result is an editable polygon or rectangle linked to a page ID. It is never a destructively cropped image.
+4. Explain when a suggestion is uncertain. Detection quality changes with background colour, bleed, speech bubbles and art that touches the page edge. Ask the user to review suggestions instead of claiming automatic panel detection is perfect.
+5. Let the user set the default framing, crop shape and minimum gutter. Remember those values per project. An optional later local detection model must be downloaded only when requested and offer a manual fallback.
+
+Crop shapes include **Rectangle**, **Square**, **Circle** and **Custom polygon**. Fit and fill behaviour, feather, border, rotation and the custom points remain editable. A circle can be a display mask while preserving the entire page source underneath. Export the shape with a correctly masked transparent foreground.
+
+### 4. Build a keyframed sequence
+
+Each approved panel can become a normal still clip on the video timeline. A manga sequence uses the same clip and effect types as ordinary editing.
+
+- A selected panel has a timeline duration, clip start and end, crop shape, reading-order position and optional narration cue.
+- Add **Next panel** while narration plays. It creates a panel marker at the playhead. **Next focus** adds a new crop keyframe within the current panel. Review and drag either marker afterward.
+- Keyframe the chapter scroll position and zoom across the complete vertical strip. Keyframe a crop polygon or rectangle, position, scale, rotation, opacity and hold duration on an individual panel.
+- Apply presets for **Focus**, **Fill**, **Stack**, **Vertical reveal** and **Detail**. Presets add editable keyframes. A saved project keeps the actual values, so a recipient can adjust them without the Manga Recap plugin.
+- Allow one or more prior panels in a stack. Set entry direction, overlap, dimming and transition time. Keep effect distances relative to output size.
+- Preview all keyframes and cuts at the same frame times used by export. Make an edit to a panel update only dependent shots, thumbnails and narration markers.
+
+### 5. Narrate each panel and align audio
+
+Every panel can hold editable narration text. The user can write it, paste a script, use OCR as a draft, or leave the panel without speech. Each line gets an optional language, speaker, notes, subtitle styling, linked panel IDs and a review status.
+
+**Audio files in batches:**
+
+1. Import multiple narration files together. Preserve each original file as one asset. Probe duration and optionally read a user supplied filename order.
+2. Show a match table with audio filename, duration, detected transcript if requested, suggested narration line, suggested panel, confidence and timing. Nothing is assigned or trimmed until approved.
+3. Match an audio file to one or several panel narration lines. The user can drag rows, reorder them, combine lines or split a line across files. A panel may be silent, and narration can cover more than one panel.
+4. Place approved audio on a narration track. Set each panel duration from the approved audio range by default. Trim, extend, overlap or leave silence deliberately. Do not speed up or cut the speaker automatically.
+5. Run speech-to-text for candidate transcripts and forced alignment when a matching script exists. Use duration, transcript similarity and user-provided order as signals for matching audio to a panel. Display the suggested matches for review. Never promise correct panel assignment from sound alone when it contains no story-specific reference.
+6. Allow optional TTS from approved panel text. Generate replaceable audio per line and let users choose local or remote voice modules. Keep generated files and selected voice settings in the project.
+7. Save alignment confidence, reviewed words, panel-to-audio links and manual timing locks. Re-running recognition should not overwrite approved edits.
+
+The example project manifest at [manga-project.json](examples/manga-project.json) shows provider and chapter metadata, an editable panel polygon, a crop shape and keyframes, audio references, alignment state and plugin data. It is a planning example, not a schema supported by v0.1.0.
+
+This design makes three separate operations available: turn a panel's text into TTS, transcribe imported speech into text, and align supplied text to existing speech. They can be used independently or in a combined recap workflow.
 
 ### Shared effects
 
-The editor owns **Blur**. It works on an entire clip or on the background layer of a composition, including ordinary photos and video. Manga Recap sets the effect parameters using the public command interface.
+The editor owns **Blur**. It works on an entire clip or on the background layer of a composition, including ordinary photos and video. Manga Recap sets the effect parameters through the same public command interface used by other plugins.
 
 | Layer | Suggested Focus preset | Editable parameters |
 | --- | --- | --- |
@@ -55,11 +106,11 @@ Start with these three provider entries. Publish a download button only for a wo
 
 ### Acceptance example
 
-Use original test art with two narrow panels, one wide panel, a tall page and a panel split across two source files. Create a 16∶9 recap and a 9∶16 variant. Check sharp foreground text, no blurred seams, readable shadows and consistent framing after export. Reopen on another device with Manga Recap disabled. Confirm that all clips render and that scrolling through 100 pages stays within the configured cache limit.
+Use original test art in both vertical-scroll and page-spread layouts, with two narrow panels, one wide panel, a tall page and a panel split across two source files. Correct a deliberately wrong detection. Add square, circle and custom polygon crops, scroll keyframes and a detail keyframe. Import several narration files, review suggested panel matches and correct one. Align a supplied script and create one TTS line. Export landscape and portrait. Reopen the packaged project on another device with Manga Recap disabled. Confirm all panels, audio and keyframes still render, and scrolling 100 pages stays within the configured cache limit.
 
 ## Narration and language modules
 
-A shared cue has a stable ID, text, an optional audio range in milliseconds, linked panel IDs, language, confidence and a manual-lock flag. Hand edits take priority. Changing one line should invalidate only its dependent audio, timings and captions.
+A panel narration cue has its own stable ID, panel IDs, text, language, optional speaker, one or more audio ranges, linked transcript and subtitle IDs, confidence and a manual-lock flag. Hand edits take priority. Changing one line should invalidate only its dependent audio, timings and captions.
 
 | Module | Input | Output | Essential review action |
 | --- | --- | --- | --- |
