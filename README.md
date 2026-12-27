@@ -30,7 +30,11 @@ The **Studio preview** adds video layers, multitrack sound, keyframed panel comp
 3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
 4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.
 
-Use **Save project** to package the timeline and imported media into one portable `.monocut` file. **Open** restores that project, and **New project → Close project** clears the current media and timeline. Project contents stay on the device while saving and opening. Keep the archive to reopen the edit or share it with someone else.
+### Start and manage projects
+
+monoCut opens in the **Project Manager**. Enter a name and choose **Create project**, or choose **Browse projects** to open a portable `.monocut` file. Recent project names are kept on this device; browser security requires you to locate the file again when reopening one. From the editor, **Projects** returns to the manager, and **Continue current edit** returns without clearing the edit in memory.
+
+Choose **Save** to package the timeline and imported media into one portable `.monocut` file. **Open** restores that project. Starting a new project asks before clearing an edit that already has content. Project contents stay on the device while saving and opening. Keep the archive to reopen the edit or share it with someone else.
 
 ## Older hardware
 

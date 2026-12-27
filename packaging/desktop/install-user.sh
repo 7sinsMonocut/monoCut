@@ -8,6 +8,9 @@ mkdir -p "$app" "$HOME/.local/bin" "$data/applications"
 install -m644 dist/monoCut.html "$app/index.html.new"
 mv "$app/index.html.new" "$app/index.html"
 install -m644 dist/icon-512.png "$app/icon.png"
+for asset in dist/icon.svg dist/icon-*.png dist/manifest.webmanifest; do
+    [ -f "$asset" ] && install -m644 "$asset" "$app/"
+done
 cat > "$HOME/.local/bin/monocut" <<'LAUNCH'
 #!/bin/sh
 app="${XDG_DATA_HOME:-$HOME/.local/share}/monoCut"

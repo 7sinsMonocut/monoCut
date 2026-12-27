@@ -8,6 +8,9 @@ trap 'rm -rf "$build"' EXIT
 linux="$build/linux"
 install -Dm755 packaging/desktop/linux.sh "$linux/usr/bin/monocut"
 install -Dm644 dist/index.html "$linux/usr/share/monocut/index.html"
+for asset in dist/icon.svg dist/icon-*.png dist/manifest.webmanifest; do
+    [ -f "$asset" ] && install -Dm644 "$asset" "$linux/usr/share/monocut/$(basename "$asset")"
+done
 for size in 32 48 64 128 256 512; do
     install -Dm644 "dist/icon-$size.png" "$linux/usr/share/icons/hicolor/${size}x${size}/apps/monocut.png"
 done

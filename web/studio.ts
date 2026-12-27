@@ -14,7 +14,7 @@ import {
   type Style,
 } from './layers'
 import { scenesFor, setNarration, reorder, type Draft, type Views } from './composition'
-import { el, button, row, num, check, select, picker, toggle } from './controls'
+import { el, button, row, num, check, select, picker, toggle, hint } from './controls'
 import { encode } from './export'
 import type { TextCue } from './project'
 
@@ -117,7 +117,10 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
   }
   function tracks() {
     const color = (data.color ??= neutralColor())
-    body.append(
+    const layers = el('section', '', 'studio-section'),
+      grade = el('section', '', 'studio-section')
+    layers.append(
+      row(el('h3', 'Timeline layers'), hint('Add sound recordings and visual overlays. Place them at the current preview time, then assign a track.')),
       row(
         importer('audio'),
         importer('overlay'),
@@ -134,6 +137,9 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
         ),
         num('Video blur', data.blur, 0, 64, (v) => (data.blur = v)),
       ),
+    )
+    grade.append(
+      row(el('h3', 'Color adjustment'), hint('Adjust the complete timeline image. Neutral values leave source media unchanged.')),
       row(
         num('Brightness %', Math.round(color.brightness * 100), 10, 300, (v) => (color.brightness = v / 100)),
         num('Contrast %', Math.round(color.contrast * 100), 10, 300, (v) => (color.contrast = v / 100)),
@@ -144,6 +150,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
         }),
       ),
     )
+    body.append(layers, grade)
     const list = panelList()
     if (list.length)
       body.append(
@@ -682,13 +689,16 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
       }),
     )
     save.hidden = !('showSaveFilePicker' in window)
-    dialog.append(
-      row(
-        el('h2', 'Studio'),
-        tabs,
-        button('Discard', () => close(false)),
-        button('Apply', () => close(true), true),
-      ),
+    const heading = el('div', '', 'studio-head'),
+      title = el('h2', 'Studio'),
+      actions = el('div', '', 'studio-actions'),
+      toolbar = el('div', '', 'studio-toolbar')
+    heading.append(row(title, hint('Adjust timeline layers, captions, speech tools, recipes and panel composition. Changes take effect after Apply.')), tabs)
+    actions.append(
+      button('Discard', () => close(false)),
+      button('Apply', () => close(true), true),
+    )
+    toolbar.append(
       row(
         select(
           'Preview',
@@ -705,7 +715,8 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
         preview,
         save,
         abort,
-      ),
+      ))
+    dialog.append(heading, actions, toolbar,
       progress,
       player,
       status,

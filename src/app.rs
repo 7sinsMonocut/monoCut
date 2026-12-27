@@ -60,6 +60,12 @@ pub enum Msg {
     Ended,
     Error(String),
     Title(String),
+    HomeTitle(String),
+    NewProject,
+    ConfirmNewProject,
+    ProjectHome,
+    ResumeProject,
+    SyncProject,
     Panel(Option<Panel>),
     Config(Settings),
     Export,
@@ -145,6 +151,12 @@ pub struct App {
     pub sources: Vec<Source>,
     pub settings: Settings,
     pub title: String,
+    pub home_title: String,
+    pub home: bool,
+    pub active_project: bool,
+    pub recent_projects: Vec<String>,
+    pub pending_new_title: Option<String>,
+    pub studio_active: bool,
     pub project_id: String,
     pub project_revision: u64,
     pub player: NodeRef,
@@ -214,9 +226,28 @@ pub struct MangaSeriesView {
 }
 
 const KEY: &str = "monocut.settings.v1";
+const PROJECTS_KEY: &str = "monocut.recent-projects";
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
+}
+
+fn recent_projects() -> Vec<String> {
+    storage()
+        .and_then(|s| s.get_item(PROJECTS_KEY).ok().flatten())
+        .and_then(|value| serde_json::from_str::<Vec<String>>(&value).ok())
+        .unwrap_or_default()
+}
+
+fn remember_project(title: &str) -> Vec<String> {
+    let mut recent = recent_projects();
+    recent.retain(|name| name != title);
+    recent.insert(0, title.to_string());
+    recent.truncate(8);
+    if let (Some(s), Ok(value)) = (storage(), serde_json::to_string(&recent)) {
+        let _ = s.set_item(PROJECTS_KEY, &value);
+    }
+    recent
 }
 
 fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
@@ -388,7 +419,9 @@ impl App {
     }
 
     fn sync(&self) {
-        let player = self.player.cast::<HtmlVideoElement>().unwrap();
+        let Some(player) = self.player.cast::<HtmlVideoElement>() else {
+            return;
+        };
         let track = &self.editor.track;
         if let Some(c) = track.current() {
             preview(
@@ -496,6 +529,12 @@ impl Component for App {
             sources: vec![],
             settings,
             title: "Untitled project".into(),
+            home_title: "Untitled project".into(),
+            home: true,
+            active_project: false,
+            recent_projects: recent_projects(),
+            pending_new_title: None,
+            studio_active: false,
             project_id: crate::project::fresh_id("project"),
             project_revision: 0,
             picker: NodeRef::default(),
@@ -544,10 +583,36 @@ impl Component for App {
 
     fn update(&mut self, ctx: &Context<Self>, msg: Msg) -> bool {
         use Msg::*;
+        if self.studio_active && !matches!(msg, StudioDone(_)) {
+            return false;
+        }
+        if self.home
+            && !matches!(
+                msg,
+                HomeTitle(_)
+                    | NewProject
+                    | ConfirmNewProject
+                    | ProjectHome
+                    | ResumeProject
+                    | SyncProject
+                    | OpenProject(_)
+                    | ProjectOpened(_)
+                    | Panel(_)
+                    | Error(_)
+                    | Reset
+            )
+        {
+            return false;
+        }
         if self.panel.is_some()
             && !matches!(
                 msg,
-                Studio
+                HomeTitle(_)
+                    | NewProject
+                    | ConfirmNewProject
+                    | ProjectHome
+                    | ResumeProject
+                    | Studio
                     | StudioDone(_)
                     | Panel(_)
                     | AgentText(_)
@@ -663,6 +728,43 @@ impl Component for App {
             _ => {}
         }
         match msg {
+            HomeTitle(value) => {
+                self.home_title = value.chars().take(64).collect();
+            }
+            ProjectHome => {
+                self.playing = false;
+                self.home = true;
+            }
+            ResumeProject => {
+                self.home = false;
+            }
+            SyncProject => {
+                self.sync();
+                return false;
+            }
+            NewProject => {
+                let title = self.home_title.trim().to_string();
+                if !self.sources.is_empty() || !self.text_cues.is_empty() || !self.markers.is_empty() || !self.manga.pages.is_empty() || crate::browser::has_layers() {
+                    self.pending_new_title = Some(if title.is_empty() { "Untitled project".into() } else { title });
+                    self.panel = Some(crate::app::Panel::Reset);
+                    return true;
+                }
+                let _ = yew::Component::update(self, ctx, Reset);
+                self.title = if title.is_empty() { "Untitled project".into() } else { title };
+                self.home_title = self.title.clone();
+                self.home = false;
+                self.active_project = true;
+                return true;
+            }
+            ConfirmNewProject => {
+                let title=self.pending_new_title.take().unwrap_or_else(||"Untitled project".into());
+                let _=yew::Component::update(self,ctx,Reset);
+                self.title=title;
+                self.home_title=self.title.clone();
+                self.home=false;
+                self.active_project=true;
+                return true;
+            }
             Studio => {
                 if self.loading {
                     return false;
@@ -685,7 +787,7 @@ impl Component for App {
                     "usePages":self.panel==Some(crate::app::Panel::Manga),
                     "useText":self.panel==Some(crate::app::Panel::Text)
                 });
-                self.loading = true;
+                self.studio_active = true;
                 let link = ctx.link().clone();
                 spawn_local(async move {
                     let result = crate::browser::studio(data.to_string())
@@ -700,7 +802,7 @@ impl Component for App {
                 return true;
             }
             StudioDone(result) => {
-                self.loading = false;
+                self.studio_active = false;
                 #[derive(serde::Deserialize)]
                 struct Change {
                     cues: Vec<crate::project::TextCue>,
@@ -1927,6 +2029,9 @@ impl Component for App {
                     return false;
                 }
                 self.error.clear();
+                if p.is_none() && self.panel == Some(crate::app::Panel::Reset) {
+                    self.pending_new_title = None;
+                }
                 if self.panel == Some(crate::app::Panel::Agent) && p.is_none() {
                     spawn_local(async {
                         let _ = crate::browser::agent("close", "{}").await;
@@ -2025,6 +2130,7 @@ impl Component for App {
                 return true;
             }
             SaveFinished(Ok(url)) => {
+                self.recent_projects = remember_project(&self.title);
                 self.download = url;
                 self.project_download = true;
                 self.subtitle_download = false;
@@ -2148,6 +2254,10 @@ impl Component for App {
                 self.manga_page_start = 0;
                 self.new_manga_chapter = false;
                 self.title = opened.project.title;
+                self.home_title = self.title.clone();
+                self.recent_projects = remember_project(&self.title);
+                self.home = false;
+                self.active_project = true;
                 self.text_cues = opened.project.text_cues;
                 self.markers = opened.markers;
                 self.markers.sort_by_key(|m| m.at_ms);
@@ -2165,6 +2275,7 @@ impl Component for App {
                 self.subtitle_download = false;
                 self.release_output();
                 self.sync();
+                ctx.link().send_message(Msg::SyncProject);
                 return true;
             }
             Reset => {
@@ -2185,6 +2296,9 @@ impl Component for App {
                 self.text_cues.clear();
                 self.markers.clear();
                 self.title = "Untitled project".into();
+                self.home_title = "Untitled project".into();
+                self.home = true;
+                self.active_project = false;
                 self.project_id = crate::project::fresh_id("project");
                 self.project_revision = 0;
                 self.project_download = false;
@@ -2235,6 +2349,6 @@ impl Component for App {
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
-        self.workspace(ctx)
+        if self.home { self.project_home(ctx) } else { self.workspace(ctx) }
     }
 }

@@ -9,6 +9,23 @@ export function row(...children: HTMLElement[]) {
   line.append(...children)
   return line
 }
+export function hint(text: string) {
+  const wrap = el('span', '', 'hint-wrap'),
+    trigger = el('button', '?', 'hint-button'),
+    popup = el('span', text, 'hint-popup')
+  trigger.type = 'button'
+  trigger.title = text
+  trigger.setAttribute('aria-label', 'Hint: ' + text)
+  trigger.setAttribute('aria-expanded', 'false')
+  popup.hidden = true
+  trigger.onclick = () => {
+    const open = trigger.getAttribute('aria-expanded') !== 'true'
+    trigger.setAttribute('aria-expanded', String(open))
+    popup.hidden = !open
+  }
+  wrap.append(trigger, popup)
+  return wrap
+}
 export function button(label: string, click: () => unknown, primary = false) {
   const b = el('button', label, primary ? 'primary' : 'subtle')
   b.onclick = click

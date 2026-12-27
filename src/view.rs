@@ -4,7 +4,8 @@ use crate::{
     settings::Settings,
     timeline::Edit,
 };
-use web_sys::{FileList, HtmlInputElement, HtmlSelectElement, PointerEvent};
+use web_sys::{FileList, HtmlElement, HtmlInputElement, HtmlSelectElement, PointerEvent};
+use wasm_bindgen::JsCast;
 use yew::prelude::*;
 
 fn time(t: u64) -> String {
@@ -34,7 +35,82 @@ fn tool(title: &'static str, glyph: &str, disabled: bool, onclick: Callback<Mous
     html! {<button class="icon" {title} aria-label={title} {disabled} {onclick}>{icon(glyph)}</button>}
 }
 
+fn hint(text: &'static str) -> Html {
+    html! {<span class="hint-wrap">
+        <button class="hint-button" type="button" title={text} aria-label={format!("Hint: {text}")} aria-expanded="false"
+            onclick={Callback::from(|e:MouseEvent| {
+                if let Some(button)=e.target().and_then(|t|t.dyn_into::<HtmlElement>().ok()) {
+                    let open=button.get_attribute("aria-expanded").as_deref()!=Some("true");
+                    let _=button.set_attribute("aria-expanded",if open{"true"}else{"false"});
+                    if let Some(tip)=button.next_element_sibling() {
+                        if open {let _=tip.remove_attribute("hidden");} else {let _=tip.set_attribute("hidden","");}
+                    }
+                }
+            })}>{"?"}</button>
+        <span class="hint-popup" hidden=true>{text}</span>
+    </span>}
+}
+
 impl App {
+    pub fn project_home(&self, ctx: &Context<Self>) -> Html {
+        let link=ctx.link();
+        let picker=self.project_picker.clone();
+        let open=Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click());
+        html! {<main class="project-home">
+            <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
+                onchange={link.callback(|e:Event| {
+                    let node=e.target_unchecked_into::<HtmlInputElement>();
+                    let file=node.files().and_then(|l|l.get(0));node.set_value("");
+                    file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
+                })}/>
+            <header class="home-header">
+                <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true"><path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/></svg><strong>{"monoCut"}</strong></div>
+                <span class="home-product">{"PROJECT MANAGER"}</span>
+                <div class="space"/>
+                {hint("Create a new edit, open a .monocut project, or find a recent project by selecting its file again.")}
+            </header>
+            <section class="home-content">
+                <div class="home-intro"><small>{"VIDEO EDITOR"}</small><h1>{"Start a project"}</h1><p>{"Create an edit or open a portable monoCut project."}</p>
+                    if self.active_project {
+                        <button class="subtle home-continue" title="Return to the current edit without closing it" onclick={link.callback(|_|Msg::ResumeProject)}>{"Continue current edit"}</button>
+                    }
+                </div>
+                <div class="home-actions">
+                    <section class="home-card home-new">
+                        <div class="home-card-icon">{icon("add")}</div>
+                        <div><h2>{"New project"}</h2><p>{"Start with an empty timeline. Import media when you’re ready."}</p></div>
+                        <label class="home-label">{"Project name"}<input maxlength="64" value={self.home_title.clone()} oninput={link.callback(|e:InputEvent|Msg::HomeTitle(e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                        <button class="primary home-button" disabled={self.loading} onclick={link.callback(|_|Msg::NewProject)}>{"Create project"}</button>
+                        {hint("Creates an empty project in the editor. It is not written to disk until you save it.")}
+                    </section>
+                    <section class="home-card">
+                        <div class="home-card-icon">{icon("media")}</div>
+                        <div><h2>{"Open a project"}</h2><p>{"Open a shared .monocut file, including its media and timeline."}</p></div>
+                        <button class="subtle home-button" disabled={self.loading} onclick={open.clone()}>{if self.loading {"Opening project…"}else{"Browse projects"}}</button>
+                        <small class="home-format">{"Project files use the .monocut extension."}</small>
+                        {hint("Choose a .monocut project file. Media stored in that project is restored with its edit.")}
+                    </section>
+                </div>
+                <section class="home-recents">
+                    <div class="home-section-title"><div><h2>{"Recent projects"}</h2><p>{"Choose a recent name, then locate its .monocut file."}</p></div>{hint("Browsers do not retain normal file paths. Recent names are saved on this device; choose the project file to reopen it.")}</div>
+                    if self.recent_projects.is_empty() {
+                        <div class="home-empty">{"Projects you open or save will appear here."}</div>
+                    } else {
+                        <div class="recent-list">{for self.recent_projects.iter().map(|name| {
+                            let open=open.clone();
+                            html! {<button class="recent-project" title={format!("Locate the .monocut file for {name}")} onclick={open}>
+                                <span class="recent-file">{icon("media")}</span><span class="recent-name">{name}</span><span class="recent-action">{"Locate file"}{icon("right")}</span>
+                            </button>}
+                        })}</div>
+                    }
+                </section>
+                if !self.error.is_empty() {<p class="home-error" role="alert">{&self.error}</p>}
+                <footer class="home-footer">{"Projects stay on this device until you choose to share or export them."}</footer>
+            </section>
+            if self.panel==Some(Panel::Reset) {{self.dialog(ctx,Panel::Reset)}}
+        </main>}
+    }
+
     pub fn workspace(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();
         let track = &self.editor.track;
@@ -66,32 +142,36 @@ impl App {
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
                     file.map_or(Msg::Error("Choose an SRT or WebVTT subtitle file.".into()),Msg::ImportSubtitles)
                 })}/>
-            <header>
+            <header class="editor-header">
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
                 </svg><strong>{"monoCut"}</strong></div>
-                <i class="divider"/>
                 <label class="title"><input aria-label="Project name" maxlength="64" value={self.title.clone()} onchange={link.callback(|e:Event|Msg::Title(e.target_unchecked_into::<HtmlInputElement>().value()))}/>{icon("pencil")}</label>
                 <div class="space"/>
-                {tool("Undo","undo",!self.editor.can_undo(),link.callback(|_|Msg::Undo))}
-                {tool("Redo","redo",!self.editor.can_redo(),link.callback(|_|Msg::Redo))}
-                <i class="divider"/>
-                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save project"}</button>
-                <button class="text project-action" disabled={self.loading} onclick={{
+                <nav class="header-group header-files" aria-label="Project">
+                    <button class="text project-action" title="Save this edit as a portable .monocut project file" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save"}</button>
+                    <button class="text project-action" title="Open a .monocut project file" disabled={self.loading} onclick={{
                     let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
-                }}>{"Open"}</button>
-                <button class="text project-action" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent Control"}</button>
-                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Text"}</button>
+                    }}>{"Open"}</button>
+                    <button class="text project-action" title="Return to the project manager" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}>{"Projects"}</button>
+                </nav>
+                <nav class="header-group header-tools" aria-label="Editing tools">
+                    {tool("Undo last edit","undo",!self.editor.can_undo(),link.callback(|_|Msg::Undo))}
+                    {tool("Redo edit","redo",!self.editor.can_redo(),link.callback(|_|Msg::Redo))}
+                    <i class="divider"/>
+                    <button class="text project-action" title="Open local AI edit controls" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent"}</button>
+                    <button class="text project-action" title="Edit titles and subtitles" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Captions"}</button>
                 if self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p|p.compatible()) {
-                    <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
+                        <button class="text project-action" title="Open the optional page and panel workflow" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
                 }
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
-                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
+                    <button class="text project-action" title="Open audio, overlay, color, captions and speech tools" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
+                </nav>
                 <button class="primary export" disabled={(empty && self.text_cues.is_empty() && crate::browser::layer_duration()==0.)||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
             <div class="work">
                 <aside>
-                    <div class="bar"><h2>{icon("media")}{"Media"}</h2><small>{self.sources.len()}</small>
+                    <div class="bar"><h2>{icon("media")}{"Media"}{hint("Imported source files appear here. Click a source to add it to the timeline.")}</h2><small>{self.sources.len()}</small>
                         <div class="space"/>
                         <button class="subtle" disabled={self.loading} onclick={pick.clone()}>{icon("add")}{"Import"}</button>
                     </div>
@@ -432,6 +512,7 @@ impl App {
         let filename = if panel==Panel::Download && self.project_download {format!("{}.monocut",self.title.trim())}
             else if panel==Panel::Download && self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)}
             else {format!("{}.{}", self.title.trim(), s.format)};
+        let pending_new=self.pending_new_title.is_some();
         let title = match panel {
             Panel::Settings => "Settings",
             Panel::Export => "Export video",
@@ -649,7 +730,7 @@ impl App {
                 <pre class="agent-result" role="status">{self.agent_output.clone()}</pre>
             } else if panel==Panel::Reset {
                 <p>{"Close this project and clear its timeline and media from memory? Save a .monocut copy first if you want to reopen it later."}</p>
-                <button class="primary" onclick={link.callback(|_|Msg::Reset)}>{"Close project"}</button>
+                <button class="primary" onclick={link.callback(move |_|if pending_new{Msg::ConfirmNewProject}else{Msg::Reset})}>{if pending_new{"Close and start new project"}else{"Close project"}}</button>
             } else if panel==Panel::Saving {
                 <progress max="1" value="0"/>
                 <p>{"Packaging the project and its media files…"}</p>
