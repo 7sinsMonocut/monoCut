@@ -47,6 +47,7 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 | v0.5 | OCR and text-to-speech | Extract draft text from a selected panel and generate replaceable speech from reviewed narration. |
 | v0.6 | Speech-to-text and forced alignment | Transcribe existing audio and align a supplied script. Review and lock phrase or word times, then link cues to panels and captions. |
 | v0.7 | Music and visualizer modules | Add original waveform and spectrum presets, audio-reactive backgrounds, optional vocal separation and imported or aligned lyric cues. |
+| v0.8 | Render backend evaluation | Benchmark the current browser renderer on older desktop and mobile hardware. If measurements justify it, add a streaming native desktop backend behind the same project and export interfaces, with the browser renderer as the cross-platform fallback. |
 | Later | Live agent transport and third-party plugin tooling | Connect an external agent interactively through the existing command API. Test an isolated third-party module against a published compatibility suite. |
 
 [Reference analysis and Manga Recap](planning/manga-and-speech.md) · [Text, subtitles and fonts](planning/text-and-subtitles.md)
@@ -57,3 +58,4 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 - Use one heavy job at a time in Low power. Support cancellation, progress, retry and cached results. Keep direct editing available without an account.
 - Keep asset references separate from timeline history. Never duplicate an entire source for a split or crop. Limit thumbnail caches and release decoded images outside the viewport.
 - Benchmark the same inputs before and after a change. Record device, peak memory, dropped preview frames, export time, output quality and installed size. Include an older physical Android phone and an iPhone in release checks. Emulation alone cannot verify their codecs or speed.
+- A browser engine is a compatibility and distribution choice, not an automatic compute optimization. Keep browser support while gathering measurements; consider streaming native render adapters only when they show a clear benefit on representative older devices.

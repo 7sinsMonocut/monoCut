@@ -2,16 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 d="$PWD/dist"
+version=$(cargo pkgid --offline | sed 's/.*@//')
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 linux="$build/linux"
 install -Dm755 packaging/desktop/linux.sh "$linux/usr/bin/monocut"
 install -Dm644 dist/index.html "$linux/usr/share/monocut/index.html"
-install -Dm644 dist/icon-512.png "$linux/usr/share/icons/hicolor/512x512/apps/monocut.png"
+for size in 32 48 64 128 256 512; do
+    install -Dm644 "dist/icon-$size.png" "$linux/usr/share/icons/hicolor/${size}x${size}/apps/monocut.png"
+done
 mkdir -p "$linux/DEBIAN" "$linux/usr/share/applications"
-cat > "$linux/DEBIAN/control" <<'CONTROL'
+cat > "$linux/DEBIAN/control" <<CONTROL
 Package: monocut
-Version: 0.1.0
+Version: $version
 Section: video
 Priority: optional
 Architecture: all
@@ -26,9 +29,12 @@ Type=Application
 Name=monoCut
 Comment=Edit videos locally
 Exec=monocut
+TryExec=monocut
 Icon=monocut
 Terminal=false
+StartupNotify=true
 Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=video;editor;trim;subtitle;
 DESKTOP
 dpkg-deb --root-owner-group --build "$linux" dist/monoCut.deb
 
@@ -44,9 +50,9 @@ cat > "$mac/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>monoCut</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$version</string>
 </dict></plist>
 PLIST
 (cd "$build" && zip -qr "$d/monoCut-macOS.zip" monoCut.app)
-(cd dist && makensis -NOCD -V2 ../packaging/desktop/windows.nsi)
+(cd dist && makensis -NOCD -V2 -DAPP_VERSION="$version" ../packaging/desktop/windows.nsi)

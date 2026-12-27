@@ -5,6 +5,9 @@ import { dirname, join } from 'node:path'
 
 const read = name => readFileSync(name,'utf8')
 const meta = JSON.parse(execFileSync('cargo',['metadata','--format-version','1','--locked','--offline','--filter-platform','wasm32-unknown-unknown']))
+const app = meta.packages.find(pkg => pkg.name === 'monocut')
+if (!app) throw new Error('monoCut package metadata was not found')
+const appVersion = app.version
 const notices = new Set([read('LICENSE')])
 const packages = []
 for (const pkg of meta.packages) {
@@ -25,18 +28,23 @@ notices.add(read('node_modules/mediabunny/LICENSE'))
 notices.add(packages.join('\n'))
 const licenses = [...notices].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')
 const offline = read('dist/index.html').replace('</body>', () => '<template id="licenses">'+licenses+'</template></body>')
-for (const name of ['index.html','monoCut.html']) writeFileSync('dist/'+name,offline)
+const branded = offline.replace('<meta name="theme-color"', `<meta name="application-version" content="${appVersion}">\n  <meta name="theme-color"`)
+for (const name of ['index.html','monoCut.html']) writeFileSync('dist/'+name,branded)
 execFileSync(process.platform === 'win32' ? 'python' : 'python3',['scripts/icons.py'])
 mkdirSync('dist/site',{recursive:true})
-const site = offline.replace('</head>',`
+const site = branded.replace('</head>',`
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')</script>
 </head>`)
 writeFileSync('dist/site/index.html',site)
-for (const n of [192,512]) copyFileSync('dist/icon-'+n+'.png','dist/site/icon-'+n+'.png')
+for (const n of [16,24,32,48,64,128,180,192,256,512]) copyFileSync('dist/icon-'+n+'.png','dist/site/icon-'+n+'.png')
+copyFileSync('dist/icon.svg','dist/site/icon.svg')
+copyFileSync('docs/editor.png','dist/site/social-card.png')
 copyFileSync('packaging/pwa/manifest.webmanifest','dist/site/manifest.webmanifest')
 const id = createHash('sha256').update(site).digest('hex').slice(0,16)
 writeFileSync('dist/site/sw.js',read('packaging/pwa/sw.js').replace('__VERSION__',id))
+writeFileSync('dist/site/robots.txt','User-agent: *\nAllow: /\nSitemap: https://milfyfk.github.io/monoCut/sitemap.xml\n')
+writeFileSync('dist/site/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://milfyfk.github.io/monoCut/</loc><changefreq>monthly</changefreq></url></urlset>\n')
 writeFileSync('dist/site/.nojekyll','')

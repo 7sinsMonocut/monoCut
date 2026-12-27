@@ -4,13 +4,18 @@ cd "$(dirname "$0")/../.."
 : "${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}"
 sdk="$ANDROID_HOME/platforms/${ANDROID_PLATFORM:-android-36.1}/android.jar"
 tools="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS:-36.0.0}"
+version=$(cargo pkgid --offline | sed 's/.*@//')
+version_code=$(python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(a*10000+b*100+c)' "$version")
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build"/{classes,assets,res/drawable-nodpi}
 cp dist/index.html "$build/assets/"
 cp dist/icon-192.png "$build/res/drawable-nodpi/icon.png"
+sed -e "s/android:versionCode=\"1\"/android:versionCode=\"$version_code\"/" \
+    -e "s/android:versionName=\"0.1.0\"/android:versionName=\"$version\"/" \
+    packaging/android/AndroidManifest.xml > "$build/AndroidManifest.xml"
 "$tools/aapt2" compile --dir "$build/res" -o "$build/res.zip"
-"$tools/aapt2" link -I "$sdk" --manifest packaging/android/AndroidManifest.xml \
+"$tools/aapt2" link -I "$sdk" --manifest "$build/AndroidManifest.xml" \
     -A "$build/assets" -o "$build/app.apk" "$build/res.zip"
 javac --release 8 -cp "$sdk" -d "$build/classes" packaging/android/EditorActivity.java
 "$tools/d8" --lib "$sdk" --min-api 26 --output "$build" "$build"/classes/io/github/milfyfk/monocut/*.class

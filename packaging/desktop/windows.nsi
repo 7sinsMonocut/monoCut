@@ -1,6 +1,15 @@
 Unicode True
 Name "monoCut"
 OutFile "monoCut-Setup.exe"
+!ifndef APP_VERSION
+  !define APP_VERSION "0.1.0"
+!endif
+VIProductVersion "${APP_VERSION}.0"
+VIAddVersionKey "ProductName" "monoCut Video Editor"
+VIAddVersionKey "FileDescription" "monoCut Video Editor Setup"
+VIAddVersionKey "CompanyName" "milfyfk"
+VIAddVersionKey "LegalCopyright" "Copyright (c) milfyfk"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
 InstallDir "$LOCALAPPDATA\Programs\monoCut"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -15,7 +24,7 @@ Section "monoCut"
     File "icon.ico"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "monoCut"
-    WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "0.1.0"
+    WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\icon.ico"
     WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" ""
