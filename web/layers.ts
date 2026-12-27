@@ -1,6 +1,8 @@
-import { checksum } from './digest'
+import { VISUALS, type Visual } from './visualize'
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
+import { luts, type Lut } from './fx'
+import { validateLook, value, type Look } from './look'
 
 export type Kind = 'audio' | 'overlay' | 'font'
 export interface TrackFlags {
@@ -26,7 +28,20 @@ export interface Layer {
   width: number
   opacity: number
   fade: number
+  /** Generated picture instead of a media file: a shape, adjustment or null. */
+  gen?: string
+  name?: string
+  speed?: number
+  look?: Look
+  /** Primary clip this layer follows. `sync` also copies its trims. */
+  link?: string
+  sync?: boolean
 }
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'adjust', 'null']
+/** Stills have no natural end. An hour is ample and keeps range checks simple. */
+export const STILL_MS = 3600000
+export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed'>) => Math.max(1, Math.round((t.to - t.from) / (t.speed ?? 1)))
+export const layerEnd = (t: Layer) => t.start + layerSpan(t)
 export interface ColorGrade {
   brightness: number
   contrast: number
@@ -37,6 +52,8 @@ export interface LibraryItem {
   kind: Kind
   duration: number
   face?: FontFace
+  image?: ImageBitmap
+  hasAudio?: boolean
 }
 export type Style = Pick<
   TextCue,
@@ -53,9 +70,11 @@ export type Style = Pick<
 export interface Layers {
   version: 1
   tracks: Layer[]
-  visual: 'off' | 'wave' | 'spectrum' | 'pulse'
+  visual: Visual
   blur: number
   color?: ColorGrade
+  /** Look applied to the finished picture, below captions. */
+  master?: Look
   trackFlags?: Record<string, TrackFlags>
   videoTracks?: number
   audioTracks?: number
@@ -67,10 +86,10 @@ export interface Layers {
   library: Map<string, LibraryItem>
 }
 export const neutralColor = (): ColorGrade => ({ brightness: 1, contrast: 1, saturation: 1 })
+export const isVideoLane = (data: Layers, t: Layer) => !!t.gen || data.library.get(t.assetId)?.kind === 'overlay'
 export function layerTrackId(data: Layers, t: Layer) {
-  const kind = data.library.get(t.assetId)?.kind
   const lane = t.lane ?? 0
-  return kind === 'overlay' ? 'V' + (lane + 2) : 'A' + (lane + 1)
+  return isVideoLane(data, t) ? 'V' + (lane + 2) : 'A' + (lane + 1)
 }
 function hasAnySolo(data: Layers) {
   return (
@@ -79,7 +98,7 @@ function hasAnySolo(data: Layers) {
   )
 }
 export function isAudible(data: Layers, t: Layer) {
-  if (t.muted || t.gain <= 0) return false
+  if (t.gen || t.muted || (t.gain <= 0 && !t.look?.k?.volume)) return false
   const flag = data.trackFlags?.[layerTrackId(data, t)]
   if (flag?.muted) return false
   if (hasAnySolo(data)) return !!t.solo || !!flag?.solo
@@ -105,21 +124,10 @@ export function captionsVisible(data: Layers) {
 export function trackFlag(data: Layers, trackId: string): TrackFlags {
   return data.trackFlags?.[trackId] ?? {}
 }
-export function filterCss(data: Layers, heightPx: number, includeBlur: boolean) {
-  const parts: string[] = []
-  if (includeBlur && data.blur) parts.push('blur(' + (data.blur * heightPx) / 540 + 'px)')
-  const c = data.color
-  if (c) {
-    if (c.brightness !== 1) parts.push('brightness(' + c.brightness + ')')
-    if (c.contrast !== 1) parts.push('contrast(' + c.contrast + ')')
-    if (c.saturation !== 1) parts.push('saturate(' + c.saturation + ')')
-  }
-  return parts.join(' ')
-}
 export function videoTrackCount(data: Layers) {
   let max = Math.max(2, data.videoTracks ?? 2)
   for (const t of data.tracks)
-    if (data.library.get(t.assetId)?.kind === 'overlay') max = Math.max(max, (t.lane ?? 0) + 2)
+    if (isVideoLane(data, t)) max = Math.max(max, (t.lane ?? 0) + 2)
   return Math.min(64, max)
 }
 export function audioTrackCount(data: Layers) {
@@ -152,8 +160,17 @@ export function install(next: Layers) {
   layers = next
   for (const item of layers.library.values()) if (item.face) document.fonts.add(item.face)
 }
+export const isImage = (file: File) =>
+  file.type ? file.type.startsWith('image/') : /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i.test(file.name)
 export function openInput(file: File) {
   return new Input({ formats: ALL_FORMATS, source: new BlobSource(file) })
+}
+/** First lane with room, so new items never land on top of others. */
+export function freeLane(data: Layers, audio: boolean, from: number, to: number) {
+  for (let lane = 0; lane < 62; lane++)
+    if (!data.tracks.some((t) => !t.panel && (t.lane ?? 0) === lane && isVideoLane(data, t) !== audio && t.start < to && layerEnd(t) > from))
+      return lane
+  return 0
 }
 export async function addFile(
   data: Layers,
@@ -170,6 +187,20 @@ export async function addFile(
     data.library.set(id, { file, face, kind, duration: 0 })
     return
   }
+  const place = (duration: number, gain: number) => {
+    const layer: Layer = {
+      id: crypto.randomUUID(), assetId: id, start, from: 0, to: duration, gain, panel: '', locked: false,
+      muted: false, solo: false, hidden: false, lane: 0, x: 50, y: 50, width: 50, opacity: 1, fade: 0,
+    }
+    layer.lane = freeLane(data, kind === 'audio', start, start + duration)
+    data.tracks.push(layer)
+    return layer
+  }
+  if (kind === 'overlay' && isImage(file)) {
+    const image = await createImageBitmap(file)
+    data.library.set(id, { file, kind, duration: STILL_MS, image })
+    return restore ? undefined : place(5000, 0)
+  }
   const source = openInput(file)
   try {
     const track =
@@ -179,30 +210,9 @@ export async function addFile(
       ((await track.computeDuration()) - (await track.getFirstTimestamp())) * 1000,
     )
     if (!Number.isSafeInteger(duration) || duration < 1) throw Error('Unknown duration for ' + file.name)
-    data.library.set(id, { file, kind, duration })
-    if (!restore) {
-      const layer: Layer = {
-        id: crypto.randomUUID(),
-        assetId: id,
-        start,
-        from: 0,
-        to: duration,
-        gain: kind === 'audio' ? 1 : 0,
-        panel: '',
-        locked: false,
-        muted: false,
-        solo: false,
-        hidden: false,
-        lane: 0,
-        x: 50,
-        y: 50,
-        width: 50,
-        opacity: 1,
-        fade: 0,
-      }
-      data.tracks.push(layer)
-      return layer
-    }
+    const hasAudio = kind === 'audio' || !!(await source.getPrimaryAudioTrack())
+    data.library.set(id, { file, kind, duration, hasAudio })
+    if (!restore) return place(duration, kind === 'audio' ? 1 : 0)
   } finally {
     source.dispose()
   }
@@ -224,7 +234,7 @@ export function validateLayers(data: Layers) {
       (!data.trackFlags || typeof data.trackFlags !== 'object' || Array.isArray(data.trackFlags))) ||
     (data.videoTracks !== undefined && (!Number.isSafeInteger(data.videoTracks) || !valid(data.videoTracks, 1, 64))) ||
     (data.audioTracks !== undefined && (!Number.isSafeInteger(data.audioTracks) || !valid(data.audioTracks, 1, 64))) ||
-    !['off', 'wave', 'spectrum', 'pulse'].includes(data.visual) ||
+    !VISUALS.includes(data.visual) ||
     typeof data.captions !== 'boolean' ||
     typeof data.karaoke !== 'boolean' ||
     ![data.locked, data.hidden].every((a) => Array.isArray(a) && a.every((x) => typeof x === 'string')) ||
@@ -254,11 +264,16 @@ export function validateLayers(data: Layers) {
     )
       throw Error('Invalid saved caption style.')
   }
+  validateLook(data.master)
   for (const t of data.tracks) {
     const item = data.library.get(t.assetId)
+    validateLook(t.look)
     if (
-      !item ||
-      item.kind === 'font' ||
+      (t.gen ? !GENERATED.includes(t.gen) : !item || item.kind === 'font') ||
+      (t.name !== undefined && (typeof t.name !== 'string' || t.name.length > 256)) ||
+      (t.speed !== undefined && !valid(t.speed, 0.1, 16)) ||
+      (t.link !== undefined && typeof t.link !== 'string') ||
+      (t.sync !== undefined && typeof t.sync !== 'boolean') ||
       typeof t.id !== 'string' ||
       !t.id ||
       ids.has(t.id) ||
@@ -271,11 +286,11 @@ export function validateLayers(data: Layers) {
       ![t.from, t.to, t.start, t.fade].every(Number.isSafeInteger) ||
       !valid(t.start, 0, 86400000) ||
       !valid(t.from, 0, t.to - 1) ||
-      t.to > item.duration ||
-      !valid(t.gain, 0, 2) ||
-      !valid(t.x, 0, 100) ||
-      !valid(t.y, 0, 100) ||
-      !valid(t.width, 1, 200) ||
+      t.to > (item?.duration ?? STILL_MS) ||
+      !valid(t.gain, 0, 4) ||
+      !valid(t.x, -100, 200) ||
+      !valid(t.y, -100, 200) ||
+      !valid(t.width, 1, 400) ||
       !valid(t.opacity, 0, 1) ||
       !valid(t.fade, 0, 60000)
     )
@@ -296,20 +311,53 @@ export async function restore(project: Project, assets: Map<string, File>) {
     if (a.kind === 'audio' || a.kind === 'overlay' || a.kind === 'font') {
       await addFile(data, assets.get(a.id)!, a.kind, 0, a.id, true)
     }
+  const saved = (raw as { luts?: Record<string, { name: string; size: number; data: string }> })?.luts ?? {}
+  delete (data as { luts?: unknown }).luts
+  if (Object.keys(saved).length > 32) throw Error('Too many LUTs in this project.')
+  for (const [id, l] of Object.entries(saved)) {
+    if (!/^[-a-z0-9]{1,80}$/i.test(id) || !Number.isInteger(l?.size) || l.size < 2 || l.size > 65 || typeof l.data !== 'string')
+      throw Error('Invalid LUT in this project.')
+    const bytes = Uint8Array.from(atob(l.data), (c) => c.charCodeAt(0))
+    if (bytes.length !== l.size ** 3 * 3) throw Error('Invalid LUT in this project.')
+    luts.set(id, { name: String(l.name).slice(0, 80), size: l.size, data: bytes })
+  }
   validateLayers(data)
   return data
 }
-export async function pack(
+function usedLuts(looks: (Look | null | undefined)[]) {
+  const out: Record<string, Omit<Lut, 'data'> & { data: string }> = {}
+  for (const look of looks) {
+    const id = look?.s?.lut,
+      lut = id && luts.get(id)
+    if (!lut || out[id]) continue
+    let text = ''
+    for (let i = 0; i < lut.data.length; i += 8192) text += String.fromCharCode(...lut.data.subarray(i, i + 8192))
+    out[id] = { name: lut.name, size: lut.size, data: btoa(text) }
+  }
+  return out
+}
+/** Everything undo needs. Media files stay in memory and are referenced by ID. */
+export function snapshot() {
+  const { library, ...settings } = layers
+  return JSON.stringify(settings)
+}
+export function rollback(json: string) {
+  const settings = JSON.parse(json) as Omit<Layers, 'library'>
+  settings.tracks = settings.tracks.filter((t) => t.gen || layers.library.has(t.assetId))
+  Object.assign(layers, { master: undefined }, settings)
+}
+export function pack(
   assets: ProjectAsset[],
   files: Map<string, File>,
   plugins: Record<string, unknown>,
+  looks: (Look | null | undefined)[] = [],
 ) {
   validateLayers(layers)
   const { library, ...settings } = layers
-  plugins.studio = settings
+  const lut = usedLuts([...looks, layers.master, ...layers.tracks.map((t) => t.look)])
+  plugins.studio = Object.keys(lut).length ? { ...settings, luts: lut } : settings
   for (const [id, item] of library) {
     const file = item.file
-    const hash = await checksum(file)
     assets.push({
       id,
       name: file.name,
@@ -317,7 +365,7 @@ export async function pack(
       durationMs: item.duration,
       path: 'layers/' + id,
       size: file.size,
-      sha256: hash,
+      sha256: '',
     })
     files.set(id, file)
   }
@@ -327,7 +375,7 @@ export function tracksFor(data: Layers, scenes: { id: string; durationMs: number
   let elapsed = 0
   const durations = new Map<string, number>()
   for (const t of data.tracks)
-    if (t.panel) durations.set(t.panel, Math.max(100, durations.get(t.panel) ?? 0, t.to - t.from))
+    if (t.panel) durations.set(t.panel, Math.max(100, durations.get(t.panel) ?? 0, layerSpan(t)))
   for (const scene of scenes) {
     offset.set(scene.id, elapsed)
     scene.durationMs = durations.get(scene.id) ?? scene.durationMs
@@ -337,6 +385,7 @@ export function tracksFor(data: Layers, scenes: { id: string; durationMs: number
     .filter((t) => !t.panel || offset.has(t.panel))
     .map((t) => ({ ...t, start: offset.get(t.panel) ?? t.start }))
 }
+export const volumeOf = (t: Layer, ms: number) => (t.look?.k?.volume ? value(t.look, 'volume', ms) / 100 : t.gain)
 export function lengthOf(tracks: Layer[]) {
-  return tracks.reduce((end, t) => Math.max(end, t.start + t.to - t.from), 0)
+  return tracks.reduce((end, t) => Math.max(end, layerEnd(t)), 0)
 }

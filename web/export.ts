@@ -1,96 +1,101 @@
 import {
-  Output,
-  Mp4OutputFormat,
-  WebMOutputFormat,
-  StreamTarget,
-  BufferTarget,
-  CanvasSource,
-  AudioBufferSource,
-  canEncodeVideo,
-  canEncodeAudio,
-  type Input,
+  Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
+  AudioBufferSource, canEncodeVideo, canEncodeAudio, type Input, type InputVideoTrack, type AudioCodec,
 } from 'mediabunny'
-import {
-  type Layers,
-  captionsVisible,
-  filterCss,
-  isAudible,
-  isVisible,
-  layers,
-  lengthOf,
-  openInput,
-  primaryAudible,
-  primaryVisible,
-  tracksFor,
-} from './layers'
+import { mix, rate, type Sound } from './audio'
+import { Renderer, isPicture, type Frame, type Sequence } from './draw'
+import { Gif } from './gif'
+import { type Layers, isAudible, isVisible, layerEnd, layers, lengthOf, openInput, primaryAudible, primaryVisible, tracksFor } from './layers'
+import { PROPS, text, value, type Look } from './look'
 import type { TextCue } from './project'
-import { Composite, mix, rate, visualize, type Sound, type Picture } from './mixer'
 import { SceneRenderer, type Scene } from './scenes'
+import { toSequence, type PlanClip } from './sequence'
+import { visualize, WINDOW } from './visualize'
 
 export interface Plan {
   urls: string[]
   kinds?: ('video' | 'image')[]
-  clips: { source: number; start: number; end: number; muted: boolean }[]
+  clips: PlanClip[]
   textCues: TextCue[]
   width: number
   height: number
-  settings: { format: 'webm' | 'mp4'; fps: number; mbps: number; eco: boolean }
+  settings: { format: 'webm' | 'mp4' | 'wav' | 'gif'; fps: number; mbps: number; eco: boolean }
   mangaScenes?: Scene[]
+  /** Optional in and out points in timeline ms. */
+  range?: [number, number] | null
 }
-function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, karaoke: boolean) {
-  const { width, height } = ctx.canvas
-  const size = Math.max(10, Math.min((c.fontSize * height) / 540, height / 5))
-  ctx.save()
-  ctx.font = '600 ' + size + 'px ' + (c.fontFamily || 'sans-serif')
-  ctx.textAlign = c.alignment
-  ctx.textBaseline = 'middle'
-  ctx.lineWidth = Math.max(2, size / 7)
-  ctx.strokeStyle = '#000'
-  ctx.lineJoin = 'round'
-  const maxWidth = (width * c.maxWidth) / 100,
-    x = (width * c.positionX) / 100
-  const lines: string[] = []
-  for (const paragraph of c.text.split('\n')) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/)) {
-      const next = line ? line + ' ' + word : word
-      if (line && ctx.measureText(next).width > maxWidth) {
-        lines.push(line)
-        line = word
-      } else line = next
-    }
-    lines.push(line)
+interface Picture {
+  id: string
+  start: number
+  end: number
+  from: number
+  /** Last source time that may be shown. */
+  to: number
+  speed: number
+  video?: InputVideoTrack
+  image?: ImageBitmap
+  max: number
+}
+/** Largest scale this look ever reaches, so decoding keeps enough detail. */
+const largest = (look?: Look | null) => Math.max(100, value(look, 'scale', 0), ...(look?.k?.scale?.map((k) => k.v) ?? [])) / 100
+
+/** Sequential decoder pool. Each picture is decoded once, in order. */
+class Decoder {
+  private open = new Map<Picture, { stream?: ReturnType<CanvasSink['canvasesAtTimestamps']>; frame?: Frame }>()
+  private waiting: Picture[]
+  private now = new Map<string, Frame>()
+  constructor(pictures: Picture[], private fps: number, private origin: number, private end: number) {
+    this.waiting = pictures.slice().sort((a, b) => a.start - b.start)
   }
-  const first = (height * c.positionY) / 100 - (lines.length - 1) * size * 0.62
-  lines.forEach((line, i) => {
-    const y = first + i * size * 1.24,
-      m = Math.min(maxWidth, ctx.measureText(line).width)
-    const left = c.alignment === 'left' ? x : c.alignment === 'right' ? x - m : x - m / 2
-    if (c.background) {
-      ctx.fillStyle = '#000b'
-      ctx.fillRect(left - size * 0.15, y - size * 0.62, m + size * 0.3, size * 1.24)
+  get = (id: string) => this.now.get(id)
+  async advance(frame: number) {
+    const ms = this.origin + (frame * 1000) / this.fps
+    while (this.waiting.length && this.waiting[0].start <= ms) {
+      const t = this.waiting.shift()!
+      if (t.end <= ms) continue
+      if (t.image) {
+        this.open.set(t, { frame: { image: t.image, w: t.image.width, h: t.image.height } })
+        continue
+      }
+      const video = t.video!
+      const first = await video.getFirstTimestamp()
+      const final = Math.max(first, (await video.computeDuration()) - 0.001)
+      const { fps, origin, end } = this
+      function* times() {
+        for (let i = frame; origin + (i * 1000) / fps < Math.min(end, t.end); i++) {
+          const source = Math.min(t.to, t.from + (origin + (i * 1000) / fps - t.start) * t.speed)
+          yield Math.min(final, first + Math.max(0, source) / 1000)
+        }
+      }
+      const w = await video.getDisplayWidth(), h = await video.getDisplayHeight()
+      const k = Math.min(1, t.max / Math.max(w, h))
+      const sink = new CanvasSink(video, {
+        poolSize: 2, alpha: true, fit: 'fill',
+        width: Math.max(2, Math.round(w * k)), height: Math.max(2, Math.round(h * k)),
+      })
+      this.open.set(t, { stream: sink.canvasesAtTimestamps(times()) })
     }
-    if (c.outline) ctx.strokeText(line, x, y, maxWidth)
-    ctx.fillStyle = c.color
-    if (karaoke && c.kind === 'subtitle') {
-      ctx.globalAlpha = 0.45
-      ctx.fillText(line, x, y, maxWidth)
-      ctx.globalAlpha = 1
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(
-        left,
-        y - size,
-        Math.max(0, Math.min(1, ((ms - c.startMs) / (c.endMs - c.startMs)) * lines.length - i)) * m,
-        size * 2,
-      )
-      ctx.clip()
-      ctx.fillText(line, x, y, maxWidth)
-      ctx.restore()
-    } else ctx.fillText(line, x, y, maxWidth)
-  })
-  ctx.restore()
+    this.now.clear()
+    for (const [t, state] of this.open) {
+      if (ms >= t.end) {
+        await state.stream?.return(undefined)
+        this.open.delete(t)
+        continue
+      }
+      if (state.stream) {
+        const next = (await state.stream.next()).value
+        // A source that ends a frame early holds its last picture.
+        if (next) state.frame = { image: next.canvas, w: next.canvas.width, h: next.canvas.height }
+        else if (!state.frame) throw Error('No decodable picture at this cut. Try trimming the source.')
+      }
+      if (state.frame) this.now.set(t.id, state.frame)
+    }
+  }
+  async close() {
+    for (const { stream } of this.open.values()) await stream?.return(undefined)
+  }
 }
+export let exportNote = ''
 
 export async function encode(
   plan: Plan,
@@ -100,18 +105,21 @@ export async function encode(
   previewStart?: number,
   disk?: FileSystemWritableFileStream,
 ) {
-  if (!window.isSecureContext || !('VideoEncoder' in window))
-    throw Error('Export needs a browser or WebView with WebCodecs.')
   const preview = previewStart !== undefined
-  const {
-    settings: { format, eco },
-  } = plan
-  const fps = preview ? Math.min(24, plan.settings.fps) : plan.settings.fps
-  const ratio = preview ? Math.min(1, 640 / Math.max(plan.width, plan.height)) : 1
+  const format = preview && !['webm', 'mp4'].includes(plan.settings.format) ? 'webm' : plan.settings.format
+  const sound = format === 'wav',
+    gif = format === 'gif'
+  exportNote = ''
+  if (!sound && !gif && (!window.isSecureContext || !('VideoEncoder' in window)))
+    throw Error('Export needs a browser or WebView with WebCodecs.')
+  const fps = Math.min(preview ? 24 : gif ? 15 : 60, plan.settings.fps)
+  const longest = Math.max(plan.width, plan.height)
+  const ratio = Math.min(1, (preview ? 640 : gif ? 640 : longest) / longest)
   const width = Math.max(2, Math.round((plan.width * ratio) / 2) * 2),
     height = Math.max(2, Math.round((plan.height * ratio) / 2) * 2)
   const bitrate = (preview ? 1 : plan.settings.mbps) * 1000000
   const inputs = new Map<File, Input>()
+  const bitmaps: ImageBitmap[] = []
   function source(file?: File) {
     if (!file) throw Error('Source media unavailable. Reopen the project.')
     if (!inputs.has(file)) inputs.set(file, openInput(file))
@@ -120,154 +128,201 @@ export async function encode(
   const mp4 = format === 'mp4'
   // Only the caller commits the file, after a successful finalize.
   const target = disk
-    ? new StreamTarget(new WritableStream({ write: (chunk) => disk.write(chunk) }), {
-        chunked: true,
-        chunkSize: 2 * 1024 * 1024,
-      })
+    ? new StreamTarget(new WritableStream({ write: (chunk) => disk.write(chunk) }), { chunked: true, chunkSize: 2 * 1024 * 1024 })
     : new BufferTarget()
-  const output = new Output({
-    format: mp4 ? new Mp4OutputFormat(disk ? { fastStart: false } : {}) : new WebMOutputFormat(),
-    target,
-  })
+  const output = gif
+    ? undefined
+    : new Output({
+        format: sound ? new WavOutputFormat() : mp4 ? new Mp4OutputFormat(disk ? { fastStart: false } : {}) : new WebMOutputFormat(),
+        target,
+      })
   const pages = new SceneRenderer(files)
-  let compositor: Composite | undefined, blocks: ReturnType<typeof mix> | undefined
+  const renderer = new Renderer()
+  let decoder: Decoder | undefined, blocks: ReturnType<typeof mix> | undefined
   try {
     const scenes = plan.mangaScenes ?? []
-    const tracks = tracksFor(data, scenes)
+    // Panel-linked recordings start where their scene starts.
+    const mixData: Layers = { ...data, tracks: tracksFor(data, scenes).map((t) => ({ ...t, panel: '' })) }
+    const seq: Sequence = toSequence({ ...plan, width, height })
     const sounds: Sound[] = [],
       pictures: Picture[] = []
-    let elapsed = 0
-    for (const c of plan.clips) {
+    let elapsed = seq.total
+    const showPrimary = primaryVisible(data) && !sound
+    for (const [i, c] of seq.clips.entries()) {
       signal.throwIfAborted()
-      const range = { start: elapsed, from: c.start, to: c.end, gain: 1, fade: 0 }
-      const file = files.get(plan.urls[c.source])
+      const file = files.get(c.url)
       if (!file) throw Error('Source media unavailable. Reopen the project.')
-      if (plan.kinds?.[c.source] === 'image') {
-        if (primaryVisible(data)) pictures.push({ ...range, image: await createImageBitmap(file), x: 50, y: 50, width: 100, opacity: 1, primary: true })
-      } else {
-        const input = source(file), video = await input.getPrimaryVideoTrack()
-        if (!video || !(await video.canDecode())) throw Error('Cannot decode this video. Try MP4 with H.264 video and AAC audio.')
-        if (primaryVisible(data)) pictures.push({ ...range, video, x: 50, y: 50, width: 100, opacity: 1, primary: true })
-        const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
-        if (audio) sounds.push({ ...range, audio })
+      const next = seq.clips[i + 1]
+      const tail = next && text(next.look, 'trans') ? Math.min(value(next.look, 'transMs', 0), next.dur) : 0
+      const range = {
+        id: c.id, start: c.at, end: c.at + c.dur + tail, from: c.from, to: c.to + tail * c.speed, speed: c.speed,
+        max: Math.max(width, height) * largest(c.look) * (text(c.look, 'fit') === 'cover' ? 1.8 : 1),
       }
-      elapsed += c.end - c.start
-    }
-    for (const [z, t] of tracks.entries()) {
-      signal.throwIfAborted()
-      const item = data.library.get(t.assetId)!,
-        input = source(item.file)
-      if (item.kind === 'overlay' && isVisible(data, t)) {
+      if (c.kind === 'image') {
+        if (showPrimary) {
+          const image = await createImageBitmap(file)
+          bitmaps.push(image)
+          pictures.push({ ...range, image })
+        }
+        continue
+      }
+      const input = source(file)
+      if (showPrimary) {
         const video = await input.getPrimaryVideoTrack()
-        if (!video) throw Error('Missing video layer.')
-        pictures.push({ ...t, video, z: z + (t.lane ?? 0) * 1000 })
+        if (!video || !(await video.canDecode())) throw Error('Cannot decode this video. Try MP4 with H.264 video and AAC audio.')
+        pictures.push({ ...range, video })
       }
-      const audio = isAudible(data, t) && (await input.getPrimaryAudioTrack())
-      if (audio) sounds.push({ ...t, audio })
+      const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
+      if (audio)
+        sounds.push({ audio, start: c.at, end: c.at + c.dur, from: c.from, speed: c.speed, keepPitch: text(c.look, 'pitch') !== 'shift', gain: 1, fade: 0, look: c.look })
     }
-    for (const sound of sounds)
-      if (!(await sound.audio.canDecode()))
-        throw Error('Cannot decode audio. Mute that track or convert it to WAV.')
-    const cues = captionsVisible(data) ? plan.textCues.filter((c) => !data.hidden.includes(c.id)) : []
+    for (const t of mixData.tracks) {
+      signal.throwIfAborted()
+      if (t.gen) continue
+      const item = data.library.get(t.assetId)!
+      if (isPicture(data, t) && isVisible(data, t) && !sound) {
+        const range = {
+          id: t.id, start: t.start, end: layerEnd(t), from: t.from, to: t.to, speed: t.speed ?? 1,
+          max: Math.max(width, height) * largest(t.look) * Math.max(0.05, t.width / 100) * 1.8,
+        }
+        if (item.image) pictures.push({ ...range, image: item.image })
+        else {
+          const video = await source(item.file).getPrimaryVideoTrack()
+          if (!video) throw Error('Missing video layer.')
+          pictures.push({ ...range, video })
+        }
+      }
+      const audio = !item.image && isAudible(data, t) && (await source(item.file).getPrimaryAudioTrack())
+      if (audio)
+        sounds.push({ audio, start: t.start, end: layerEnd(t), from: t.from, speed: t.speed ?? 1, keepPitch: text(t.look, 'pitch') !== 'shift', gain: t.gain, fade: t.fade, look: t.look })
+    }
+    for (const s of sounds)
+      if (!(await s.audio.canDecode())) throw Error('Cannot decode audio. Mute that track or convert it to WAV.')
+    seq.cues = plan.textCues.slice()
     for (const s of scenes) {
       s.keys.sort((a, b) => a.atMs - b.atMs)
       if (data.captions && s.narration.trim())
-        cues.push({
-          id: s.id,
-          text: s.narration,
-          startMs: elapsed,
-          endMs: elapsed + s.durationMs,
-          kind: 'subtitle',
-          fontFamily: 'system-ui',
-          fontSize: 30,
-          alignment: 'center',
-          color: '#ffffff',
-          outline: true,
-          background: false,
-          maxWidth: 90,
-          positionX: 50,
-          positionY: 87,
+        seq.cues.push({
+          id: s.id, text: s.narration, startMs: elapsed, endMs: elapsed + s.durationMs, kind: 'subtitle', fontFamily: 'system-ui',
+          fontSize: 30, alignment: 'center', color: '#ffffff', outline: true, background: false, maxWidth: 90, positionX: 50, positionY: 87,
         })
       elapsed += s.durationMs
     }
-    const total =
-      elapsed ||
-      Math.max(
-        lengthOf(tracks),
-        cues.reduce((v, c) => Math.max(v, c.endMs), 0),
-      )
+    const total = elapsed || Math.max(lengthOf(mixData.tracks), seq.cues.reduce((v, c) => Math.max(v, c.endMs), 0))
     if (!total) throw Error('Add a clip, caption, or audio layer first.')
-    const start = Math.min(previewStart ?? 0, total - 1),
-      end = preview ? Math.min(total, start + 5000) : total
-    const size = { width, height, bitrate, frameRate: fps }
-    const codec = mp4
-      ? 'avc'
-      : eco && (await canEncodeVideo('vp8', size))
-        ? 'vp8'
-        : (await canEncodeVideo('vp9', size))
-          ? 'vp9'
-          : 'vp8'
-    if (!(await canEncodeVideo(codec, size)))
-      throw Error('Video encoder unavailable. Try a smaller size or another format.')
+    const lo = preview ? Math.min(previewStart, total - 1) : Math.max(0, Math.min(plan.range?.[0] ?? 0, total - 1)),
+      hi = preview ? Math.min(total, lo + 5000) : Math.max(lo + 1, Math.min(plan.range?.[1] ?? total, total))
+    const progress = document.querySelector('progress')
+    if (sounds.length) blocks = mix(sounds, lo, hi, signal)
+    if (sound) {
+      if (!blocks) throw Error('There is no audible sound to export.')
+      const track = new AudioBufferSource({ codec: 'pcm-s16' })
+      output!.addAudioTrack(track)
+      await output!.start()
+      let at = lo
+      for await (const block of blocks) {
+        await track.add(block)
+        at += 250
+        if (progress) progress.value = Math.min(1, (at - lo) / (hi - lo))
+        // Keep the page responsive; audio mixes much faster than real time.
+        if (at % 5000 < 250) await new Promise((r) => setTimeout(r))
+      }
+      await output!.finalize()
+      return new Blob(target instanceof BufferTarget ? [target.buffer!] : [], { type: 'audio/wav' })
+    }
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
-    const ctx = canvas.getContext('2d', { alpha: false })!
-    const video = new CanvasSource(canvas, { codec, bitrate })
-    output.addVideoTrack(video, { frameRate: fps })
-    let audio: AudioBufferSource | undefined
-    if (sounds.length) {
-      const codec = mp4 ? 'aac' : 'opus'
-      if (!(await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: rate, bitrate: 128000 })))
-        throw Error('Audio encoder unavailable. Try WebM.')
-      audio = new AudioBufferSource({ codec, bitrate: 128000 })
-      output.addAudioTrack(audio)
-      blocks = mix(sounds, start, end, signal)
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: gif })!
+    let video: CanvasSource | undefined, audio: AudioBufferSource | undefined
+    if (output) {
+      const size = { width, height, bitrate, frameRate: fps }
+      const codec = mp4
+        ? 'avc'
+        : plan.settings.eco && (await canEncodeVideo('vp8', size))
+          ? 'vp8'
+          : (await canEncodeVideo('vp9', size))
+            ? 'vp9'
+            : 'vp8'
+      if (!(await canEncodeVideo(codec, size))) throw Error('Video encoder unavailable. Try a smaller size or another format.')
+      video = new CanvasSource(canvas, { codec, bitrate })
+      output.addVideoTrack(video, { frameRate: fps })
+      if (blocks) {
+        const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 160000 }
+        const wanted: AudioCodec[] = mp4 ? ['aac', 'opus'] : ['opus']
+        let chosen: AudioCodec | undefined
+        for (const name of wanted) if (!chosen && (await canEncodeAudio(name, options))) chosen = name
+        if (!chosen) throw Error('Audio encoder unavailable. Try another format.')
+        if (mp4 && chosen === 'opus')
+          exportNote = 'This browser has no AAC encoder, so the MP4 uses Opus sound. Some older players need AAC.'
+        audio = new AudioBufferSource({ codec: chosen, bitrate: 160000 })
+        output.addAudioTrack(audio)
+      }
+      await output.start()
     }
-    compositor = new Composite(pictures, fps, start, end)
-    await output.start()
-    const progress = document.querySelector('progress')
-    cues.sort((a, b) => a.startMs - b.startMs)
-    let cueIndex = 0,
-      sceneIndex = 0,
-      sceneStart = 0,
-      blockTime = start - 250
-    let active: TextCue[] = [],
-      block: AudioBuffer | undefined
-    const colorFilter = filterCss(data, height, false)
-    for (let frame = 0; (frame * 1000) / fps < end - start; frame++) {
+    const writer = gif ? new Gif(width, height) : undefined
+    decoder = new Decoder(pictures, fps, lo, hi)
+    let sceneIndex = 0,
+      sceneStart = seq.total,
+      blockTime = lo - 250
+    let block: AudioBuffer | undefined
+    const heard = new Float32Array(WINDOW + 12000)
+    const stage = document.createElement('canvas')
+    stage.width = width
+    stage.height = height
+    const stageCtx = stage.getContext('2d')!
+    for (let frame = 0; (frame * 1000) / fps < hi - lo; frame++) {
       signal.throwIfAborted()
-      const ms = start + (frame * 1000) / fps
-      ctx.fillStyle = '#101010'
-      ctx.fillRect(0, 0, width, height)
-      while (sceneIndex < scenes.length && ms >= sceneStart + scenes[sceneIndex].durationMs)
-        sceneStart += scenes[sceneIndex++].durationMs
-      if (scenes[sceneIndex])
-        await pages.draw(ctx, scenes[sceneIndex], ms - sceneStart, scenes[sceneIndex - 1])
-      await compositor.draw(ctx, frame, data.blur, colorFilter)
-      if (audio && blocks && ms >= blockTime + 250) {
+      const ms = lo + (frame * 1000) / fps
+      while (sceneIndex < scenes.length && ms >= sceneStart + scenes[sceneIndex].durationMs) sceneStart += scenes[sceneIndex++].durationMs
+      const scene = scenes[sceneIndex]
+      if (scene) {
+        stageCtx.clearRect(0, 0, width, height)
+        await pages.draw(stageCtx, scene, ms - sceneStart, scenes[sceneIndex - 1])
+      }
+      await decoder.advance(frame)
+      if (blocks && (audio || data.visual !== 'off') && ms >= blockTime + 250) {
         block = (await blocks.next()).value || undefined
-        if (block) await audio.add(block)
+        // The picture shows the sound that led up to it, so keep the end of the last block.
+        heard.copyWithin(0, 12000)
+        if (block) heard.set(block.getChannelData(0).subarray(0, 12000), WINDOW)
+        if (block) await audio?.add(block)
         blockTime += 250
       }
-      if (block) visualize(ctx, block, Math.floor((ms - blockTime) * 48), data.visual)
-      while (cueIndex < cues.length && cues[cueIndex].startMs <= ms) active.push(cues[cueIndex++])
-      active = active.filter((c) => c.endMs > ms)
-      for (const cue of active) drawText(ctx, cue, ms, data.karaoke)
-      await video.add(frame / fps, Math.min(1 / fps, (end - ms) / 1000))
-      if (progress && frame % 5 === 0) progress.value = (ms - start) / (end - start)
+      renderer.render(ctx, seq, mixData, ms, decoder.get, {
+        before: () => scene && ctx.drawImage(stage, 0, 0),
+        after: () => {
+          if (!block) return
+          const at = Math.min(12000, Math.floor((ms - blockTime) * 48))
+          visualize(ctx, heard.subarray(at, at + WINDOW), ms, data.visual)
+        },
+      })
+      if (writer) {
+        writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))
+        if (frame % 4 === 0) await new Promise((r) => setTimeout(r))
+      } else await video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000))
+      if (progress && frame % 5 === 0) progress.value = (ms - lo) / (hi - lo)
     }
-    if (blocks && audio) for await (const block of blocks) await audio.add(block)
+    if (blocks && audio) for await (const rest of blocks) await audio.add(rest)
     signal.throwIfAborted()
-    await output.finalize()
+    if (renderer.missing) exportNote = 'Pixel effects were skipped because WebGL2 is unavailable on this device.'
+    if (writer) {
+      const made = writer.finish()
+      if (disk) await disk.write(made)
+      return made
+    }
+    await output!.finalize()
     return new Blob(target instanceof BufferTarget ? [target.buffer!] : [], { type: 'video/' + format })
   } catch (error) {
-    if (output.state === 'started') await output.cancel()
+    if (output?.state === 'started') await output.cancel()
     throw error
   } finally {
     await blocks?.return(undefined)
-    await compositor?.close()
+    await decoder?.close()
+    renderer.close()
     pages.close()
+    for (const image of bitmaps) image.close()
     for (const item of inputs.values()) item.dispose()
   }
 }
+export { PROPS }

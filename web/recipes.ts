@@ -12,7 +12,7 @@ type Recipe = {
 }
 const key = 'monocut.recipes.v1'
 const choices: Record<string, (value: unknown) => boolean> = {
-  visual: (v) => ['off', 'spectrum', 'pulse', 'wave'].includes(String(v)) && typeof v === 'string',
+  visual: (v) => ['off', 'spectrum', 'pulse', 'wave', 'arc'].includes(String(v)) && typeof v === 'string',
   blur: (v) => typeof v === 'number' && v >= 0 && v <= 64,
   karaoke: (v) => typeof v === 'boolean',
   panelLayout: (v) => typeof v === 'string' && ['scroll', 'focus-card', 'free'].includes(v),

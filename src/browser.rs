@@ -1,12 +1,10 @@
 //! Boundary to the browser media adapter in web/media.ts.
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
-use web_sys::{File, HtmlVideoElement};
+use web_sys::File;
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(js_namespace = media, catch)]
-    pub async fn probe(file: File) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = importManga)]
     pub async fn import_manga(files: Vec<File>) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = searchMangaProvider)]
@@ -24,17 +22,44 @@ extern "C" {
     ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, js_name = releaseMangaPage)]
     pub fn release_manga_page(asset_id: &str);
+    /// Import one file. Sound goes straight to an audio track.
+    #[wasm_bindgen(js_namespace = media, catch, js_name = importFile)]
+    pub async fn import_file(file: File, place: bool, at: f64) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, js_name = setSequence)]
+    pub fn set_sequence(plan: &str);
     #[wasm_bindgen(js_namespace = media)]
-    pub fn preview(
-        player: &HtmlVideoElement,
-        url: &str,
-        at: f64,
-        end: f64,
-        muted: bool,
-        play: bool,
-        eco: bool,
-        timeline: f64,
-    );
+    pub fn play(at: f64, rate: f64, repeat: bool);
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn pause();
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn seek(at: f64);
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn redraw();
+    /// Refresh the inspector, library shelf and on-screen handles.
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn panels(kind: &str, id: &str, shelf: &str);
+    /// Undo support for the media-side layer settings.
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn snapshot() -> String;
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn rollback(json: &str);
+    #[wasm_bindgen(js_namespace = media, js_name = layerOp)]
+    pub fn layer_op(op: &str, id: &str, json: &str) -> String;
+    /// Long-running media work. Results come back as events.
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn action(name: &str, json: &str);
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn waveform(url: &str) -> String;
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn autosave(payload: &str);
+    #[wasm_bindgen(js_namespace = media, catch, js_name = localProjects)]
+    pub async fn local_projects() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch, js_name = openLocal)]
+    pub async fn open_local(id: String) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, js_name = removeLocal)]
+    pub fn remove_local(id: &str);
+    #[wasm_bindgen(js_namespace = media, js_name = exportNote)]
+    pub fn export_note() -> String;
     #[wasm_bindgen(js_namespace = media, js_name = monitorTime)]
     pub fn monitor_time() -> f64;
     #[wasm_bindgen(js_namespace = media, catch)]
@@ -102,6 +127,17 @@ pub struct Source {
     pub duration: u64,
     #[serde(default = "default_source_kind")]
     pub kind: String,
+}
+
+impl Source {
+    /// Longest usable range. Still pictures can be held as long as anyone needs.
+    pub fn limit(&self) -> u64 {
+        if self.kind == "image" {
+            crate::project::STILL_MS
+        } else {
+            self.duration
+        }
+    }
 }
 
 fn default_source_kind() -> String { "video".into() }

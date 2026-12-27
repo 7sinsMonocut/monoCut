@@ -9,6 +9,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_ASSETS: usize = 10_000;
 pub const MAX_CLIPS: usize = 100_000;
 pub const MAX_TEXT_CUES: usize = 100_000;
+pub const STILL_MS: u64 = 3_600_000;
 pub const MAX_NAME: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,18 @@ pub struct Clip {
     pub out_ms: u64,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default = "default_speed", skip_serializing_if = "is_normal_speed")]
+    pub speed: f64,
+    /// Effects and keyframes, validated by the media layer.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub look: serde_json::Value,
+}
+
+pub fn default_speed() -> f64 {
+    1.
+}
+pub fn is_normal_speed(speed: &f64) -> bool {
+    *speed == 1.
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +89,8 @@ pub struct TextCue {
     pub outline: bool,
     #[serde(default)]
     pub background: bool,
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub look: serde_json::Value,
 }
 
 fn default_cue_kind() -> String {
@@ -105,7 +120,7 @@ fn default_true() -> bool {
 
 impl Clip {
     pub fn duration_ms(&self) -> u64 {
-        self.out_ms - self.in_ms
+        (((self.out_ms - self.in_ms) as f64 / self.speed).round() as u64).max(1)
     }
 }
 
@@ -200,7 +215,18 @@ impl Project {
             if asset.kind != "video" && asset.kind != "image" {
                 return Err(format!("Clip {} must refer to a visual asset.", clip.id));
             }
-            if clip.out_ms.saturating_sub(clip.in_ms) < 100 || clip.out_ms > asset.duration_ms {
+            // Stills have no natural end, and older projects recorded five seconds.
+            let limit = if asset.kind == "image" {
+                asset.duration_ms.max(STILL_MS)
+            } else {
+                asset.duration_ms
+            };
+            if !(0.1..=16.).contains(&clip.speed)
+                || !(clip.look.is_null() || clip.look.is_object())
+            {
+                return Err(format!("Clip {} has invalid speed or effects.", clip.id));
+            }
+            if clip.out_ms.saturating_sub(clip.in_ms) < 100 || clip.out_ms > limit {
                 return Err(format!("Clip {} has an invalid source range.", clip.id));
             }
         }
@@ -235,6 +261,9 @@ impl Project {
                     "Text cue {} has an unsupported font family.",
                     cue.id
                 ));
+            }
+            if !(cue.look.is_null() || cue.look.is_object()) {
+                return Err(format!("Text cue {} has invalid effects.", cue.id));
             }
             if cue.position_x > 100
                 || cue.position_y > 100
@@ -338,6 +367,8 @@ mod tests {
             in_ms: 1000,
             out_ms: 5000,
             muted: false,
+            speed: 1.,
+            look: serde_json::Value::Null,
         });
         p
     }
@@ -348,6 +379,19 @@ mod tests {
         let q: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(q, p);
         assert!(q.validate().is_ok());
+    }
+    #[test]
+    fn speed_and_looks_are_optional_and_survive_a_roundtrip() {
+        let mut p = demo();
+        assert!(!serde_json::to_string(&p.clips).unwrap().contains("speed"));
+        p.clips[0].speed = 2.;
+        p.clips[0].look = serde_json::json!({"v":{"blur":4}});
+        assert_eq!(p.duration_ms(), 2000);
+        let q: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(q, p);
+        assert!(q.validate().is_ok());
+        p.clips[0].speed = 0.;
+        assert!(p.validate().is_err());
     }
     #[test]
     fn rejects_paths_and_dangling_ranges() {

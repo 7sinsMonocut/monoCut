@@ -1,5 +1,7 @@
 //! Editing logic is platform independent. Only the UI and browser bridge need WASM.
 pub mod agent;
+pub mod follow;
+pub mod history;
 pub mod manga;
 pub mod plugins;
 pub mod project;
@@ -12,7 +14,11 @@ mod app;
 #[cfg(target_arch = "wasm32")]
 mod browser;
 #[cfg(target_arch = "wasm32")]
+mod commands;
+#[cfg(target_arch = "wasm32")]
 mod icons;
+#[cfg(target_arch = "wasm32")]
+mod timeline_view;
 #[cfg(target_arch = "wasm32")]
 mod view;
 

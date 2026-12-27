@@ -1,4 +1,10 @@
-import {preview,resetMonitor,monitorTime} from './monitor'
+import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFiles } from './monitor'
+import { action } from './actions'
+import { autosave, flush, localProject, localProjects, localRevision, removeLocal, useBuilder } from './autosave'
+import { emit, toast } from './bus'
+import { parseCube, luts } from './fx'
+import { panels } from './panels'
+import { stopPeaks, waveform } from './peaks'
 import {
   createProject,
   writeProject,
@@ -22,14 +28,26 @@ import {
   empty,
   install,
   layerTrackId,
+  layerEnd,
+  layerSpan,
+  addFile,
+  freeLane,
+  snapshot,
+  rollback,
+  STILL_MS,
   videoTrackCount,
   audioTrackCount,
+  isVideoLane,
+  type Layer,
   type Layers,
 } from './layers'
-import { encode } from './export'
+import { encode, exportNote } from './export'
+import type { Look } from './look'
+import type { Project } from './project'
 let chapterJob: AbortController | undefined
 
 const files = new Map<string, File>()
+useFiles(files)
 const thumbnails = new Set<string>()
 let controller: AbortController | undefined
 type PageView = { url: string; thumb: string; name: string; width: number; height: number }
@@ -55,6 +73,8 @@ function finishOpen(accept: boolean) {
   if (!pending) return
   const stage = pending
   pending = undefined
+  // Finish storing the previous project before its files are released.
+  if (accept) void flush()
   if (!accept) {
     dropPages(stage.pages)
     for (const source of stage.sources) releaseSource(source.url, source.thumb)
@@ -98,7 +118,7 @@ function releaseSource(url: string, thumb: string) {
   unregisterSource(url)
 }
 
-async function probe(file: File, assetId?: string, knownKind?: string) {
+export async function probe(file: File, assetId?: string, knownKind?: string) {
   const url = URL.createObjectURL(file)
   const id = assetId || crypto.randomUUID()
   if (knownKind === 'image' || file.type.startsWith('image/')) {
@@ -177,6 +197,139 @@ async function probe(file: File, assetId?: string, knownKind?: string) {
   }
 }
 
+const SHAPE_NAMES: Record<string, string> = {
+  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
+  path: 'Drawn shape', adjust: 'Adjustment', null: 'Motion parent',
+}
+async function buildProject(json: string) {
+  const p = JSON.parse(json)
+  const nextPlugins: Record<string, unknown> = { ...pluginData }
+  if (Array.isArray(p.markers) && p.markers.length) nextPlugins.markers = p.markers
+  else delete nextPlugins.markers
+  p.projectMetadata.plugins = nextPlugins
+  return createProject({ ...p, mangaPages: p.mangaData?.pages })
+}
+useBuilder(buildProject)
+
+async function stageProject(project: Project, assets: Map<string, File>) {
+  const stage: Staged = {
+    layers: await restore(project, assets),
+    plugins: project.plugins,
+    sources: [],
+    pages: new Map(),
+    assets,
+  }
+  pending = stage
+  const manga = project.plugins['manga-recap'] as { pages?: { assetId: string }[] } | undefined
+  const mangaAssetIds = new Set((manga?.pages ?? []).map((page) => page.assetId))
+  for (const asset of project.assets) {
+    const sourceFile = assets.get(asset.id)!
+    if ((asset.kind ?? 'video') === 'video' || (asset.kind === 'image' && !mangaAssetIds.has(asset.id)))
+      stage.sources.push(JSON.parse(await probe(sourceFile, asset.id, asset.kind ?? 'video')))
+    if (asset.kind === 'image' && mangaAssetIds.has(asset.id)) await mangaView(sourceFile, asset.id, stage.pages)
+  }
+  const pages = manga?.pages?.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
+  const markers = Array.isArray(project.plugins['markers']) ? project.plugins['markers'] : []
+  return JSON.stringify({ project, sources: stage.sources, pages, manga: manga ?? null, markers })
+}
+
+const SOUND = /\.(mp3|wav|m4a|aac|flac|ogg|oga|opus|weba|aif|aiff)$/i
+async function importFile(file: File, place: boolean, at: number): Promise<string> {
+  // The first music track belongs under the whole video, not wherever the playhead is.
+  const soundAt = layers.tracks.some((t) => layers.library.get(t.assetId)?.kind === 'audio') ? Math.round(at) : 0
+  try {
+    if (/\.(srt|vtt|ass|ssa|lrc)$/i.test(file.name)) {
+      if (file.size > 16 * 1024 * 1024) throw Error('Subtitle files are limited to 16 MB.')
+      emit('subtitles', { name: file.name, text: await file.text() })
+      return 'null'
+    }
+    if (/\.cube$/i.test(file.name)) {
+      if (file.size > 32 * 1024 * 1024) throw Error('LUT files are limited to 32 MB.')
+      luts.set(crypto.randomUUID(), parseCube(await file.text(), file.name))
+      toast('LUT added. Choose it under Color in the inspector.')
+      emit('edit')
+      return 'null'
+    }
+    if (/\.(ttf|otf|woff2?)$/i.test(file.name)) {
+      const id = crypto.randomUUID()
+      await addFile(layers, file, 'font', 0, id)
+      document.fonts.add(layers.library.get(id)!.face!)
+      toast('Font added. Choose it for any text.')
+      emit('edit')
+      return 'null'
+    }
+    if (/\.monocut$/i.test(file.name)) throw Error('Use Open to load a .monocut project.')
+    const sound = file.type.startsWith('audio/') || (!file.type.startsWith('video/') && SOUND.test(file.name))
+    if (!sound) {
+      try {
+        return await probe(file)
+      } catch (error) {
+        // Some recordings use a video container but only hold sound.
+        if (file.type.startsWith('image/')) throw error
+        try {
+          await addFile(layers, file, 'audio', soundAt, crypto.randomUUID(), !place)
+        } catch {
+          throw error
+        }
+        emit('edit')
+        return 'null'
+      }
+    }
+    await addFile(layers, file, 'audio', soundAt, crypto.randomUUID(), !place)
+    emit('edit')
+    return 'null'
+  } catch (error) {
+    throw String(error)
+  }
+}
+
+/** Small synchronous edits on one layer, requested by the timeline. */
+function layerOp(op: string, id: string, json: string): string {
+  const find = (key: string) => layers.tracks.find((t) => t.id === key)
+  if (op === 'attached')
+    return JSON.stringify(
+      layers.tracks
+        .filter((t) => !t.panel && !t.locked)
+        .map((t) => ({ id: t.id, start: t.start, from: t.from, to: t.to, speed: t.speed ?? 1, link: t.link ?? null, sync: !!t.sync })),
+    )
+  if (op === 'paste') {
+    if (!json) return ''
+    const copy = { ...(JSON.parse(json) as Layer), id: crypto.randomUUID(), start: Number(id), link: undefined, sync: undefined, locked: false }
+    if (!copy.gen && !layers.library.has(copy.assetId)) return ''
+    const audio = !isVideoLane(layers, copy)
+    const busy = layers.tracks.some((t) => !t.panel && (t.lane ?? 0) === (copy.lane ?? 0) && isVideoLane(layers, t) !== audio && t.start < layerEnd(copy) && layerEnd(t) > copy.start)
+    if (busy) copy.lane = freeLane(layers, audio, copy.start, layerEnd(copy))
+    layers.tracks.push(copy)
+    return copy.id
+  }
+  const t = find(id)
+  if (!t) return ''
+  if (op === 'copy') return JSON.stringify(t)
+  if (op === 'look') return JSON.stringify(t.look ?? null)
+  if (op === 'delete') {
+    layers.tracks.splice(layers.tracks.indexOf(t), 1)
+    for (const other of layers.tracks) if (other.look?.s?.parent === id) delete other.look.s.parent
+  }
+  if (op === 'patch') {
+    const patch = JSON.parse(json) as Partial<Layer> & { look?: Look | null }
+    // Dragging a linked layer by hand gives it its own place.
+    if (t.sync && ('from' in patch || 'to' in patch)) t.sync = false
+    Object.assign(t, patch)
+    if (patch.look === null) delete t.look
+  }
+  if (op === 'split') {
+    const at = Number(json)
+    if (t.locked || at < t.start + 50 || at > layerEnd(t) - 50) return ''
+    const cut = Math.round(t.from + (at - t.start) * (t.speed ?? 1))
+    const right: Layer = { ...structuredClone(t), id: crypto.randomUUID(), start: at, from: cut }
+    t.to = cut
+    for (const [side, name] of [[t, 'fadeOut'], [right, 'fadeIn']] as const) if (side.look?.v) delete side.look.v[name]
+    layers.tracks.splice(layers.tracks.indexOf(t) + 1, 0, right)
+    return right.id
+  }
+  return ''
+}
+
 export const media = {
   monitorTime,
   agent,
@@ -198,17 +351,27 @@ export const media = {
       .filter((t) => !t.panel)
       .map((t) => {
         const meta = layers.library.get(t.assetId)
+        const keys = new Set(Object.values(t.look?.k ?? {}).flatMap((list) => list.map((k) => Math.round((k.t - t.from) / (t.speed ?? 1)))))
         return {
           id: t.id,
-          name: meta?.file.name ?? 'Layer',
-          kind: meta?.kind ?? 'audio',
+          name: t.name || meta?.file.name || SHAPE_NAMES[t.gen ?? ''] || 'Layer',
+          kind: t.gen ? 'overlay' : (meta?.kind ?? 'audio'),
           trackId: layerTrackId(layers, t),
+          asset: t.assetId,
+          shape: t.gen ?? '',
           start: t.start,
-          end: t.start + t.to - t.from,
+          end: layerEnd(t),
+          from: t.from,
+          to: t.to,
+          limit: meta?.duration ?? STILL_MS,
+          speed: t.speed ?? 1,
+          lane: t.lane ?? 0,
+          still: !!t.gen || !!meta?.image,
           muted: !!t.muted,
           solo: !!t.solo,
           hidden: !!t.hidden,
           locked: t.locked,
+          keys: [...keys].filter((k) => k >= 0 && k <= layerSpan(t)),
         }
       })
     return JSON.stringify({
@@ -218,6 +381,33 @@ export const media = {
       audioTracks: audioTrackCount(layers),
     })
   },
+  layerOp,
+  snapshot,
+  rollback,
+  setSequence,
+  play: (at: number, rate: number, repeat: boolean) => void play(at, rate, repeat),
+  pause,
+  seek,
+  redraw: draw,
+  panels,
+  waveform: (id: string) => waveform(id, files.get(id) ?? layers.library.get(id)?.file),
+  action: (name: string, json: string) => void action(name, JSON.parse(json), files, mangaViews),
+  exportNote: () => exportNote,
+  autosave,
+  localProjects,
+  removeLocal,
+  async openLocal(id: string) {
+    try {
+      await flush()
+      const found = await localProject(id)
+      if (!found) throw Error('That project is no longer stored on this device.')
+      return await stageProject(found.project, found.assets)
+    } catch (e) {
+      finishOpen(false)
+      throw String(e)
+    }
+  },
+  importFile,
   addTrack(kind: string) {
     if (kind === 'video') layers.videoTracks = Math.min(64, videoTrackCount(layers) + 1)
     if (kind === 'audio') layers.audioTracks = Math.min(64, audioTrackCount(layers) + 1)
@@ -228,7 +418,7 @@ export const media = {
       const highestUsed = Math.max(
         2,
         ...layers.tracks
-          .filter((t) => layers.library.get(t.assetId)?.kind === 'overlay')
+          .filter((t) => isVideoLane(layers, t))
           .map((t) => (t.lane ?? 0) + 2),
       )
       if (count > highestUsed) {
@@ -258,9 +448,7 @@ export const media = {
   },
   captionsHidden: () => !!layers.trackFlags?.T1?.hidden,
   finishOpen,
-  hasLayers: () => layers.library.size > 0,
-  probe,
-  preview,
+  hasLayers: () => layers.library.size > 0 || layers.tracks.length > 0,
   forget,
   shareable,
   share,
@@ -409,12 +597,7 @@ export const media = {
   releaseSource,
   async saveProject(json: string) {
     try {
-      const p = JSON.parse(json)
-      const nextPlugins: Record<string, unknown> = { ...pluginData }
-      if (Array.isArray(p.markers) && p.markers.length) nextPlugins.markers = p.markers
-      else delete nextPlugins.markers
-      p.projectMetadata.plugins = nextPlugins
-      const { project, files: assets } = await createProject({ ...p, mangaPages: p.mangaData?.pages })
+      const { project, files: assets } = await buildProject(json)
       return remember(await writeProject(project, assets))
     } catch (e) {
       throw String(e)
@@ -423,26 +606,11 @@ export const media = {
   async openProject(file: File) {
     try {
       const { project, assets } = await readProject(file)
-      const stage: Staged = {
-        layers: await restore(project, assets),
-        plugins: project.plugins,
-        sources: [],
-        pages: new Map(),
-        assets,
-      }
-      pending = stage
-      const manga = project.plugins['manga-recap'] as { pages?: { assetId: string }[] } | undefined
-      const mangaAssetIds = new Set((manga?.pages ?? []).map((page) => page.assetId))
-      for (const asset of project.assets) {
-        const sourceFile = assets.get(asset.id)!
-        if ((asset.kind ?? 'video') === 'video' || (asset.kind === 'image' && !mangaAssetIds.has(asset.id)))
-          stage.sources.push(JSON.parse(await probe(sourceFile, asset.id, asset.kind ?? 'video')))
-        if (asset.kind === 'image' && mangaAssetIds.has(asset.id))
-          await mangaView(sourceFile, asset.id, stage.pages)
-      }
-      const pages = manga?.pages?.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
-      const markers = Array.isArray(project.plugins['markers']) ? project.plugins['markers'] : []
-      return JSON.stringify({ project, sources: stage.sources, pages, manga: manga ?? null, markers })
+      // Never let an older exported copy overwrite newer work kept here.
+      await flush()
+      const revision = await localRevision(project.projectId)
+      if (revision !== undefined && revision !== project.revision) project.projectId = crypto.randomUUID()
+      return await stageProject(project, assets)
     } catch (e) {
       finishOpen(false)
       throw String(e)
@@ -468,6 +636,8 @@ export const media = {
     controller?.abort()
   },
   clear() {
+    void flush()
+    stopPeaks()
     resetMonitor()
     install(empty())
     pluginData = {}

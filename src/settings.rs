@@ -14,7 +14,21 @@ pub struct Settings {
     #[serde(default)]
     pub plugins: BTreeMap<String, bool>,
     pub append: bool,
+    /// Keep a copy of the open project in this browser.
+    pub autosave: bool,
+    /// Output frame: source, or a fixed ratio such as 9:16.
+    pub frame: String,
 }
+
+pub const FRAMES: &[(&str, u32, u32)] = &[
+    ("source", 0, 0),
+    ("16:9", 1920, 1080),
+    ("9:16", 1080, 1920),
+    ("1:1", 1080, 1080),
+    ("4:5", 1080, 1350),
+    ("4:3", 1440, 1080),
+    ("21:9", 2520, 1080),
+];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -26,8 +40,10 @@ impl Default for Settings {
             step: 1,
             repeat: false,
             append: true,
+            autosave: true,
             eco: false,
             plugins: BTreeMap::new(),
+            frame: "source".into(),
         }
     }
 }
@@ -42,10 +58,11 @@ impl Settings {
     }
 
     pub fn valid(&self) -> bool {
-        matches!(self.format.as_str(), "mp4" | "webm")
-            && [854, 1280, 1920, 3840].contains(&self.edge)
+        matches!(self.format.as_str(), "mp4" | "webm" | "wav" | "gif")
+            && FRAMES.iter().any(|f| f.0 == self.frame)
+            && [854, 1280, 1920, 2560, 3840].contains(&self.edge)
             && [24, 25, 30, 60].contains(&self.fps)
-            && [1, 3, 6, 12, 24].contains(&self.mbps)
+            && [1, 3, 6, 12, 24, 50].contains(&self.mbps)
             && [1, 5, 10].contains(&self.step)
     }
 
@@ -61,6 +78,18 @@ impl Settings {
         } else {
             self.clone()
         }
+    }
+
+    /// Source size, or a fixed frame large enough to hold it.
+    pub fn frame_size(&self, w: u32, h: u32) -> (u32, u32) {
+        let Some((_, fw, fh)) = FRAMES.iter().find(|f| f.0 == self.frame && f.1 > 0) else {
+            return (w, h);
+        };
+        let scale = (w.max(h) as f64 / *fw.max(fh) as f64).max(1.);
+        (
+            (*fw as f64 * scale).round() as u32,
+            (*fh as f64 * scale).round() as u32,
+        )
     }
 
     /// Preserve aspect ratio and even pixel dimensions, never upscale.
@@ -92,6 +121,18 @@ mod tests {
         assert_eq!(s.dimensions(1080, 1920), (720, 1280));
         assert_eq!(s.dimensions(641, 481), (640, 480));
         assert!(!Settings { fps: 0, ..s }.valid());
+    }
+
+    #[test]
+    fn fixed_frames_keep_source_detail() {
+        let mut s = Settings::default();
+        assert_eq!(s.frame_size(640, 360), (640, 360));
+        s.frame = "9:16".into();
+        assert!(s.valid());
+        assert_eq!(s.frame_size(1920, 1080), (1080, 1920));
+        assert_eq!(s.frame_size(3840, 2160), (2160, 3840));
+        s.frame = "7:3".into();
+        assert!(!s.valid());
     }
 
     #[test]

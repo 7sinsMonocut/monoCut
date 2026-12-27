@@ -7,6 +7,8 @@ import {
   neutralColor,
   validateLayers,
   lengthOf,
+  layerEnd,
+  layerSpan,
   videoTrackCount,
   audioTrackCount,
   type Layers,
@@ -16,6 +18,7 @@ import {
 import { scenesFor, setNarration, reorder, type Draft, type Views } from './composition'
 import { el, button, row, num, check, select, picker, toggle, hint } from './controls'
 import { encode } from './export'
+import { clipSpan } from './sequence'
 import type { TextCue } from './project'
 
 function styleOf(c: TextCue): Style {
@@ -106,7 +109,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
               signal.throwIfAborted()
               const id = crypto.randomUUID()
               const t = await addFile(data, file, kind, at, id)
-              if (t) at += t.to
+              if (t) at += layerSpan(t)
               if (kind === 'font') document.fonts.add(data.library.get(id)!.face!)
             }
           } finally {
@@ -158,8 +161,8 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
           button('Suggest panel matches', () => {
             const used = new Set(data.tracks.filter((t) => t.locked && t.panel).map((t) => t.panel))
             for (const t of data.tracks) {
-              const item = data.library.get(t.assetId)!
-              if (t.locked || item.kind !== 'audio') continue
+              const item = data.library.get(t.assetId)
+              if (t.locked || item?.kind !== 'audio') continue
               const name = item.file.name.replace(/\.[^.]+$/, '')
               const rest = list.filter((s) => !used.has(s.id))
               const best = rest.sort(
@@ -180,7 +183,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
     const total = Math.max(
       1,
       lengthOf(data.tracks),
-      d.clips.reduce((n, c) => n + c.end - c.start, 0),
+      d.clips.reduce((n, c) => n + clipSpan(c), 0),
     )
     body.append(
       el(
@@ -189,16 +192,18 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
       ),
     )
     data.tracks.forEach((t, i) => {
-      const item = data.library.get(t.assetId)!
+      const item = data.library.get(t.assetId)
+      if (!item) return // Shapes and adjustments are edited in the inspector.
       const box = el('article'),
         line = el('div', '', 'range-line'),
         bar = el('div')
       bar.style.marginLeft = (t.start / total) * 100 + '%'
-      bar.style.width = ((t.to - t.from) / total) * 100 + '%'
+      bar.style.width = (layerSpan(t) / total) * 100 + '%'
       line.append(bar)
       const controls = el('fieldset')
       controls.disabled = t.locked
       const media = el(item.kind === 'audio' ? 'audio' : 'video')
+      media.hidden = !!item.image
       media.controls = true
       media.preload = 'none'
       media.src = URL.createObjectURL(item.file)
@@ -296,14 +301,13 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
             data.tracks.splice(i + 1, 0, {
               ...t,
               id: crypto.randomUUID(),
-              start: t.start + t.to - t.from,
+              start: layerEnd(t),
               panel: '',
             })
             refresh()
           }),
           button('Remove', () => {
             data.tracks.splice(i, 1)
-            if (!data.tracks.some((a) => a.assetId === t.assetId)) data.library.delete(t.assetId)
             refresh()
           }),
         ),

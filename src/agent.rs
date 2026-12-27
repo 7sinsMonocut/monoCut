@@ -74,7 +74,7 @@ impl AgentControl {
             "clips":p.clips.iter().scan(0u64,|offset,c|{
                 let start=*offset;*offset+=c.duration_ms();
                 Some(serde_json::json!({"id":c.id,"assetId":c.asset_id,
-                    "inMs":c.in_ms,"outMs":c.out_ms,"muted":c.muted,
+                    "inMs":c.in_ms,"outMs":c.out_ms,"muted":c.muted,"speed":c.speed,
                     "timelineStartMs":start,"timelineEndMs":*offset}))
             }).collect::<Vec<_>>()
         }))
@@ -196,11 +196,12 @@ fn apply_command(p: &mut Project, cmd: &Command) -> Result<Vec<String>, String> 
             ..
         } => {
             let c = p.clips[i].clone();
+            // Offsets are timeline time; the cut is in source time.
             let cut = c
                 .in_ms
-                .checked_add(*offset_ms)
+                .checked_add((*offset_ms as f64 * c.speed).round() as u64)
                 .ok_or("Cut position overflow.")?;
-            if *offset_ms < 100 || c.out_ms.saturating_sub(cut) < 100 {
+            if cut.saturating_sub(c.in_ms) < 100 || c.out_ms.saturating_sub(cut) < 100 {
                 return Err("Split needs at least 100 ms on both sides.".into());
             }
             if right_clip_id.is_empty() || p.clips.iter().any(|c| c.id == *right_clip_id) {
@@ -262,6 +263,8 @@ mod tests {
             in_ms: 0,
             out_ms: 4000,
             muted: false,
+            speed: 1.,
+            look: serde_json::Value::Null,
         });
         p
     }

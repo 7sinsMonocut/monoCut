@@ -4,11 +4,10 @@ use crate::{
     settings::Settings,
     timeline::Edit,
 };
-use web_sys::{FileList, HtmlElement, HtmlInputElement, HtmlSelectElement, PointerEvent};
-use wasm_bindgen::JsCast;
+use web_sys::{FileList, HtmlInputElement, HtmlSelectElement};
 use yew::prelude::*;
 
-fn time(t: u64) -> String {
+pub fn time(t: u64) -> String {
     format!("{:02}:{:02}.{:02}", t / 60000, t / 1000 % 60, t / 10 % 100)
 }
 
@@ -24,32 +23,57 @@ fn image_files(list: Option<FileList>) -> Msg {
     }))
 }
 
-fn number(e: Event) -> u64 {
-    (e.target_unchecked_into::<HtmlInputElement>()
-        .value_as_number()
-        * 1000.)
-        .round() as u64
-}
-
-fn tool(title: &'static str, glyph: &str, disabled: bool, onclick: Callback<MouseEvent>) -> Html {
+pub fn tool(title: &'static str, glyph: &str, disabled: bool, onclick: Callback<MouseEvent>) -> Html {
     html! {<button class="icon" {title} aria-label={title} {disabled} {onclick}>{icon(glyph)}</button>}
 }
 
-fn hint(text: &'static str) -> Html {
-    html! {<span class="hint-wrap">
-        <button class="hint-button" type="button" title={text} aria-label={format!("Hint: {text}")} aria-expanded="false"
-            onclick={Callback::from(|e:MouseEvent| {
-                if let Some(button)=e.target().and_then(|t|t.dyn_into::<HtmlElement>().ok()) {
-                    let open=button.get_attribute("aria-expanded").as_deref()!=Some("true");
-                    let _=button.set_attribute("aria-expanded",if open{"true"}else{"false"});
-                    if let Some(tip)=button.next_element_sibling() {
-                        if open {let _=tip.remove_attribute("hidden");} else {let _=tip.set_attribute("hidden","");}
-                    }
-                }
-            })}>{"?"}</button>
-        <span class="hint-popup" hidden=true>{text}</span>
-    </span>}
-}
+const SHELVES: &[(&str, &str)] = &[
+    ("Media", "media"),
+    ("Audio", "sound"),
+    ("Text", "text"),
+    ("Shapes", "shape"),
+    ("Effects", "effects"),
+    ("Transitions", "transition"),
+    ("Tools", "tools"),
+];
+
+const FRAME_NAMES: &[(&str, &str)] = &[
+    ("source", "Same as first clip"),
+    ("16:9", "16:9 landscape"),
+    ("9:16", "9:16 vertical"),
+    ("1:1", "1:1 square"),
+    ("4:5", "4:5 portrait"),
+    ("4:3", "4:3 classic"),
+    ("21:9", "21:9 cinema"),
+];
+
+const KEYS: &[(&str, &str)] = &[
+    ("Space", "Play or pause"),
+    ("J  K  L", "Play backwards, stop, play forwards. Press again to go faster"),
+    ("← →", "One frame back or forward"),
+    ("Shift ← →", "One step back or forward"),
+    ("↑ ↓", "Previous or next cut"),
+    ("Home  End", "Go to the start or the end"),
+    ("S", "Split at the playhead"),
+    ("Q  W", "Trim the start or the end to the playhead"),
+    ("I  O  X", "Mark in, mark out, clear the marks"),
+    ("Delete", "Delete the selected item"),
+    ("Shift Delete", "Delete it but leave the other tracks in place"),
+    ("Ctrl C  X  V  D", "Copy, cut, paste, duplicate"),
+    ("Ctrl Shift C  V", "Copy or paste effects"),
+    ("Ctrl Z  Ctrl Shift Z", "Undo or redo"),
+    ("T", "Add a title at the playhead"),
+    ("M", "Add or remove a marker"),
+    ("N", "Snapping on or off"),
+    ("+  −  Shift Z", "Zoom the timeline in, out, or to fit"),
+    ("Ctrl wheel", "Zoom the timeline at the pointer"),
+    ("Alt drag a clip", "Slide the footage inside the clip"),
+    ("Ctrl drag a clip's end", "Move the cut between two clips"),
+    ("Esc", "Select nothing, to change the whole video"),
+    ("F", "Full-screen preview"),
+    ("Ctrl K", "Find any command"),
+    ("Ctrl S", "Save a project file"),
+];
 
 impl App {
     pub fn project_home(&self, ctx: &Context<Self>) -> Html {
@@ -67,7 +91,7 @@ impl App {
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true"><path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/></svg><strong>{"monoCut"}</strong></div>
                 <span class="home-product">{"PROJECT MANAGER"}</span>
                 <div class="space"/>
-                {hint("Create a new edit, open a .monocut project, or find a recent project by selecting its file again.")}
+                
             </header>
             <section class="home-content">
                 <div class="home-intro"><small>{"VIDEO EDITOR"}</small><h1>{"Start a project"}</h1><p>{"Create an edit or open a portable monoCut project."}</p>
@@ -81,26 +105,30 @@ impl App {
                         <div><h2>{"New project"}</h2><p>{"Start with an empty timeline. Import media when you’re ready."}</p></div>
                         <label class="home-label">{"Project name"}<input maxlength="64" value={self.home_title.clone()} oninput={link.callback(|e:InputEvent|Msg::HomeTitle(e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
                         <button class="primary home-button" disabled={self.loading} onclick={link.callback(|_|Msg::NewProject)}>{"Create project"}</button>
-                        {hint("Creates an empty project in the editor. It is not written to disk until you save it.")}
+                        
                     </section>
                     <section class="home-card">
                         <div class="home-card-icon">{icon("media")}</div>
                         <div><h2>{"Open a project"}</h2><p>{"Open a shared .monocut file, including its media and timeline."}</p></div>
                         <button class="subtle home-button" disabled={self.loading} onclick={open.clone()}>{if self.loading {"Opening project…"}else{"Browse projects"}}</button>
                         <small class="home-format">{"Project files use the .monocut extension."}</small>
-                        {hint("Choose a .monocut project file. Media stored in that project is restored with its edit.")}
+                        
                     </section>
                 </div>
                 <section class="home-recents">
-                    <div class="home-section-title"><div><h2>{"Recent projects"}</h2><p>{"Choose a recent name, then locate its .monocut file."}</p></div>{hint("Browsers do not retain normal file paths. Recent names are saved on this device; choose the project file to reopen it.")}</div>
-                    if self.recent_projects.is_empty() {
-                        <div class="home-empty">{"Projects you open or save will appear here."}</div>
+                    <div class="home-section-title"><div><h2>{"Recent projects"}</h2><p>{"Kept on this device while you work. Save a .monocut file to move or back up a project."}</p></div></div>
+                    if self.locals.is_empty() {
+                        <div class="home-empty">{"Projects you work on will appear here."}</div>
                     } else {
-                        <div class="recent-list">{for self.recent_projects.iter().map(|name| {
-                            let open=open.clone();
-                            html! {<button class="recent-project" title={format!("Locate the .monocut file for {name}")} onclick={open}>
-                                <span class="recent-file">{icon("media")}</span><span class="recent-name">{name}</span><span class="recent-action">{"Locate file"}{icon("right")}</span>
-                            </button>}
+                        <div class="recent-list">{for self.locals.iter().map(|p| {
+                            let (id,gone)=(p.id.clone(),p.id.clone());
+                            html! {<div class="recent-project" key={p.id.clone()}>
+                                <button class="recent-open" disabled={self.loading} title={format!("Open {}",p.title)} onclick={link.callback(move |_|Msg::OpenLocal(id.clone()))}>
+                                    if p.thumb.is_empty() {<span class="recent-file">{icon("media")}</span>} else {<img src={p.thumb.clone()} alt=""/>}
+                                    <span class="recent-name"><b>{&p.title}</b><small>{&p.when}</small></span>
+                                </button>
+                                {tool("Remove from this device","delete",false,link.callback(move |_|Msg::RemoveLocal(gone.clone())))}
+                            </div>}
                         })}</div>
                     }
                 </section>
@@ -113,7 +141,7 @@ impl App {
 
     pub fn workspace(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();
-        let track = &self.editor.track;
+        let track = &self.track;
         let empty = self.duration()==0;
         let picker = self.picker.clone();
         let pick = Callback::from(move |_| picker.cast::<HtmlInputElement>().unwrap().click());
@@ -121,9 +149,9 @@ impl App {
         looping.repeat = !looping.repeat;
         let (w, h) = self.size();
         html! {
-        <main ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
+        <main class="editor" ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
-            <input type="file" hidden=true multiple=true accept="video/*,image/*,.mkv,.mov" ref={self.picker.clone()}
+            <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.ttf,.otf,.woff,.woff2" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
@@ -136,356 +164,117 @@ impl App {
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
                     file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
                 })}/>
-            <input type="file" hidden=true accept=".srt,.vtt,.txt,text/vtt,application/x-subrip,text/plain" ref={self.text_picker.clone()}
+            <input type="file" hidden=true accept=".srt,.vtt,.ass,.lrc,.txt,text/vtt,application/x-subrip,text/plain" ref={self.text_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
                     file.map_or(Msg::Error("Choose an SRT or WebVTT subtitle file.".into()),Msg::ImportSubtitles)
                 })}/>
             <header class="editor-header">
-                <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">
+                <button class="brand" title="Back to your projects" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
-                </svg><strong>{"monoCut"}</strong></div>
+                </svg><strong>{"monoCut"}</strong></button>
                 <label class="title"><input aria-label="Project name" maxlength="64" value={self.title.clone()} onchange={link.callback(|e:Event|Msg::Title(e.target_unchecked_into::<HtmlInputElement>().value()))}/>{icon("pencil")}</label>
-                <div class="space"/>
                 <nav class="header-group header-files" aria-label="Project">
-                    <button class="text project-action" title="Save this edit as a portable .monocut project file" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save"}</button>
+                    <button class="text project-action" title="Return to the project manager" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}>{"Projects"}</button>
                     <button class="text project-action" title="Open a .monocut project file" disabled={self.loading} onclick={{
                     let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
                     }}>{"Open"}</button>
-                    <button class="text project-action" title="Return to the project manager" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}>{"Projects"}</button>
+                    <button class="text project-action" title="Save this edit as a portable .monocut project file (Ctrl+S)" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save"}</button>
                 </nav>
+                <div class="space"/>
                 <nav class="header-group header-tools" aria-label="Editing tools">
-                    {tool("Undo last edit","undo",!self.editor.can_undo(),link.callback(|_|Msg::Undo))}
-                    {tool("Redo edit","redo",!self.editor.can_redo(),link.callback(|_|Msg::Redo))}
+                    {tool("Undo last edit (Ctrl+Z)","undo",!self.history.can_undo(),link.callback(|_|Msg::Undo))}
+                    {tool("Redo edit (Ctrl+Shift+Z)","redo",!self.history.can_redo(),link.callback(|_|Msg::Redo))}
                     <i class="divider"/>
-                    <button class="text project-action" title="Open local AI edit controls" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent"}</button>
+                    if self.settings.plugin_enabled("agent-control") && crate::plugins::find("agent-control").is_some_and(|p|p.compatible()) {
+                        <button class="text project-action" title="Open local AI edit controls" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent"}</button>
+                    }
                     <button class="text project-action" title="Edit titles and subtitles" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Captions"}</button>
-                if self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p|p.compatible()) {
+                    if self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p|p.compatible()) {
                         <button class="text project-action" title="Open the optional page and panel workflow" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
-                }
-                {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
-                    <button class="text project-action" title="Open audio, overlay, color, captions and speech tools" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
+                    }
+                    <button class="text project-action" title="Speech tools, recipes, caption styles and the full layer list" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
+                    {tool("Find a command (Ctrl+K)","search",false,link.callback(|_|Msg::Cmd("palette")))}
+                    {tool("Keyboard shortcuts (?)","keys",false,link.callback(|_|Msg::Panel(Some(Panel::Keys))))}
+                    {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
                 </nav>
-                <button class="primary export" disabled={(empty && self.text_cues.is_empty() && crate::browser::layer_duration()==0.)||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
+                <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
             <div class="work">
-                <aside>
-                    <div class="bar"><h2>{icon("media")}{"Media"}{hint("Imported source files appear here. Click a source to add it to the timeline.")}</h2><small>{self.sources.len()}</small>
-                        <div class="space"/>
-                        <button class="subtle" disabled={self.loading} onclick={pick.clone()}>{icon("add")}{"Import"}</button>
+                <aside class="shelf" aria-label="Library">
+                    <nav class="shelf-tabs">{for SHELVES.iter().map(|(name,glyph)| html!{
+                        <button aria-pressed={(self.shelf==*name).to_string()} onclick={link.callback(move |_|Msg::Shelf(name))}>{icon(glyph)}<span>{*name}</span></button>
+                    })}</nav>
+                    if self.shelf=="Media" {
+                    <div class="shelf-body" key="media">
+                        <button class="primary wide" disabled={self.loading} onclick={pick.clone()}>{icon("add")}{if self.loading {"Opening media…"} else {"Import"}}</button>
+                        <div class="library">
+                        if self.sources.is_empty() {
+                            <button class="drop" disabled={self.loading} onclick={pick.clone()}>
+                                <span class="upload">{icon("upload")}</span>
+                                <b>{"Import media"}</b>
+                                <span>{"Drop files here, or click to browse"}</span>
+                                <small>{"Video, pictures, music, subtitles, fonts and .cube LUTs"}</small>
+                            </button>
+                        }
+                        {for self.sources.iter().enumerate().map(|(i,s)| {
+                            let d=s.duration;
+                            html!{<button class="source" key={s.id.clone()} title={format!("Add {} to timeline",s.name)} onclick={link.callback(move |_|Msg::Edit(Edit::Add(i,d)))}>
+                                <span class="source-pic"><img src={s.thumb.clone()} alt=""/><small>{if s.kind=="image" {"Still".to_string()} else {time(d).trim_end_matches(".00").to_string()}}</small></span>
+                                <b>{&s.name}</b>
+                            </button>}
+                        })}
+                        </div>
                     </div>
-                    <div class="library">
-                    if self.sources.is_empty() {
-                        <button class="drop" disabled={self.loading} onclick={pick.clone()}>
-                            <span class="upload">{icon("upload")}</span>
-                            <b>{if self.loading {"Opening media…"} else {"Import media"}}</b>
-                            <span>{"Drop videos or images here, or click to browse"}</span>
-                            <small>{"Video: MP4 · WebM · MOV · MKV  |  Images: JPG · PNG · WebP · GIF"}</small>
-                        </button>
+                    } else {
+                        <div class="shelf-body" id="shelf" key="tools"/>
                     }
-                    {for self.sources.iter().enumerate().map(|(i,s)| {
-                        let d=s.duration;
-                        html!{<button class="source" title={format!("Add {} to timeline",s.name)} onclick={link.callback(move |_|Msg::Edit(Edit::Add(i,d)))}>
-                            <img src={s.thumb.clone()} alt=""/><div><b>{&s.name}</b><small>{format!("{} × {}  ·  {}",s.width,s.height,time(d))}</small></div>{icon("add")}
-                        </button>}
-                    })}
-                    if self.loading && !self.sources.is_empty() {<p>{"Opening media…"}</p>}
-                    </div>
-                    <div class="foot"><span class="dot"/>{"Local session"}<div class="space"/>
-                    <button class="text" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
                 </aside>
-                <section class="monitor">
-                    <div class="bar"><h2>{icon("monitor")}{"Preview"}</h2><div class="space"/>
-                        <small>{if empty {"16 : 9".into()}else{format!("{w} × {h}")}}</small>
-                    </div>
-                    <div class="stage" style={format!("--ratio:{}",w as f64/h as f64)}>
-                        <video ref={self.player.clone()} hidden={track.clips.is_empty() || track.current().is_some_and(|c| self.sources[c.source].kind == "image")} playsinline=true
-                            onclick={link.callback(|_|Msg::Play)}
-                            onended={link.callback(|_|Msg::Ended)}
-                            ontimeupdate={link.callback(|_|Msg::Tick)}
-                            onerror={link.callback(|_|Msg::Error("Preview unavailable. Try another video.".into()))}/>
-                        <img ref={self.image_player.clone()} class="image-preview" hidden={track.clips.is_empty() || track.current().is_none_or(|c| self.sources[c.source].kind != "image")} alt="Timeline image preview"/>
+                <section class="monitor" aria-label="Preview">
+                    <div class="stage" id="stage" style={format!("--ratio:{}",w as f64/h as f64)}>
+                        <canvas id="monitor" aria-label="Video preview"/>
+                        <div id="gizmo"/>
                         if empty {
                             <div class="empty-stage">
                                 <span class="empty-stage-icon">{icon("media")}</span>
-                                <b>{"No media on timeline"}</b>
-                                <small>{"Import a video, or add audio and overlays in Studio"}</small>
-                                <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import media"}</button>
+                                <b>{"Start with a video, a picture or a song"}</b>
+                                <small>{"Drop it anywhere, or pick a ready-made start below."}</small>
+                                <div class="empty-actions">
+                                    <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import media"}</button>
+                                    <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("song"))}>{"Music video"}</button>
+                                    <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("recap"))}>{"Manga recap"}</button>
+                                </div>
                             </div>
                         }
-                        <div class="mix-monitor"/>
-                        <div class="caption-monitor">
-                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("left:{}%;top:{}%;width:{}%;height:auto;transform:translate(-50%,-50%);font-size:calc({} * 100cqh / 540);font-family:{};text-align:{};color:{};text-shadow:{};background:{};padding:{}",cue.position_x,cue.position_y,cue.max_width,cue.font_size,cue.font_family,cue.alignment,cue.color,if cue.outline{"0 2px 5px #000,1px 1px #000"}else{"none"},if cue.background{"#000b"}else{"transparent"},if cue.background{".12em .22em"}else{"0"})}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
-                        </div>
                     </div>
                     <div class="transport">
                         <div class="clock">{time(track.position)}<span>{format!(" / {}",time(self.duration()))}</span></div>
                         <div class="controls">
-                        {tool("Go to start","first",empty,link.callback(|_|Msg::Seek(0)))}
+                        {tool("Go to start (Home)","first",empty,link.callback(|_|Msg::Seek(0)))}
                         {tool("Previous frame (,)","left",empty,link.callback(|_|Msg::FrameStep(-1)))}
-                        <button class="play" aria-label={if self.playing {"Pause"}else{"Play"}} disabled={empty} onclick={link.callback(|_|Msg::Play)}>{icon(if self.playing{"pause"}else{"play"})}</button>
+                        <button class="play" title="Play or pause (Space)" aria-label={if self.playing {"Pause"}else{"Play"}} disabled={empty} onclick={link.callback(|_|Msg::Play)}>{icon(if self.playing{"pause"}else{"play"})}</button>
                         {tool("Next frame (.)","right",empty,link.callback(|_|Msg::FrameStep(1)))}
-                        {tool("Go to end","last",empty,link.callback(|_|Msg::Seek(u64::MAX)))}
+                        {tool("Go to end (End)","last",empty,link.callback(|_|Msg::Seek(u64::MAX)))}
                         </div>
-                        <button title="Loop playback" aria-label="Loop playback" aria-pressed={self.settings.repeat.to_string()} class="icon" onclick={link.callback(move |_|Msg::Config(looping.clone()))}>{icon("loop")}</button>
+                        <div class="transport-end">
+                            if self.rate != 1. {<small>{format!("{}×",self.rate)}</small>}
+                            <canvas id="meter" width="90" height="14" aria-label="Sound level"/>
+                            <button title="Loop playback" aria-label="Loop playback" aria-pressed={self.settings.repeat.to_string()} class="icon" onclick={link.callback(move |_|Msg::Config(looping.clone()))}>{icon("loop")}</button>
+                            {tool("Save this frame as a picture","camera",empty,link.callback(|_|Msg::Cmd("still")))}
+                            {tool("Full screen (F)","full",empty,link.callback(|_|Msg::Cmd("fullscreen")))}
+                        </div>
                     </div>
                 </section>
+                <aside class="inspector" id="inspector" aria-label="Inspector"/>
             </div>
             {self.timeline(ctx)}
+            if let Some(at)=self.menu {{self.context_menu(ctx,at)}}
             if let Some(panel)=self.panel {{self.dialog(ctx,panel)}}
             else if !self.error.is_empty() {<div class="toast" role="alert">{&self.error}{tool("Dismiss","close",false,link.callback(|_|Msg::Error(String::new())))}</div>}
+            else if !self.notice.is_empty() {<div class="toast calm" role="status">{&self.notice}</div>}
         </main>
         }
-    }
-
-    fn timeline(&self, ctx: &Context<Self>) -> Html {
-        #[derive(serde::Deserialize, Default)]
-        #[serde(rename_all = "camelCase")]
-        struct LayerItem {
-            name: String,
-            kind: String,
-            track_id: String,
-            start: u64,
-            end: u64,
-            muted: bool,
-            solo: bool,
-            hidden: bool,
-        }
-        #[derive(serde::Deserialize, Default)]
-        #[serde(rename_all = "camelCase")]
-        struct TrackFlagView {
-            #[serde(default)]
-            muted: bool,
-            #[serde(default)]
-            solo: bool,
-            #[serde(default)]
-            hidden: bool,
-        }
-        #[derive(serde::Deserialize, Default)]
-        #[serde(rename_all = "camelCase")]
-        struct Summary {
-            #[serde(default)]
-            items: Vec<LayerItem>,
-            #[serde(default)]
-            flags: std::collections::BTreeMap<String, TrackFlagView>,
-            #[serde(default = "default_two")]
-            video_tracks: usize,
-            #[serde(default = "default_two")]
-            audio_tracks: usize,
-        }
-        fn default_two() -> usize { 2 }
-        let summary: Summary = serde_json::from_str(&crate::browser::layer_summary()).unwrap_or_default();
-        let link = ctx.link();
-        let track = &self.editor.track;
-        let empty = track.clips.is_empty();
-        let total = self.duration();
-        let i = track.selected;
-        let zoom = self.zoom;
-        let scale = if total==0 { 30000 } else { total };
-        let ticks = 10 * zoom;
-        let cursor = track.position as f64 / scale as f64 * 100.;
-        let muted = track.current().is_some_and(|c| c.muted);
-        let flag_of = |id: &str| summary.flags.get(id);
-        let header_btn = |label: &'static str, title: String, active: bool, cb: Callback<MouseEvent>| {
-            html!{<button class="trk-btn" title={title.clone()} aria-label={title} aria-pressed={active.to_string()} onclick={cb}>{label}</button>}
-        };
-        let render_layer_bars = |tid: &str, kind: &str| -> Html {
-            let bars: Vec<_> = summary.items.iter().filter(|it| it.track_id == tid && it.kind == kind).collect();
-            html!{
-                <div class={classes!("mt-lane", (kind == "overlay").then_some("mt-video"))}>
-                    {for bars.into_iter().map(|it| {
-                        let start = it.start.min(scale);
-                        let end = it.end.min(scale);
-                        let width = ((end.saturating_sub(start)) as f64 / scale as f64 * 100.).max(1.2);
-                        let left = start as f64 / scale as f64 * 100.;
-                        let at = it.start;
-                        let overflow = it.end > scale && total > 0;
-                        html!{
-                            <button class={classes!("mt-bar", it.muted.then_some("muted"), it.solo.then_some("solo"), it.hidden.then_some("hidden"), overflow.then_some("clipped"))}
-                                style={format!("left:{left}%;width:{width}%")}
-                                title={format!("{} · {}–{}", it.name, time(it.start), time(it.end))}
-                                onclick={link.callback(move |_| Msg::Seek(at))}>
-                                <span>{&it.name}</span>
-                            </button>
-                        }
-                    })}
-                </div>
-            }
-        };
-        let v_count = summary.video_tracks.max(2);
-        let a_count = summary.audio_tracks.max(2);
-        let v1_flag = flag_of("V1");
-        let t1_flag = flag_of("T1");
-        html! {
-        <section class="timeline">
-            <div class="bar tools">
-                <h2>{icon("timeline")}{"Timeline"}</h2><i class="divider"/>
-                <button title="Split at playhead (S)" disabled={!track.can_split()} onclick={link.callback(|_|Msg::Edit(Edit::Split))}>{icon("cut")}{"Split"}</button>
-                {tool("Duplicate","copy",empty,link.callback(|_|Msg::Edit(Edit::Duplicate)))}
-                {tool(if muted{"Unmute"}else{"Mute"},if muted{"mute"}else{"sound"},empty,link.callback(|_|Msg::Edit(Edit::Mute)))}
-                {tool("Delete","delete",empty,link.callback(|_|Msg::Edit(Edit::Remove)))}
-                <i class="divider"/>
-                {tool("Move left","left",i==0,link.callback(move |_|Msg::Edit(Edit::Move(i.saturating_sub(1)))))}
-                {tool("Move right","right",i+1>=track.clips.len(),link.callback(move |_|Msg::Edit(Edit::Move(i+1))))}
-                <i class="divider"/>
-                <button title="Add marker at playhead (M)" disabled={total==0} onclick={link.callback(|_|Msg::AddMarker)}>{"Marker"}</button>
-                <button title="Snap playhead to clips, markers and cues" aria-pressed={self.snap.to_string()} onclick={link.callback(|_|Msg::ToggleSnap)}>{"Snap"}</button>
-                <button title="Add video overlay track" onclick={link.callback(|_|Msg::AddTimelineTrack("video"))}>{"+V"}</button>
-                <button title="Add audio track" onclick={link.callback(|_|Msg::AddTimelineTrack("audio"))}>{"+A"}</button>
-                <div class="space"/>
-                {tool("Zoom out","minus",zoom==1,link.callback(move |_|Msg::Zoom(zoom/2)))}
-                <span class="zoom">{format!("{zoom}×")}</span>
-                {tool("Zoom in","add",zoom==8||total==0,link.callback(move |_|Msg::Zoom(zoom*2)))}
-            </div>
-            <div class="mt-wrap">
-            <div class="mt-headers">
-                <div class="mt-ruler-spacer"/>
-                {for (2..=v_count).rev().map(|n| {
-                    let tid = format!("V{n}");
-                    let (f_hid, f_mut, f_sol) = flag_of(&tid).map_or((false, false, false), |f| (f.hidden, f.muted, f.solo));
-                    let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
-                    let (t_h, t_m, t_s) = (tid.clone(), tid.clone(), tid.clone());
-                    html!{
-                        <div class="mt-head mt-head-overlay">
-                            <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
-                            {header_btn("V", format!("Toggle {tid} visibility"), f_hid, link.callback(move |_| Msg::ToggleTrackFlag(t_h.clone(), "hidden")))}
-                            {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
-                            {header_btn("S", format!("Solo {tid}"), f_sol, link.callback(move |_| Msg::ToggleTrackFlag(t_s.clone(), "solo")))}
-                            if can_rm && n == v_count {
-                                {header_btn("×", format!("Remove empty track {tid}"), false, link.callback(|_| Msg::RemoveTimelineTrack("video")))}
-                            }
-                        </div>
-                    }
-                })}
-                <div class="mt-head mt-head-v1">
-                    <span class="mt-label">{"V1"}</span>
-                    {header_btn("V", "Toggle V1 visibility".into(), v1_flag.is_some_and(|f| f.hidden), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "hidden")))}
-                    {header_btn("M", "Mute V1".into(), v1_flag.is_some_and(|f| f.muted), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "muted")))}
-                    {header_btn("S", "Solo V1".into(), v1_flag.is_some_and(|f| f.solo), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "solo")))}
-                </div>
-                <div class="mt-head mt-head-t">
-                    <button class="mt-label" title="Edit titles and subtitles" onclick={link.callback(|_| Msg::Panel(Some(Panel::Text)))}>{"T1"}</button>
-                    {header_btn("V", "Toggle T1 captions visibility".into(), t1_flag.is_some_and(|f| f.hidden), link.callback(|_| Msg::ToggleTrackFlag("T1".into(), "hidden")))}
-                </div>
-                {for (1..=a_count).map(|n| {
-                    let tid = format!("A{n}");
-                    let (f_mut, f_sol) = flag_of(&tid).map_or((false, false), |f| (f.muted, f.solo));
-                    let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
-                    let (t_m, t_s) = (tid.clone(), tid.clone());
-                    html!{
-                        <div class="mt-head mt-head-audio">
-                            <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
-                            {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
-                            {header_btn("S", format!("Solo {tid}"), f_sol, link.callback(move |_| Msg::ToggleTrackFlag(t_s.clone(), "solo")))}
-                            if can_rm && n == a_count {
-                                {header_btn("×", format!("Remove empty track {tid}"), false, link.callback(|_| Msg::RemoveTimelineTrack("audio")))}
-                            }
-                        </div>
-                    }
-                })}
-            </div>
-            <div class="scroll">
-            <div class="track" ref={self.timeline_track.clone()} style={format!("width:{}%",zoom*100)}>
-                <div class="ruler">
-                {for (0..ticks).map(|n|html!{<span>{time(scale*n as u64/ticks as u64).trim_end_matches(".00")}</span>})}
-                </div>
-                {for self.markers.iter().map(|marker| {
-                    let seek_id = marker.id.clone();
-                    let left = (marker.at_ms.min(scale) as f64 / scale as f64) * 100.;
-                    html!{<button class="marker-pin" style={format!("left:{left}%")} title={format!("{} · {}", marker.label, time(marker.at_ms))} aria-label={format!("Jump to marker {} at {}", marker.label, time(marker.at_ms))} onclick={link.callback(move |_| Msg::SeekMarker(seek_id.clone()))}/>}
-                })}
-                <input class="scrub" type="range" aria-label="Playhead" min="0" max={scale.to_string()} step="1" value={track.position.to_string()} disabled={total==0}
-                    oninput={link.callback(|e:InputEvent|Msg::Seek(e.target_unchecked_into::<HtmlInputElement>().value_as_number() as u64))}/>
-                {for (2..=v_count).rev().map(|n| render_layer_bars(&format!("V{n}"), "overlay"))}
-                <div class="lane mt-v1">
-                if empty {<span>{if total==0{"Add an image or video to start editing"}else{"Studio mix and captions"}}</span>}
-                {for track.clips.iter().enumerate().map(|(idx,c)|{
-                    let s=&self.sources[c.source];
-                    let left_ref=self.timeline_track.clone();
-                    let right_ref=self.timeline_track.clone();
-                    let left=Callback::from({ let link=link.clone(); move |e:PointerEvent| {
-                        e.prevent_default();e.stop_propagation();
-                        let width=left_ref.cast::<web_sys::HtmlElement>().map_or(0,|el|el.client_width()) as f64;
-                        link.send_message(Msg::TrimStart(idx,crate::app::TrimEdge::In,e.client_x() as f64,width));
-                    }});
-                    let right=Callback::from({ let link=link.clone(); move |e:PointerEvent| {
-                        e.prevent_default();e.stop_propagation();
-                        let width=right_ref.cast::<web_sys::HtmlElement>().map_or(0,|el|el.client_width()) as f64;
-                        link.send_message(Msg::TrimStart(idx,crate::app::TrimEdge::Out,e.client_x() as f64,width));
-                    }});
-                    html!{<button class="clip" aria-pressed={(i==idx).to_string()} title={format!("{} · {}",s.name,time(c.duration()))}
-                        style={format!("width:{}%;background-image:linear-gradient(0deg,#080808df,transparent 90%),url('{}')",100.*c.duration() as f64/total as f64,s.thumb)}
-                        onclick={link.callback(move |_|Msg::Select(idx))}>
-                            <span class="trim-handle trim-in" role="slider" aria-label={format!("Trim start of {}",s.name)} onpointerdown={left}/>
-                            <span>{if c.muted {"[Muted] "}else{""}}{&s.name}{"  ·  "}{time(c.duration())}</span>
-                            <span class="trim-handle trim-out" role="slider" aria-label={format!("Trim end of {}",s.name)} onpointerdown={right}/>
-                    </button>}
-                })}
-                </div>
-                <div class="mt-lane mt-text">
-                    {for self.text_cues.iter().map(|cue| {
-                        let start = cue.start_ms.min(scale);
-                        let end = cue.end_ms.min(scale);
-                        let width = ((end.saturating_sub(start)) as f64 / scale as f64 * 100.).max(1.2);
-                        let left = start as f64 / scale as f64 * 100.;
-                        let at = cue.start_ms;
-                        let hidden = crate::browser::cue_hidden(&cue.id) || t1_flag.is_some_and(|f| f.hidden);
-                        html!{
-                            <button class={classes!("mt-bar", "mt-bar-text", hidden.then_some("hidden"))}
-                                style={format!("left:{left}%;width:{width}%")}
-                                title={format!("{} · {}–{}", cue.text, time(cue.start_ms), time(cue.end_ms))}
-                                onclick={link.callback(move |_| Msg::Seek(at))}>
-                                <span>{&cue.text}</span>
-                            </button>
-                        }
-                    })}
-                </div>
-                {for (1..=a_count).map(|n| render_layer_bars(&format!("A{n}"), "audio"))}
-                <div class="needle" style={format!("left:{cursor}%")}/>
-            </div>
-            </div>
-            </div>
-            <div class="trim">
-            if let Some(c)=track.current() {
-                {self.trim(ctx,c)}
-            } else {
-                <small>{"No clip selected"}</small>
-            }
-            <div class="space"/>
-            if !self.markers.is_empty() {
-                <div class="markers-strip" aria-label="Markers">
-                {for self.markers.iter().map(|marker| {
-                    let seek_id = marker.id.clone();
-                    let remove_id = marker.id.clone();
-                    html!{<span class="marker-chip">
-                        <button title={format!("Jump to {}", marker.label)} onclick={link.callback(move |_| Msg::SeekMarker(seek_id.clone()))}>{format!("{} {}", marker.label, time(marker.at_ms))}</button>
-                        <button title={format!("Remove {}", marker.label)} aria-label={format!("Remove marker {}", marker.label)} onclick={link.callback(move |_| Msg::RemoveMarker(remove_id.clone()))}>{"×"}</button>
-                    </span>}
-                })}
-                </div>
-            }
-            <small>{format!("{} clip{}",track.clips.len(),if track.clips.len()==1{""}else{"s"})}</small>
-            </div>
-        </section>
-        }
-    }
-
-    fn trim(&self, ctx: &Context<Self>, c: crate::timeline::Clip) -> Html {
-        let link = ctx.link();
-        let limit = self.sources[c.source].duration;
-        let at = self.editor.track.source_time();
-        let seconds = |ms: u64| format!("{:.3}", ms as f64 / 1000.);
-        html! {<>
-            <b>{"Trim"}</b>
-            <label>{"In"}<input aria-label="In seconds" type="number" step="0.001" min="0" max={seconds(c.end-100)} value={seconds(c.start)}
-                onchange={link.callback(move |e|Msg::Edit(Edit::Trim(number(e),c.end,limit)))}/>{"s"}</label>
-            <button title="Set in at playhead" disabled={at<=c.start||c.end-at<100} onclick={link.callback(move |_|Msg::Edit(Edit::Trim(at,c.end,limit)))}>{"Set in"}</button>
-            <label>{"Out"}<input aria-label="Out seconds" type="number" step="0.001" min={seconds(c.start+100)} max={seconds(limit)} value={seconds(c.end)}
-                onchange={link.callback(move |e|Msg::Edit(Edit::Trim(c.start,number(e),limit)))}/>{"s"}</label>
-            <button title="Set out at playhead" disabled={at>=c.end||at-c.start<100} onclick={link.callback(move |_|Msg::Edit(Edit::Trim(c.start,at,limit)))}>{"Set out"}</button>
-            {tool("Restore full clip","reset",c.start==0 && c.end==limit,link.callback(move |_|Msg::Edit(Edit::Trim(0,limit,limit))))}
-        </>}
     }
 
     fn dialog(&self, ctx: &Context<Self>, panel: Panel) -> Html {
@@ -526,6 +315,7 @@ impl App {
             Panel::Agent => "Agent Control",
             Panel::Text => "Text and subtitles",
             Panel::Manga => "Manga Recap",
+            Panel::Keys => "Keyboard shortcuts",
         };
         html! {
         <div class="overlay">
@@ -540,6 +330,8 @@ impl App {
             if panel==Panel::Settings {
                 {low_power.clone()}
                 <label>{"Add imports to timeline"}<input type="checkbox" checked={s.append} onchange={link.callback(move |_|Msg::Config(append.clone()))}/></label>
+                <label>{"Autosave on this device"}<input type="checkbox" checked={s.autosave} onchange={link.callback({let mut s=s.clone();s.autosave = !s.autosave;move |_|Msg::Config(s.clone())})}/></label>
+                {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
                 <label>{"Loop playback"}<input type="checkbox" checked={s.repeat} onchange={link.callback(move |_|Msg::Config(repeat.clone()))}/></label>
                 <h3>{"Plugins"}</h3>
                 {for crate::plugins::BUILTINS.iter().map(|plugin| {
@@ -553,9 +345,10 @@ impl App {
                 })}
                 <p>{"Plugin permissions stay on this device. Agent Control uses a local edit context and does not send data to a service."}</p>
                 {select("Arrow key step",vec![("1","1 second"),("5","5 seconds"),("10","10 seconds")],s.step.to_string(),|s,v|s.step=v.parse().unwrap_or(1))}
-                <p>{"Space plays or pauses. S splits at the playhead. Delete removes a clip. Ctrl or ⌘ with Z undoes an edit."}</p>
-                <p>{"Settings stay on this device. Closing the tab clears the project."}</p>
+                <p>{"Settings and autosaved projects stay on this device. Clearing this browser's site data removes them, so save a .monocut file for anything you want to keep."}</p>
                 <button class="primary" onclick={link.callback(|_|Msg::Panel(None))}>{"Done"}</button>
+            } else if panel==Panel::Keys {
+                <div class="keys">{for KEYS.iter().map(|(key,what)| html!{<div><kbd>{*key}</kbd><span>{*what}</span></div>})}</div>
             } else if panel==Panel::Text {
                 <p>{"Add a title or subtitle at the playhead. Import timed SRT/WebVTT, or import a TXT script as three-second draft cues and adjust the timing."}</p>
                 <label>{"Type"}<select value={self.draft_kind.clone()} onchange={link.callback(|e:Event|Msg::DraftKind(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
@@ -566,7 +359,7 @@ impl App {
                 </select></label>
                 <textarea class="agent-json" aria-label="Text content" value={self.draft_text.clone()} oninput={link.callback(|e:InputEvent|Msg::DraftText(e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))} placeholder="Write a title or subtitle"/>
                 <button class="primary" onclick={link.callback(|_|Msg::AddTextCue)}>{"Add 4 second cue at playhead"}</button>
-                <button class="subtle" onclick={{let picker=self.text_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import SRT, WebVTT or TXT"}</button>
+                <button class="subtle" onclick={{let picker=self.text_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import SRT, WebVTT, ASS, LRC or TXT"}</button>
                 <div class="text-batch">
                     <input aria-label="Find text" value={self.text_search.clone()} oninput={link.callback(|e:InputEvent|Msg::TextSearch(e.target_unchecked_into::<HtmlInputElement>().value()))} placeholder="Find text"/>
                     <input aria-label="Replace text" value={self.text_replace.clone()} oninput={link.callback(|e:InputEvent|Msg::TextReplace(e.target_unchecked_into::<HtmlInputElement>().value()))} placeholder="Replace with"/>
@@ -604,6 +397,8 @@ impl App {
                 <div class="text-actions">
                     <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("srt".into()))}>{"Export SRT"}</button>
                     <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("vtt".into()))}>{"Export WebVTT"}</button>
+                    <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("ass".into()))}>{"Export ASS"}</button>
+                    <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("lrc".into()))}>{"Export LRC"}</button>
                 </div>
             } else if panel==Panel::Manga {
                 <p>{"Import local page images, review suggested panels, and attach narration. Pages and panel data are saved inside the shared project."}</p>
@@ -741,19 +536,23 @@ impl App {
                 <button class="subtle" onclick={link.callback(|_|Msg::Cancel)}>{"Cancel export"}</button>
             } else if panel==Panel::Download {
                 <p>{&filename}</p>
+                if !self.project_download && !self.subtitle_download && !crate::browser::export_note().is_empty() {<p role="status">{crate::browser::export_note()}</p>}
+                if !self.project_download && !self.subtitle_download {<button class="subtle" onclick={link.callback(|_|Msg::Cmd("check"))}>{"Check the finished file"}</button>}
                 if crate::browser::shareable() {
                     <button class="subtle share" onclick={Callback::from({let name=filename.clone();move |_|crate::browser::share(&name)})}>{icon("upload")}{"Share or save"}</button>
                 }
                 <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else if self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else if self.subtitle_download {"Download subtitles"} else {"Download video"}}</a>
             } else {
-                {select("Format",vec![("webm","WebM"),("mp4","MP4")],s.format.clone(),|s,v|s.format=v)}
+                {select("Format",vec![("mp4","MP4 video"),("webm","WebM video"),("gif","Animated GIF"),("wav","WAV sound only")],s.format.clone(),|s,v|s.format=v)}
+                {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
                 {low_power}
                 if s.eco {<p>{"Low power limits export to 854 px, 24 fps and 1 Mbps."}</p>} else {
-                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("3840","3840 px")],s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
+                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")],s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
                 {select("Frame rate",vec![("24","24 fps"),("25","25 fps"),("30","30 fps"),("60","60 fps")],s.fps.to_string(),|s,v|s.fps=v.parse().unwrap_or(30))}
-                {select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}
+                {select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps"),("50","50 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}
                 }
-                <p>{format!("{}  ·  {} × {}  ·  {}",filename,w,h,time(if self.editor.track.clips.is_empty(){(crate::browser::layer_duration() as u64).max(self.text_cues.iter().map(|c|c.end_ms).max().unwrap_or_default())}else{self.editor.track.duration()}))}</p>
+                <p>{format!("{}  ·  {} × {}  ·  {}",filename,w,h,time(self.range_ms().map_or(self.duration(),|(a,b)|b-a)))}</p>
+                if self.range_ms().is_some() {<p>{"Only the marked range will be exported. Clear the In and Out marks to export everything."}</p>}
                 if !self.error.is_empty() {<p role="alert">{&self.error}</p>}
                 <button class="primary" onclick={link.callback(|_|Msg::Export)}>{"Start export"}</button>
             }

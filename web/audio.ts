@@ -1,0 +1,396 @@
+// Sound processing. Strip and Limiter hold no references to anything outside the
+// class body: their source text also runs inside the preview's AudioWorklet, so
+// a mix sounds the same while editing and after export.
+import { AudioBufferSink, type InputAudioTrack } from 'mediabunny'
+import { value, type Look } from './look'
+
+export const rate = 48000
+export interface StripSettings {
+  gain: number
+  pan: number
+  lowCut: number
+  bass: number
+  mid: number
+  treble: number
+  compress: number
+  gate: number
+  echo: number
+}
+export class Strip {
+  rate: number
+  s: StripSettings | null
+  key: string
+  bands: { b0: number; b1: number; b2: number; a1: number; a2: number; z: number[] }[]
+  gl: number
+  gr: number
+  level: number
+  open: number
+  delay: Float32Array[]
+  at: number
+  constructor(rate: number) {
+    this.rate = rate
+    this.s = null
+    this.key = ''
+    this.bands = []
+    this.gl = this.gr = 0
+    this.level = 0
+    this.open = 1
+    this.delay = []
+    this.at = 0
+  }
+  configure(s: StripSettings) {
+    const key = [s.lowCut, s.bass, s.mid, s.treble].join()
+    if (key !== this.key) {
+      this.key = key
+      const list: [string, number, number][] = []
+      if (s.lowCut > 0) list.push(['cut', s.lowCut, 0])
+      if (s.bass) list.push(['low', 200, s.bass])
+      if (s.mid) list.push(['peak', 1200, s.mid])
+      if (s.treble) list.push(['high', 5000, s.treble])
+      this.bands = list.map(([type, hz, db], i) => {
+        const w = (2 * Math.PI * Math.min(hz, this.rate * 0.45)) / this.rate,
+          c = Math.cos(w),
+          A = Math.pow(10, db / 40),
+          q = type === 'peak' ? 0.8 : Math.SQRT1_2,
+          al = Math.sin(w) / (2 * q),
+          r = 2 * Math.sqrt(A) * al
+        let n
+        if (type === 'cut') n = [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al]
+        else if (type === 'peak') n = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A]
+        else {
+          const k = type === 'low' ? 1 : -1
+          n = [
+            A * (A + 1 - k * (A - 1) * c + r),
+            k * 2 * A * (A - 1 - k * (A + 1) * c),
+            A * (A + 1 - k * (A - 1) * c - r),
+            A + 1 + k * (A - 1) * c + r,
+            k * -2 * (A - 1 + k * (A + 1) * c),
+            A + 1 + k * (A - 1) * c - r,
+          ]
+        }
+        return {
+          b0: n[0] / n[3], b1: n[1] / n[3], b2: n[2] / n[3], a1: n[4] / n[3], a2: n[5] / n[3],
+          z: this.bands[i] ? this.bands[i].z : [0, 0, 0, 0],
+        }
+      })
+    }
+    if (!this.s) {
+      this.gl = s.gain * Math.min(1, 1 - s.pan)
+      this.gr = s.gain * Math.min(1, 1 + s.pan)
+    }
+    this.s = s
+  }
+  /** In place, ramping gain and pan across the block to avoid clicks. */
+  process(L: Float32Array, R: Float32Array, from: number, to: number) {
+    const s = this.s
+    if (!s || to <= from) return
+    for (const f of this.bands)
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ch ? R : L
+        let z1 = f.z[ch * 2],
+          z2 = f.z[ch * 2 + 1]
+        for (let i = from; i < to; i++) {
+          const x = d[i],
+            y = f.b0 * x + z1
+          z1 = f.b1 * x - f.a1 * y + z2 + 1e-20
+          z2 = f.b2 * x - f.a2 * y
+          d[i] = y
+        }
+        f.z[ch * 2] = z1
+        f.z[ch * 2 + 1] = z2
+      }
+    if (s.compress > 0 || s.gate > 0) {
+      const limit = Math.pow(10, (-8 - s.compress * 26) / 20),
+        slope = 1 - 1 / (1 + s.compress * 7),
+        makeup = Math.pow(10, (s.compress * 11) / 20),
+        floor = s.gate > 0 ? Math.pow(10, (-62 + s.gate * 44) / 20) : 0
+      const fast = 1 - Math.exp(-1 / (this.rate * 0.004)),
+        slow = 1 - Math.exp(-1 / (this.rate * 0.12))
+      for (let i = from; i < to; i++) {
+        const peak = Math.max(Math.abs(L[i]), Math.abs(R[i]))
+        this.level += (peak - this.level) * (peak > this.level ? fast : slow)
+        const want = floor && this.level < floor ? 0 : 1
+        this.open += (want - this.open) * (want ? fast : slow * 2)
+        let g = this.open
+        if (s.compress > 0) g *= makeup * (this.level > limit ? Math.pow(limit / this.level, slope) : 1)
+        L[i] *= g
+        R[i] *= g
+      }
+    }
+    if (s.echo > 0 || this.delay.length) {
+      const n = Math.round(this.rate * 0.28)
+      if (!this.delay.length) this.delay = [new Float32Array(n), new Float32Array(n)]
+      const feed = 0.2 + s.echo * 0.4
+      for (let i = from; i < to; i++) {
+        const a = this.delay[0][this.at],
+          b = this.delay[1][this.at]
+        this.delay[0][this.at] = L[i] + b * feed
+        this.delay[1][this.at] = R[i] + a * feed
+        L[i] += a * s.echo * 0.7
+        R[i] += b * s.echo * 0.7
+        this.at = (this.at + 1) % n
+      }
+    }
+    const tl = s.gain * Math.min(1, 1 - s.pan),
+      tr = s.gain * Math.min(1, 1 + s.pan)
+    const dl = (tl - this.gl) / (to - from),
+      dr = (tr - this.gr) / (to - from)
+    for (let i = from; i < to; i++) {
+      this.gl += dl
+      this.gr += dr
+      L[i] *= this.gl
+      R[i] *= this.gr
+    }
+    this.gl = tl
+    this.gr = tr
+  }
+}
+/** Instant attack, smooth release. Prevents clipping without colouring quiet mixes. */
+export class Limiter {
+  g: number
+  k: number
+  constructor(rate: number) {
+    this.g = 1
+    this.k = 1 - Math.exp(-1 / (rate * 0.09))
+  }
+  process(L: Float32Array, R: Float32Array) {
+    for (let i = 0; i < L.length; i++) {
+      const peak = Math.max(Math.abs(L[i]), Math.abs(R[i]))
+      const want = peak * this.g > 0.985 ? 0.985 / peak : 1
+      if (want < this.g) this.g = want
+      else this.g += (Math.min(1, peak > 0.985 ? 0.985 / peak : 1) - this.g) * this.k
+      L[i] *= this.g
+      R[i] *= this.g
+    }
+  }
+}
+export const worklet = () => `const Strip=${Strip.toString()};const Limiter=${Limiter.toString()};
+registerProcessor('mc-strip',class extends AudioWorkletProcessor{
+constructor(){super();this.d=new Strip(sampleRate);this.live=true;this.port.onmessage=e=>{if(e.data)this.d.configure(e.data);else this.live=false}}
+process(i,o){const a=i[0],b=o[0];if(!a.length||!this.d.s){return this.live}
+b[0].set(a[0]);b[1].set(a[1]||a[0]);this.d.process(b[0],b[1],0,b[0].length);return this.live}});
+registerProcessor('mc-master',class extends AudioWorkletProcessor{
+constructor(){super();this.d=new Limiter(sampleRate)}
+process(i,o){const a=i[0],b=o[0];if(a.length){b[0].set(a[0]);b[1].set(a[1]||a[0]);this.d.process(b[0],b[1])}return true}});`
+
+export interface Sound {
+  audio: InputAudioTrack
+  /** Timeline range in ms, source start in ms. */
+  start: number
+  end: number
+  from: number
+  speed: number
+  keepPitch: boolean
+  gain: number
+  fade: number
+  look?: Look | null
+}
+export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
+  const t = s.from + (ms - s.start) * s.speed,
+    look = s.look
+  const volume = look?.k?.volume?.length ? value(look, 'volume', t) / 100 : (s.gain * value(look, 'volume', t)) / 100
+  const a = value(look, 'fadeIn', 0) || s.fade,
+    b = value(look, 'fadeOut', 0) || s.fade
+  const fade = Math.max(0, Math.min(1, a ? (ms - s.start) / a : 1, b ? (s.end - ms) / b : 1))
+  return {
+    gain: volume * fade,
+    pan: value(look, 'pan', t) / 100,
+    lowCut: value(look, 'lowCut', t),
+    bass: value(look, 'bass', t),
+    mid: value(look, 'mid', t),
+    treble: value(look, 'treble', t),
+    compress: value(look, 'compress', t) / 100,
+    gate: value(look, 'gate', t) / 100,
+    echo: value(look, 'echo', t) / 100,
+  }
+}
+/** Sequential stereo samples at 48 kHz from a source position, at a varispeed step. */
+export class Reader {
+  private stream?: ReturnType<AudioBufferSink['buffers']>
+  private part?: { timestamp: number; buffer: AudioBuffer }
+  private origin = 0
+  private count = 0
+  constructor(private track: InputAudioTrack, private fromMs: number, private toMs: number, private step = 1) {}
+  async read(L: Float32Array, R: Float32Array, signal?: AbortSignal) {
+    if (!this.stream) {
+      this.origin = await this.track.getFirstTimestamp()
+      this.stream = new AudioBufferSink(this.track).buffers(this.origin + this.fromMs / 1000, this.origin + this.toMs / 1000)
+      this.part = (await this.stream.next()).value || undefined
+    }
+    const n = L.length
+    L.fill(0)
+    R.fill(0)
+    const base = this.count
+    while (this.part) {
+      signal?.throwIfAborted()
+      const { buffer, timestamp } = this.part
+      // Position in this packet of output sample j: (base + j) * k + shift.
+      const k = (this.step * buffer.sampleRate) / rate
+      const shift = (this.fromMs / 1000 - (timestamp - this.origin)) * buffer.sampleRate
+      const lo = Math.max(0, Math.ceil((-shift - 0.5) / k - base)),
+        hi = Math.min(n, Math.ceil((buffer.length - 0.5 - shift) / k - base))
+      for (let ch = 0; ch < 2; ch++) {
+        const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1)),
+          out = ch ? R : L,
+          last = src.length - 1
+        for (let j = lo; j < hi; j++) {
+          const x = Math.max(0, Math.min(last, (base + j) * k + shift)),
+            i = Math.floor(x)
+          out[j] = src[i] + (x - i) * (src[Math.min(last, i + 1)] - src[i])
+        }
+      }
+      if ((buffer.length - 0.5 - shift) / k - base > n) break
+      this.part = (await this.stream.next()).value || undefined
+    }
+    this.count += n
+  }
+  async close() {
+    await this.stream?.return(undefined)
+  }
+}
+/** WSOLA: change duration without changing pitch. */
+export class Stretch {
+  private L = new Float32Array(0)
+  private R = new Float32Array(0)
+  private base = 0
+  private hop = 1024
+  private index = 0
+  private last = 0
+  private tail: Float32Array[] = []
+  private ready: [Float32Array, Float32Array] = [new Float32Array(1024), new Float32Array(1024)]
+  private used = 1024
+  private window = Float32Array.from({ length: 1024 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * (i + 0.5)) / 1024))
+  constructor(private source: Reader, private speed: number) {}
+  private async ensure(end: number, keep: number, signal?: AbortSignal) {
+    if (end <= this.base + this.L.length) return
+    const drop = Math.max(0, Math.min(this.L.length, keep - this.base))
+    const more = Math.max(8192, end - this.base - this.L.length)
+    const a = new Float32Array(more),
+      b = new Float32Array(more)
+    await this.source.read(a, b, signal)
+    for (const [name, add] of [['L', a], ['R', b]] as const) {
+      const next = new Float32Array(this[name].length - drop + more)
+      next.set(this[name].subarray(drop))
+      next.set(add, this[name].length - drop)
+      this[name] = next
+    }
+    this.base += drop
+  }
+  private async block(signal?: AbortSignal) {
+    const H = this.hop,
+      reach = 640
+    const ideal = Math.round(this.index * H * this.speed),
+      natural = this.last + H
+    const lowest = Math.max(0, Math.min(ideal - reach, natural))
+    await this.ensure(Math.max(ideal + reach, natural) + H * 2 + 8, lowest, signal)
+    let best = Math.max(this.base, ideal)
+    if (this.index) {
+      const score = (pos: number, skip: number) => {
+        let dot = 0,
+          power = 1e-9
+        const p = pos - this.base,
+          q = natural - this.base
+        for (let i = 0; i < H; i += skip) {
+          const x = this.L[p + i] + this.R[p + i],
+            y = this.L[q + i] + this.R[q + i]
+          dot += x * y
+          power += x * x
+        }
+        return dot / Math.sqrt(power)
+      }
+      const scan = (from: number, to: number, step: number, skip: number) => {
+        let top = -Infinity
+        for (let pos = Math.max(this.base, from); pos <= to; pos += step) {
+          const s = score(pos, skip)
+          if (s > top) {
+            top = s
+            best = pos
+          }
+        }
+      }
+      scan(ideal - reach, ideal + reach, 8, 8)
+      scan(best - 7, best + 7, 1, 4)
+    }
+    const out: [Float32Array, Float32Array] = [new Float32Array(H), new Float32Array(H)]
+    const p = best - this.base
+    for (let ch = 0; ch < 2; ch++) {
+      const src = ch ? this.R : this.L
+      const tail = this.tail[ch]
+      for (let i = 0; i < H; i++) out[ch][i] = tail ? src[p + i] * this.window[i] + tail[i] : src[p + i]
+      const next = new Float32Array(H)
+      for (let i = 0; i < H; i++) next[i] = src[p + H + i] * (1 - this.window[i])
+      this.tail[ch] = next
+    }
+    this.last = best
+    this.index++
+    this.ready = out
+    this.used = 0
+  }
+  async read(L: Float32Array, R: Float32Array, signal?: AbortSignal) {
+    for (let at = 0; at < L.length; ) {
+      if (this.used >= this.hop) await this.block(signal)
+      const n = Math.min(L.length - at, this.hop - this.used)
+      L.set(this.ready[0].subarray(this.used, this.used + n), at)
+      R.set(this.ready[1].subarray(this.used, this.used + n), at)
+      this.used += n
+      at += n
+    }
+  }
+  close() {
+    return this.source.close()
+  }
+}
+/** Mix every audible source into quarter-second stereo blocks. */
+export async function* mix(sounds: Sound[], begin: number, end: number, signal: AbortSignal) {
+  const step = rate / 4
+  const waiting = sounds.slice().sort((a, b) => a.start - b.start)
+  const active = new Map<Sound, { reader: Reader | Stretch; strip: Strip }>()
+  const limiter = new Limiter(rate)
+  const L = new Float32Array(step),
+    R = new Float32Array(step)
+  try {
+    for (let base = Math.round(begin * 48); base < Math.round(end * 48); base += step) {
+      signal.throwIfAborted()
+      const length = Math.min(step, Math.round(end * 48) - base)
+      const block = new AudioBuffer({ numberOfChannels: 2, sampleRate: rate, length })
+      const outL = block.getChannelData(0),
+        outR = block.getChannelData(1)
+      while (waiting.length && Math.round(waiting[0].start * 48) < base + length) {
+        const s = waiting.shift()!
+        if (Math.round(s.end * 48) <= base) continue
+        const from = s.from + Math.max(0, base / 48 - s.start) * s.speed,
+          to = s.from + (s.end - s.start) * s.speed
+        const stretch = s.keepPitch && Math.abs(s.speed - 1) > 1e-6
+        const reader = new Reader(s.audio, from, to, stretch ? 1 : s.speed)
+        active.set(s, { reader: stretch ? new Stretch(reader, s.speed) : reader, strip: new Strip(rate) })
+      }
+      for (const [s, state] of active) {
+        const lo = Math.max(0, Math.round(s.start * 48) - base),
+          hi = Math.min(length, Math.round(s.end * 48) - base)
+        const a = L.subarray(0, Math.max(0, hi - lo)),
+          b = R.subarray(0, Math.max(0, hi - lo))
+        if (hi > lo) {
+          await state.reader.read(a, b, signal)
+          // Automation is evaluated every 5 ms.
+          for (let i = 0; i < a.length; i += 240) {
+            const stop = Math.min(a.length, i + 240)
+            state.strip.configure(settingsAt(s, (base + lo + i) / 48))
+            state.strip.process(a, b, i, stop)
+          }
+          for (let i = 0; i < a.length; i++) {
+            outL[lo + i] += a[i]
+            outR[lo + i] += b[i]
+          }
+        }
+        if (Math.round(s.end * 48) <= base + length) {
+          await state.reader.close()
+          active.delete(s)
+        }
+      }
+      limiter.process(outL, outR)
+      yield block
+    }
+  } finally {
+    for (const { reader } of active.values()) await reader.close()
+  }
+}

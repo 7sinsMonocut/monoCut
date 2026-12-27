@@ -1,17 +1,20 @@
 use crate::browser::{
-    cancel, clear, open_project, preview, probe, render, save_project, subtitle_export, Source,
+    cancel, clear, import_file, open_project, render, save_project, subtitle_export, Source,
 };
 use crate::{
     agent::{AgentControl, Batch},
+    commands::{LayerItem, Summary},
+    follow::{Attached, TimeMap},
+    history::History,
     manga::{Chapter, MangaProject, Page, Panel as MangaPanel},
     project::Project,
     settings::Settings,
-    timeline::{Edit, Editor},
+    timeline::{Clip, Edit, Track},
 };
-use gloo_events::EventListener;
+use gloo_events::{EventListener, EventListenerOptions};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{File, HtmlImageElement, HtmlInputElement, HtmlVideoElement, KeyboardEvent, PointerEvent};
+use web_sys::{CustomEvent, File, HtmlElement, HtmlInputElement, KeyboardEvent, PointerEvent};
 use yew::prelude::*;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -25,39 +28,89 @@ pub enum Panel {
     Agent,
     Text,
     Manga,
+    Keys,
 }
 
-#[derive(Clone, Copy)]
-pub enum TrimEdge {
+/// What the inspector, handles and commands act on.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Selection {
+    /// Nothing; the inspector then shows the whole video.
+    None,
+    Clip,
+    Layer(String),
+    Cue(String),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Target {
+    Clip(usize),
+    Layer(String),
+    Cue(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DragMode {
+    Move,
     In,
     Out,
+    Roll,
+    Slip,
 }
 
-struct TrimDrag {
-    index: usize,
-    edge: TrimEdge,
-    x: f64,
-    width: f64,
-    start: u64,
-    end: u64,
-    before: crate::timeline::Track,
+pub struct Drag {
+    pub target: Target,
+    pub mode: DragMode,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    /// Pointer travel is ignored until it is clearly not a click.
+    pub moving: bool,
+    pub(crate) before: Doc,
+    /// The dragged layer as it was before the drag.
+    pub(crate) item: Option<LayerItem>,
+    pub drop: Option<usize>,
 }
+
+/// Everything one undo step restores.
+#[derive(Clone, Default, PartialEq)]
+pub struct Doc {
+    pub(crate) clips: Vec<Clip>,
+    pub(crate) cues: Vec<crate::project::TextCue>,
+    markers: Vec<crate::project::TimelineMarker>,
+    layers: String,
+}
+
+pub enum Clipboard {
+    Clip(Box<Clip>),
+    Layer(String),
+    Cue(Box<crate::project::TextCue>),
+}
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalProject {
+    pub id: String,
+    pub title: String,
+    pub when: String,
+    #[serde(default)]
+    pub thumb: String,
+}
+
+/// Height of an overlay or audio lane. Matches `--lane` in the stylesheet.
+pub const LANE: f64 = 34.;
 
 pub enum Msg {
     Studio,
     StudioDone(Result<String, String>),
     Import(Vec<File>),
-    Loaded(Result<Source, String>),
+    /// Sound goes to an audio track instead of the media list.
+    Loaded(Result<Option<Source>, String>),
     Imported,
     Edit(Edit),
-    Select(usize),
     Undo,
     Redo,
     Seek(u64),
     Step(i64),
     Play,
-    Tick,
-    Ended,
     Error(String),
     Title(String),
     HomeTitle(String),
@@ -76,7 +129,6 @@ pub enum Msg {
     SaveFinished(Result<String, String>),
     OpenProject(File),
     ProjectOpened(Result<String, String>),
-    Zoom(u32),
     AgentText(String),
     AgentContext,
     AgentLink(&'static str),
@@ -132,9 +184,16 @@ pub enum Msg {
     ShiftTextCues,
     ReplaceTextAll,
     ExportSubtitles(String),
-    TrimStart(usize, TrimEdge, f64, f64),
-    TrimMove(f64),
-    TrimEnd,
+    Grab(Target, DragMode, f64, f64),
+    PointerMove(f64, f64),
+    PointerUp,
+    Host(String),
+    Cmd(&'static str),
+    Shelf(&'static str),
+    Menu(Option<(f64, f64)>),
+    Locals(Vec<LocalProject>),
+    OpenLocal(String),
+    RemoveLocal(String),
     AddMarker,
     ToggleMarker,
     SeekMarker(String),
@@ -147,20 +206,38 @@ pub enum Msg {
 }
 
 pub struct App {
-    pub editor: Editor,
+    pub track: Track,
+    pub history: History<Doc>,
+    pub selection: Selection,
+    pub drag: Option<Drag>,
+    pub clipboard: Option<Clipboard>,
+    pub range: (Option<u64>, Option<u64>),
+    pub ripple: bool,
+    pub rate: f64,
+    pub notice: String,
+    pub shelf: &'static str,
+    pub menu: Option<(f64, f64)>,
+    pub locals: Vec<LocalProject>,
+    pub scroll: NodeRef,
+    /// Fit the whole edit until someone zooms.
+    pub fitted: bool,
+    sent: std::cell::RefCell<String>,
+    pub(crate) tag: String,
+    pub copied_look: serde_json::Value,
+    /// Scroll position to apply once the new zoom is on screen.
+    pub(crate) scroll_next: Option<f64>,
+    /// False for one commit when a whole new timeline was installed.
+    pub(crate) follow_next: bool,
     pub sources: Vec<Source>,
     pub settings: Settings,
     pub title: String,
     pub home_title: String,
     pub home: bool,
     pub active_project: bool,
-    pub recent_projects: Vec<String>,
     pub pending_new_title: Option<String>,
     pub studio_active: bool,
     pub project_id: String,
     pub project_revision: u64,
-    pub player: NodeRef,
-    pub image_player: NodeRef,
     pub picker: NodeRef,
     pub project_picker: NodeRef,
     pub project_download: bool,
@@ -169,7 +246,8 @@ pub struct App {
     pub panel: Option<Panel>,
     pub error: String,
     pub download: String,
-    pub zoom: u32,
+    /// Timeline scale in pixels per second.
+    pub zoom: f64,
     pub agent_input: String,
     pub agent_context: String,
     pub agent_output: String,
@@ -197,7 +275,7 @@ pub struct App {
     pub timeline_track: NodeRef,
     pub markers: Vec<crate::project::TimelineMarker>,
     pub snap: bool,
-    trim_drag: Option<TrimDrag>,
+    _host: EventListener,
     _keys: EventListener,
     _pointer_move: EventListener,
     _pointer_up: EventListener,
@@ -227,60 +305,94 @@ pub struct MangaSeriesView {
 }
 
 const KEY: &str = "monocut.settings.v1";
-const PROJECTS_KEY: &str = "monocut.recent-projects";
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
 }
 
-fn recent_projects() -> Vec<String> {
-    storage()
-        .and_then(|s| s.get_item(PROJECTS_KEY).ok().flatten())
-        .and_then(|value| serde_json::from_str::<Vec<String>>(&value).ok())
-        .unwrap_or_default()
-}
-
-fn remember_project(title: &str) -> Vec<String> {
-    let mut recent = recent_projects();
-    recent.retain(|name| name != title);
-    recent.insert(0, title.to_string());
-    recent.truncate(8);
-    if let (Some(s), Ok(value)) = (storage(), serde_json::to_string(&recent)) {
-        let _ = s.set_item(PROJECTS_KEY, &value);
-    }
-    recent
-}
-
 fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
     if e.key() == "Escape" {
-        return Some(Msg::Panel(None));
+        return Some(Msg::Cmd("escape"));
     }
     let element = e.target()?.dyn_into::<web_sys::Element>().ok()?;
     let tag = element.tag_name();
-    if (matches!(tag.as_str(), "INPUT" | "SELECT" | "TEXTAREA") && element.class_name() != "scrub")
-        || e.alt_key()
-    {
+    let kind = element.get_attribute("type").unwrap_or_default();
+    let typing = matches!(tag.as_str(), "SELECT" | "TEXTAREA")
+        || (tag == "INPUT" && !matches!(kind.as_str(), "range" | "checkbox" | "color"));
+    // An open dialog owns the keyboard.
+    let covered = web_sys::window()?
+        .document()?
+        .query_selector("[role=dialog],dialog[open]")
+        .ok()?
+        .is_some();
+    if typing || covered || e.alt_key() {
         return None;
     }
+    let slider = tag == "INPUT" && kind == "range" && element.class_name() != "scrub";
     let key = e.key().to_lowercase();
     if e.ctrl_key() || e.meta_key() {
-        return match key.as_str() {
-            "z" if !e.shift_key() => Some(Msg::Undo),
-            "z" | "y" => Some(Msg::Redo),
-            _ => None,
-        };
+        return Some(match key.as_str() {
+            "z" if !e.shift_key() => Msg::Undo,
+            "z" | "y" => Msg::Redo,
+            "c" if e.shift_key() => Msg::Cmd("copy-look"),
+            "v" if e.shift_key() => Msg::Cmd("paste-look"),
+            "c" => Msg::Cmd("copy"),
+            "x" => Msg::Cmd("cut"),
+            "v" => Msg::Cmd("paste"),
+            "d" => Msg::Cmd("duplicate"),
+            "s" => Msg::SaveProject,
+            "b" => Msg::Cmd("split"),
+            "k" => Msg::Cmd("palette"),
+            _ => return None,
+        });
     }
-    match key.as_str() {
-        " " if tag != "BUTTON" => Some(Msg::Play),
-        "s" => Some(Msg::Edit(Edit::Split)),
-        "m" => Some(Msg::ToggleMarker),
-        "," => Some(Msg::FrameStep(-1)),
-        "." => Some(Msg::FrameStep(1)),
-        "delete" | "backspace" => Some(Msg::Edit(Edit::Remove)),
-        "arrowleft" => Some(Msg::Step(-1)),
-        "arrowright" => Some(Msg::Step(1)),
-        _ => None,
-    }
+    Some(match key.as_str() {
+        " " => Msg::Play,
+        "arrowleft" if !slider => {
+            if e.shift_key() {
+                Msg::Step(-1)
+            } else {
+                Msg::FrameStep(-1)
+            }
+        }
+        "arrowright" if !slider => {
+            if e.shift_key() {
+                Msg::Step(1)
+            } else {
+                Msg::FrameStep(1)
+            }
+        }
+        "arrowup" if !slider => Msg::Cmd("prev-edit"),
+        "arrowdown" if !slider => Msg::Cmd("next-edit"),
+        "home" if !slider => Msg::Seek(0),
+        "end" if !slider => Msg::Seek(u64::MAX),
+        "j" => Msg::Cmd("shuttle-back"),
+        "k" => Msg::Cmd("shuttle-stop"),
+        "l" => Msg::Cmd("shuttle-on"),
+        "s" => Msg::Cmd("split"),
+        "q" => Msg::Cmd("trim-start"),
+        "w" => Msg::Cmd("trim-end"),
+        "i" => Msg::Cmd("in"),
+        "o" => Msg::Cmd("out"),
+        "x" => Msg::Cmd("clear-range"),
+        "m" => Msg::ToggleMarker,
+        "f" => Msg::Cmd("fullscreen"),
+        "t" => Msg::Cmd("add-title"),
+        "n" => Msg::ToggleSnap,
+        "z" if e.shift_key() => Msg::Cmd("fit"),
+        "=" | "+" => Msg::Cmd("zoom-in"),
+        "-" => Msg::Cmd("zoom-out"),
+        "?" => Msg::Panel(Some(Panel::Keys)),
+        "," => Msg::FrameStep(-1),
+        "." => Msg::FrameStep(1),
+        "delete" | "backspace" if e.shift_key() => Msg::Cmd("lift"),
+        "delete" | "backspace" => Msg::Cmd("delete"),
+        _ => return None,
+    })
+}
+
+fn clock() -> f64 {
+    js_sys::Date::now()
 }
 
 impl App {
@@ -304,11 +416,10 @@ impl App {
                 path: format!("media/{}.bin", source.id),
                 size: 1,
                 sha256: "0".repeat(64),
-                duration_ms: source.duration,
+                duration_ms: source.limit(),
             })
             .collect();
         project.clips = self
-            .editor
             .track
             .clips
             .iter()
@@ -318,62 +429,262 @@ impl App {
                 in_ms: clip.start,
                 out_ms: clip.end,
                 muted: clip.muted,
+                speed: clip.speed,
+                look: clip.look.clone(),
             })
             .collect();
         project
     }
 
-    pub fn active_text(&self) -> impl Iterator<Item = &crate::project::TextCue> {
-        let hide_all = crate::browser::captions_hidden();
-        self.text_cues.iter().filter(move |cue| {
-            !hide_all
-                && !crate::browser::cue_hidden(&cue.id)
-                && cue.start_ms <= self.editor.track.position
-                && self.editor.track.position < cue.end_ms
-        })
+    /// Edges the playhead and dragged items stick to.
+    pub(crate) fn snap_points(&self, skip: Option<&Target>) -> Vec<u64> {
+        let mut points = vec![0, self.duration()];
+        let mut offset = 0;
+        for c in &self.track.clips {
+            offset += c.duration();
+            points.push(offset);
+        }
+        points.extend(self.markers.iter().map(|m| m.at_ms));
+        points.extend([self.range.0, self.range.1].into_iter().flatten());
+        for cue in &self.text_cues {
+            if skip != Some(&Target::Cue(cue.id.clone())) {
+                points.extend([cue.start_ms, cue.end_ms]);
+            }
+        }
+        for item in self.layer_items() {
+            if skip != Some(&Target::Layer(item.id.clone())) {
+                points.extend([item.start, item.end]);
+            }
+        }
+        if skip.is_some() {
+            points.push(self.track.position);
+        }
+        points
     }
 
-    fn snap_time(&self, raw: u64, total: u64) -> u64 {
-        if !self.snap || total == 0 {
-            return raw.min(total);
+    pub(crate) fn snap_to(&self, raw: u64, points: &[u64]) -> u64 {
+        if !self.snap {
+            return raw;
         }
-        let threshold = (total / 80).clamp(40, 250);
-        let mut best = raw.min(total);
-        let mut best_dist = threshold + 1;
-        let mut consider = |point: u64| {
-            let d = point.abs_diff(raw);
-            if d < best_dist {
-                best_dist = d;
-                best = point.min(total);
-            }
+        // Eight pixels at any zoom level.
+        let reach = (8000. / self.zoom).clamp(1., 2000.) as u64;
+        points
+            .iter()
+            .copied()
+            .filter(|p| p.abs_diff(raw) <= reach)
+            .min_by_key(|p| p.abs_diff(raw))
+            .unwrap_or(raw)
+    }
+
+    pub fn summary(&self) -> Summary {
+        serde_json::from_str(&crate::browser::layer_summary()).unwrap_or_default()
+    }
+
+    fn layer_items(&self) -> Vec<LayerItem> {
+        self.summary().items
+    }
+
+    pub(crate) fn doc(&self) -> Doc {
+        Doc {
+            clips: self.track.clips.clone(),
+            cues: self.text_cues.clone(),
+            markers: self.markers.clone(),
+            layers: crate::browser::snapshot(),
+        }
+    }
+
+    fn restore(&mut self, doc: Doc) {
+        self.track.clips = doc.clips;
+        self.text_cues = doc.cues;
+        self.markers = doc.markers;
+        crate::browser::rollback(&doc.layers);
+        self.track.position = self.track.position.min(self.duration());
+        if !self.track.clips.is_empty() {
+            self.track.seek(self.track.position);
+        }
+        self.check_selection();
+        self.touch();
+        self.playing = false;
+        self.sync();
+        self.save_locally();
+    }
+
+    fn check_selection(&mut self) {
+        let alive = match &self.selection {
+            Selection::None | Selection::Clip => true,
+            Selection::Layer(id) => self.layer_items().iter().any(|t| &t.id == id),
+            Selection::Cue(id) => self.text_cues.iter().any(|c| &c.id == id),
         };
-        consider(0);
-        consider(total);
-        let mut offset = 0;
-        for c in &self.editor.track.clips {
-            offset += c.duration();
-            consider(offset);
+        if !alive {
+            self.selection = Selection::None;
         }
-        for m in &self.markers {
-            consider(m.at_ms);
-        }
-        for cue in &self.text_cues {
-            consider(cue.start_ms);
-            consider(cue.end_ms);
-        }
-        if let Ok(summary) = serde_json::from_str::<serde_json::Value>(&crate::browser::layer_summary()) {
-            if let Some(items) = summary.get("items").and_then(|v| v.as_array()) {
-                for item in items {
-                    if let Some(s) = item.get("start").and_then(|v| v.as_u64()) {
-                        consider(s);
+    }
+
+    fn touch(&mut self) {
+        self.project_revision = self.project_revision.saturating_add(1);
+        self.agent_host = AgentControl::default();
+    }
+
+    /// Finish an edit: move attached items, record undo, refresh and autosave.
+    pub(crate) fn commit(&mut self, touch: bool) {
+        let follow = std::mem::replace(&mut self.follow_next, true);
+        let before = &self.history.current().clips;
+        if follow && before != &self.track.clips && !before.is_empty() {
+            let map = TimeMap::new(before, &self.track.clips);
+            let attached: Vec<Attached> =
+                serde_json::from_str(&crate::browser::layer_op("attached", "", ""))
+                    .unwrap_or_default();
+            for t in &attached {
+                match map.layer(t, self.ripple) {
+                    Ok(None) => {}
+                    Ok(Some(next)) => {
+                        let json = serde_json::to_string(&next).unwrap_or_default();
+                        crate::browser::layer_op("patch", &t.id, &json);
                     }
-                    if let Some(e) = item.get("end").and_then(|v| v.as_u64()) {
-                        consider(e);
+                    Err(()) => {
+                        crate::browser::layer_op("delete", &t.id, "");
                     }
                 }
             }
+            if self.ripple {
+                for cue in &mut self.text_cues {
+                    if let Some(at) = map.time(cue.start_ms) {
+                        cue.end_ms = at + (cue.end_ms - cue.start_ms);
+                        cue.start_ms = at;
+                    }
+                }
+                for marker in &mut self.markers {
+                    marker.at_ms = map.time(marker.at_ms).unwrap_or(marker.at_ms);
+                }
+                self.markers.sort_by_key(|m| m.at_ms);
+            }
         }
-        best
+        let doc = self.doc();
+        let tag = std::mem::take(&mut self.tag);
+        if self.history.commit(doc, &tag, clock()) {
+            if touch {
+                self.touch();
+            }
+            self.check_selection();
+            self.send();
+            self.save_locally();
+        }
+    }
+
+    fn payload(&self) -> serde_json::Value {
+        let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
+        if let Some(settings) = export_settings.as_object_mut() {
+            settings.remove("plugins");
+        }
+        serde_json::json!({
+            "title": self.title,
+            "assets": self.sources.iter().map(|s| serde_json::json!({
+                "id": s.id, "name": s.name, "url": s.url, "duration": s.limit(), "kind": s.kind
+            })).collect::<Vec<_>>(),
+            "clips": self.track.clips,
+            "exportSettings": export_settings,
+            "textCues": self.text_cues,
+            "mangaData": self.manga,
+            "markers": self.markers,
+            "thumb": self.sources.first().map(|s| s.thumb.clone()).unwrap_or_default(),
+            "projectMetadata": { "projectId": self.project_id, "revision": self.project_revision }
+        })
+    }
+
+    pub fn has_content(&self) -> bool {
+        !self.sources.is_empty()
+            || !self.manga.chapters.is_empty()
+            || !self.text_cues.is_empty()
+            || !self.markers.is_empty()
+            || crate::browser::has_layers()
+    }
+
+    fn save_locally(&self) {
+        if self.settings.autosave && self.active_project && self.has_content() {
+            crate::browser::autosave(&self.payload().to_string());
+        }
+    }
+
+    fn load_locals(ctx: &Context<Self>) {
+        let link = ctx.link().clone();
+        spawn_local(async move {
+            if let Ok(list) = crate::browser::local_projects().await {
+                let list = serde_json::from_str(&list.as_string().unwrap_or_default());
+                link.send_message(Msg::Locals(list.unwrap_or_default()));
+            }
+        });
+    }
+
+    pub fn plan(&self) -> serde_json::Value {
+        let (width, height) = self.size();
+        serde_json::json!({
+            "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
+            "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
+            "clips": self.track.clips, "textCues": self.text_cues,
+            "width": width, "height": height, "settings": self.settings.effective(),
+            "range": self.range_ms(),
+        })
+    }
+
+    /// Send the edit to the monitor, only when it changed.
+    pub(crate) fn send(&self) {
+        let mut plan = self.plan();
+        plan["total"] = self.duration().into();
+        plan["eco"] = self.settings.eco.into();
+        let json = plan.to_string();
+        if *self.sent.borrow() != json {
+            crate::browser::set_sequence(&json);
+            *self.sent.borrow_mut() = json;
+        } else {
+            crate::browser::redraw();
+        }
+    }
+
+    /// Selected item and playhead context for media-side actions.
+    pub(crate) fn context(&self) -> String {
+        let clip = self.track.current();
+        let source = clip.as_ref().map(|c| &self.sources[c.source]);
+        let (width, height) = self.size();
+        serde_json::json!({
+            "kind": self.selection_kind().0, "id": self.selection_kind().1,
+            "position": self.track.position, "total": self.duration(),
+            "clip": clip, "clipAt": self.track.offset(self.track.selected),
+            "sourceTime": self.track.source_time(),
+            "url": source.map(|s| &s.url), "name": source.map(|s| &s.name),
+            "sourceKind": source.map(|s| &s.kind),
+            "width": width, "height": height, "fps": self.settings.effective().fps,
+            "mbps": self.settings.effective().mbps, "range": self.range_ms(),
+        })
+        .to_string()
+    }
+
+    pub fn selection_kind(&self) -> (&'static str, String) {
+        match &self.selection {
+            Selection::None => ("", String::new()),
+            Selection::Layer(id) => ("layer", id.clone()),
+            Selection::Cue(id) => ("cue", id.clone()),
+            Selection::Clip => match self.track.current() {
+                Some(c) => ("clip", c.id),
+                None => ("", String::new()),
+            },
+        }
+    }
+
+    pub fn fit_zoom(&self) -> f64 {
+        let width = self
+            .scroll
+            .cast::<HtmlElement>()
+            .map_or(900, |el| el.client_width()) as f64;
+        let total = self.duration().max(5000) as f64 / 1000.;
+        ((width - 60.).max(120.) / total).clamp(0.05, 400.)
+    }
+
+    pub(crate) fn timeline_ms(&self, client_x: f64) -> u64 {
+        let left = self
+            .timeline_track
+            .cast::<HtmlElement>()
+            .map_or(0., |el| el.get_bounding_client_rect().left());
+        ((client_x - left) / self.zoom * 1000.).max(0.) as u64
     }
 
     fn install_agent_project(&mut self, project: Project) -> Result<(), String> {
@@ -391,22 +702,23 @@ impl App {
                 start: clip.in_ms,
                 end: clip.out_ms,
                 muted: clip.muted,
+                speed: clip.speed,
+                look: clip.look.clone(),
             });
         }
         track.selected = self
-            .editor
             .track
             .selected
             .min(track.clips.len().saturating_sub(1));
         track.select(track.selected);
-        self.editor.replace_track(track);
+        self.track = track;
         self.project_revision = project.revision;
         self.sync();
         Ok(())
     }
 
     pub fn duration(&self) -> u64 {
-        if self.editor.track.clips.is_empty() {
+        if self.track.clips.is_empty() {
             (crate::browser::layer_duration() as u64).max(
                 self.text_cues
                     .iter()
@@ -415,57 +727,31 @@ impl App {
                     .unwrap_or_default(),
             )
         } else {
-            self.editor.track.duration()
+            self.track.duration()
         }
     }
 
-    fn sync(&self) {
-        let Some(player) = self.player.cast::<HtmlVideoElement>() else {
-            return;
-        };
-        let track = &self.editor.track;
-        if let Some(c) = track.current() {
-            let source = &self.sources[c.source];
-            if source.kind == "image" {
-                if let Some(image) = self.image_player.cast::<HtmlImageElement>() {
-                    if image.src() != source.url { image.set_src(&source.url); }
-                }
-                preview(&player, "", track.position as f64, c.end as f64, true, self.playing, self.settings.eco, track.position as f64);
-                return;
-            }
-            if let Some(image) = self.image_player.cast::<HtmlImageElement>() { image.set_src(""); }
-            preview(
-                &player,
-                &source.url,
-                track.source_time() as f64,
-                c.end as f64,
-                c.muted,
-                self.playing,
-                self.settings.eco,
-                track.position as f64,
-            );
+    pub(crate) fn sync(&self) {
+        self.send();
+        let at = self.track.position as f64;
+        if self.playing {
+            crate::browser::play(at, self.rate, self.settings.repeat);
         } else {
-            let end = self.duration();
-            let at = track.position.min(end) as f64;
-            preview(
-                &player,
-                "",
-                at,
-                end as f64,
-                true,
-                self.playing && end > 0,
-                self.settings.eco,
-                at,
-            );
+            crate::browser::pause();
+            crate::browser::seek(at);
         }
     }
 
     pub fn size(&self) -> (u32, u32) {
-        self.editor.track.clips.first().map_or_else(
-            || self.settings.dimensions(1920, 1080),
+        self.track.clips.first().map_or_else(
+            || {
+                let (w, h) = self.settings.frame_size(1920, 1080);
+                self.settings.dimensions(w, h)
+            },
             |c| {
                 let s = &self.sources[c.source];
-                self.settings.dimensions(s.width, s.height)
+                let (w, h) = self.settings.frame_size(s.width, s.height);
+                self.settings.dimensions(w, h)
             },
         )
     }
@@ -473,9 +759,11 @@ impl App {
     fn load(&mut self, ctx: &Context<Self>, files: Vec<File>) {
         self.loading = true;
         let link = ctx.link().clone();
+        let place = self.settings.append;
+        let at = self.track.position as f64;
         spawn_local(async move {
             for file in files {
-                let result = probe(file)
+                let result = import_file(file, place, at)
                     .await
                     .map_err(|e| e.as_string().unwrap_or_default())
                     .and_then(|json| {
@@ -517,32 +805,63 @@ impl Component for App {
                 ..Settings::default()
             });
         let link = ctx.link().clone();
-        let keys = EventListener::new(&web_sys::window().unwrap(), "keydown", move |event| {
-            if let Some(msg) = shortcuts(event.unchecked_ref()) {
-                event.prevent_default();
-                link.send_message(msg);
-            }
-        });
+        // Not passive, so Ctrl+S, Space and undo replace what the browser would do.
+        let keys = EventListener::new_with_options(
+            &web_sys::window().unwrap(),
+            "keydown",
+            EventListenerOptions::enable_prevent_default(),
+            move |event| {
+                if let Some(msg) = shortcuts(event.unchecked_ref()) {
+                    event.prevent_default();
+                    link.send_message(msg);
+                }
+            },
+        );
         let link = ctx.link().clone();
         let pointer_move =
             EventListener::new(&web_sys::window().unwrap(), "pointermove", move |event| {
-                link.send_message(Msg::TrimMove(
+                link.send_message(Msg::PointerMove(
                     event.unchecked_ref::<PointerEvent>().client_x() as f64,
+                    event.unchecked_ref::<PointerEvent>().client_y() as f64,
                 ));
             });
         let link = ctx.link().clone();
         let pointer_up = EventListener::new(&web_sys::window().unwrap(), "pointerup", move |_| {
-            link.send_message(Msg::TrimEnd)
+            link.send_message(Msg::PointerUp)
         });
+        let link = ctx.link().clone();
+        let host = EventListener::new(&web_sys::window().unwrap(), "monocut", move |event| {
+            if let Some(text) = event.unchecked_ref::<CustomEvent>().detail().as_string() {
+                link.send_message(Msg::Host(text));
+            }
+        });
+        Self::load_locals(ctx);
         Self {
-            editor: Editor::default(),
+            track: Track::default(),
+            history: History::default(),
+            selection: Selection::Clip,
+            drag: None,
+            clipboard: None,
+            range: (None, None),
+            ripple: true,
+            rate: 1.,
+            notice: String::new(),
+            shelf: "Media",
+            menu: None,
+            locals: vec![],
+            scroll: NodeRef::default(),
+            fitted: true,
+            sent: Default::default(),
+            tag: String::new(),
+            copied_look: serde_json::Value::Null,
+            scroll_next: None,
+            follow_next: true,
             sources: vec![],
             settings,
             title: "Untitled project".into(),
             home_title: "Untitled project".into(),
             home: true,
             active_project: false,
-            recent_projects: recent_projects(),
             pending_new_title: None,
             studio_active: false,
             project_id: crate::project::fresh_id("project"),
@@ -550,14 +869,12 @@ impl Component for App {
             picker: NodeRef::default(),
             project_picker: NodeRef::default(),
             project_download: false,
-            player: NodeRef::default(),
-            image_player: NodeRef::default(),
             playing: false,
             loading: false,
             error: String::new(),
             download: String::new(),
             panel: None,
-            zoom: 1,
+            zoom: 40.,
             agent_input: String::new(),
             agent_context: String::new(),
             agent_output: String::new(),
@@ -585,7 +902,7 @@ impl Component for App {
             timeline_track: NodeRef::default(),
             markers: vec![],
             snap: true,
-            trim_drag: None,
+            _host: host,
             _keys: keys,
             _pointer_move: pointer_move,
             _pointer_up: pointer_up,
@@ -593,6 +910,62 @@ impl Component for App {
     }
 
     fn update(&mut self, ctx: &Context<Self>, msg: Msg) -> bool {
+        use Msg::*;
+        // Playback, scrolling and scrubbing never change the document.
+        let passive = match &msg {
+            PointerMove(..) | Seek(_) | Menu(_) | Shelf(_)
+            | Step(_) | FrameStep(_) | Play | Locals(_) | Grab(..) => true,
+            Host(m) => ["tick", "ended", "notice", "error", "seek", "select", "wheel", "refit", "scrolled"]
+                .iter()
+                .any(|name| m.split('\n').next() == Some(name)),
+            _ => false,
+        };
+        let agent = matches!(msg, AgentApply | AgentUndo);
+        let revision = self.project_revision;
+        let redraw = self.handle(ctx, msg);
+        if !passive && !self.home && !self.studio_active && self.drag.is_none() {
+            self.commit(!agent);
+            if self.project_revision != revision {
+                self.save_locally();
+            }
+        }
+        redraw
+    }
+
+    fn view(&self, ctx: &Context<Self>) -> Html {
+        if self.home {
+            self.project_home(ctx)
+        } else {
+            self.workspace(ctx)
+        }
+    }
+
+    fn rendered(&mut self, ctx: &Context<Self>, _first: bool) {
+        if self.home {
+            return;
+        }
+        if let Some(scroll) = self.scroll.cast::<HtmlElement>() {
+            if let Some(left) = self.scroll_next.take() {
+                scroll.set_scroll_left(left.round() as i32);
+            } else if self.playing && !self.fitted {
+                // Keep the playhead in view, one page at a time.
+                let x = self.track.position as f64 / 1000. * self.zoom;
+                let (left, width) = (scroll.scroll_left() as f64, scroll.client_width() as f64);
+                if x < left || x > left + width - 40. {
+                    scroll.set_scroll_left((x - 40.).max(0.) as i32);
+                }
+            }
+        }
+        if self.fitted && self.drag.is_none() && (self.fit_zoom() / self.zoom - 1.).abs() > 0.002 {
+            ctx.link().send_message(Msg::Host("refit\n".into()));
+        }
+        let (kind, id) = self.selection_kind();
+        crate::browser::panels(kind, &id, self.shelf);
+    }
+}
+
+impl App {
+    fn handle(&mut self, ctx: &Context<Self>, msg: Msg) -> bool {
         use Msg::*;
         if self.studio_active && !matches!(msg, StudioDone(_)) {
             return false;
@@ -611,6 +984,9 @@ impl Component for App {
                     | Panel(_)
                     | Error(_)
                     | Reset
+                    | Locals(_)
+                    | OpenLocal(_)
+                    | RemoveLocal(_)
             )
         {
             return false;
@@ -688,6 +1064,14 @@ impl Component for App {
                     | Export
                     | Reset
                     | Error(_)
+                    | Host(_)
+                    | Cmd("check")
+                    | PointerUp
+                    | SyncProject
+                    | ProjectOpened(_)
+                    | Loaded(_)
+                    | Imported
+                    | Locals(_)
             )
         {
             return false;
@@ -695,32 +1079,13 @@ impl Component for App {
         if matches!(
             self.panel,
             Some(crate::app::Panel::Busy | crate::app::Panel::Saving)
-        ) && !matches!(msg, Cancel | Finished(_) | SaveFinished(_))
+        ) && !matches!(msg, Cancel | Finished(_) | SaveFinished(_) | Host(_))
         {
             return false;
         }
         if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {
             return false;
         }
-        let mix_duration = if self.editor.track.clips.is_empty()
-            && matches!(msg, Seek(_) | Step(_) | FrameStep(_) | Play | Tick | Ended)
-        {
-            self.duration()
-        } else {
-            0
-        };
-        let snap_seek = matches!(msg, Seek(_));
-        let track_total = if snap_seek { self.duration() } else { 0 };
-        let snapped_target = if let Seek(t) = msg {
-            if t == u64::MAX {
-                track_total
-            } else {
-                self.snap_time(t, track_total)
-            }
-        } else {
-            0
-        };
-        let track = &mut self.editor.track;
         match &msg {
             EditTextCue(id, _, _) | RemoveTextCue(id) | SplitTextCue(id)
                 if crate::browser::cue_locked(id) =>
@@ -744,10 +1109,16 @@ impl Component for App {
             }
             ProjectHome => {
                 self.playing = false;
+                self.menu = None;
+                self.save_locally();
+                crate::browser::pause();
                 self.home = true;
+                Self::load_locals(ctx);
+                return true;
             }
             ResumeProject => {
                 self.home = false;
+                ctx.link().send_message(SyncProject);
             }
             SyncProject => {
                 self.sync();
@@ -755,12 +1126,13 @@ impl Component for App {
             }
             NewProject => {
                 let title = self.home_title.trim().to_string();
-                if !self.sources.is_empty() || !self.text_cues.is_empty() || !self.markers.is_empty() || !self.manga.pages.is_empty() || crate::browser::has_layers() {
+                // With autosave on, the open project is already kept on this device.
+                if self.has_content() && !self.settings.autosave {
                     self.pending_new_title = Some(if title.is_empty() { "Untitled project".into() } else { title });
                     self.panel = Some(crate::app::Panel::Reset);
                     return true;
                 }
-                let _ = yew::Component::update(self, ctx, Reset);
+                self.handle(ctx, Reset);
                 self.title = if title.is_empty() { "Untitled project".into() } else { title };
                 self.home_title = self.title.clone();
                 self.home = false;
@@ -769,7 +1141,7 @@ impl Component for App {
             }
             ConfirmNewProject => {
                 let title=self.pending_new_title.take().unwrap_or_else(||"Untitled project".into());
-                let _=yew::Component::update(self,ctx,Reset);
+                self.handle(ctx, Reset);
                 self.title=title;
                 self.home_title=self.title.clone();
                 self.home=false;
@@ -783,22 +1155,17 @@ impl Component for App {
                 self.error.clear();
                 self.playing = false;
                 self.sync();
-                let (width, height) = self.size();
                 let (pw, ph) = match self.manga.composition.aspect_ratio.as_str() {
                     "portrait" => (1080, 1920),
                     "square" => (1080, 1080),
                     _ => (1920, 1080),
                 };
-                let data = serde_json::json!({
-                    "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
-                    "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
-                    "clips":self.editor.track.clips,"textCues":self.text_cues,
-                    "width":width,"height":height,"settings":self.settings.effective(),
-                    "pages":self.manga,"pageSize":self.settings.dimensions(pw,ph),
-                    "position":self.editor.track.position,
-                    "usePages":self.panel==Some(crate::app::Panel::Manga),
-                    "useText":self.panel==Some(crate::app::Panel::Text)
-                });
+                let mut data = self.plan();
+                data["pages"] = serde_json::json!(self.manga);
+                data["pageSize"] = serde_json::json!(self.settings.dimensions(pw, ph));
+                data["position"] = self.track.position.into();
+                data["usePages"] = (self.panel == Some(crate::app::Panel::Manga)).into();
+                data["useText"] = (self.panel == Some(crate::app::Panel::Text)).into();
                 self.studio_active = true;
                 let link = ctx.link().clone();
                 spawn_local(async move {
@@ -842,8 +1209,8 @@ impl Component for App {
                                 )
                             });
                             self.text_cues = data.cues;
-                            self.editor.track.position =
-                                self.editor.track.position.min(self.duration());
+                            self.track.position =
+                                self.track.position.min(self.duration());
                             self.sync();
                             self.project_revision += 1;
                             self.agent_host = AgentControl::default();
@@ -857,9 +1224,7 @@ impl Component for App {
             Error(e) => {
                 self.error = e;
                 self.playing = false;
-                if let Some(p) = self.player.cast::<HtmlVideoElement>() {
-                    let _ = p.pause();
-                }
+                crate::browser::pause();
                 return true;
             }
             Title(t) => {
@@ -872,10 +1237,6 @@ impl Component for App {
                 self.agent_host = AgentControl::default();
                 return true;
             }
-            Zoom(n) => {
-                self.zoom = n.clamp(1, 8);
-                return true;
-            }
             Config(s) => {
                 if s.valid() {
                     if let Some(store) = storage() {
@@ -883,6 +1244,7 @@ impl Component for App {
                     }
                     self.settings = s;
                 }
+                self.send();
                 return true;
             }
             AgentText(text) => {
@@ -1003,25 +1365,11 @@ impl Component for App {
                     self.error = "Enter text first.".into();
                     return true;
                 }
-                let start_ms = self.editor.track.position;
-                self.text_cues.push(crate::project::TextCue {
-                    id: crate::project::fresh_id("cue"),
-                    text: text.into(),
-                    start_ms,
-                    end_ms: start_ms.saturating_add(4000),
-                    kind: self.draft_kind.clone(),
-                    font_size: if self.draft_kind == "title" { 48 } else { 32 },
-                    font_family: self.draft_font.clone(),
-                    position_x: 50,
-                    position_y: if self.draft_kind == "title" { 35 } else { 84 },
-                    max_width: 90,
-                    alignment: "center".into(),
-                    color: "#ffffff".into(),
-                    outline: true,
-                    background: false,
-                });
-                self.project_revision = self.project_revision.saturating_add(1);
-                self.agent_host = AgentControl::default();
+                let start_ms = self.track.position;
+                let mut cue = crate::commands::new_cue(text, &self.draft_kind, start_ms, 4000);
+                cue.font_family = self.draft_font.clone();
+                self.text_cues.push(cue);
+                self.draft_text.clear();
                 return true;
             }
             RemoveTextCue(id) => {
@@ -1176,19 +1524,14 @@ impl Component for App {
                     self.error = "Subtitle files are limited to 16 MB.".into();
                     return true;
                 }
-                let plain_text = file.name().to_lowercase().ends_with(".txt");
+                let name = file.name();
                 let link = ctx.link().clone();
                 spawn_local(async move {
                     let result = JsFuture::from(file.text())
                         .await
                         .map_err(|_| "Could not read subtitle file.".to_string())
                         .and_then(|value| {
-                            let text = value.as_string().unwrap_or_default();
-                            if plain_text {
-                                crate::subtitle::parse_plain_text(&text)
-                            } else {
-                                crate::subtitle::parse(&text)
-                            }
+                            crate::subtitle::read(&name, &value.as_string().unwrap_or_default())
                         });
                     link.send_message(SubtitlesOpened(result));
                 });
@@ -1211,11 +1554,7 @@ impl Component for App {
                     .filter(|cue| cue.kind == "subtitle")
                     .cloned()
                     .collect();
-                let content = if format == "vtt" {
-                    crate::subtitle::export_vtt(&subtitles)
-                } else {
-                    crate::subtitle::export_srt(&subtitles)
-                };
+                let content = crate::subtitle::export(&subtitles, &format);
                 self.release_output();
                 self.download = subtitle_export(content, &format);
                 self.subtitle_download = true;
@@ -1224,69 +1563,72 @@ impl Component for App {
                 self.panel = Some(crate::app::Panel::Download);
                 return true;
             }
-            TrimStart(index, edge, x, width) => {
-                let Some(clip) = self.editor.track.clips.get(index) else {
-                    return false;
-                };
-                if width <= 0.0 {
+            Grab(target, mode, x, y) => return self.grab(target, mode, x, y),
+            PointerMove(x, y) => return self.drag_to(x, y),
+            PointerUp => return self.drop_item(),
+            Cmd(name) => return self.command(ctx, name),
+            Shelf(name) => {
+                self.shelf = name;
+                return true;
+            }
+            Menu(at) => {
+                let changed = self.menu != at;
+                self.menu = at;
+                return changed;
+            }
+            Locals(list) => {
+                self.locals = list;
+                return true;
+            }
+            OpenLocal(id) => {
+                if self.loading {
                     return false;
                 }
-                self.trim_drag = Some(TrimDrag {
-                    index,
-                    edge,
-                    x,
-                    width,
-                    start: clip.start,
-                    end: clip.end,
-                    before: self.editor.track.clone(),
+                self.loading = true;
+                self.error.clear();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = crate::browser::open_local(id)
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|v| v.as_string().unwrap_or("Could not open project.".into()));
+                    link.send_message(ProjectOpened(result));
                 });
                 return true;
             }
-            TrimMove(x) => {
-                let Some(drag) = self.trim_drag.as_ref() else {
-                    return false;
-                };
-                let timeline_duration = drag.before.duration();
-                let Some(clip) = track.clips.get_mut(drag.index) else {
-                    return false;
-                };
-                let delta = (x - drag.x) / drag.width * timeline_duration as f64;
-                match drag.edge {
-                    TrimEdge::In => {
-                        let max_start = drag.end.saturating_sub(crate::timeline::MIN_CLIP);
-                        clip.start = (drag.start as f64 + delta)
-                            .round()
-                            .clamp(0.0, max_start as f64)
-                            as u64;
-                    }
-                    TrimEdge::Out => {
-                        let source_end = self.sources[clip.source].duration;
-                        let min_end = drag
-                            .start
-                            .saturating_add(crate::timeline::MIN_CLIP)
-                            .min(source_end);
-                        clip.end = (drag.end as f64 + delta)
-                            .round()
-                            .clamp(min_end as f64, source_end as f64)
-                            as u64;
-                    }
-                }
-                track.seek(track.position);
-                self.sync();
+            RemoveLocal(id) => {
+                crate::browser::remove_local(&id);
+                self.locals.retain(|p| p.id != id);
                 return true;
             }
-            TrimEnd => {
-                if let Some(drag) = self.trim_drag.take() {
-                    let changed = self.editor.track != drag.before;
-                    self.editor.commit_live_edit(drag.before);
-                    if changed {
-                        self.project_revision = self.project_revision.saturating_add(1);
-                        self.agent_host = AgentControl::default();
+            Host(message) => match message.split('\n').next().unwrap_or_default() {
+                "tick" => {
+                    if !self.playing {
+                        return false;
+                    }
+                    let at = (crate::browser::monitor_time().max(0.) as u64).min(self.duration());
+                    if at == self.track.position {
+                        return false;
+                    }
+                    self.track.position = at;
+                    if let Some((i, _)) = self.track.at(at) {
+                        self.track.selected = i;
                     }
                     return true;
                 }
-                return false;
-            }
+                "ended" => {
+                    if self.settings.repeat && self.rate > 0. {
+                        return false;
+                    }
+                    self.playing = false;
+                    self.rate = 1.;
+                    let at = crate::browser::monitor_time().max(0.) as u64;
+                    self.go(at);
+                    return true;
+                }
+                "scrolled" => return self.track.clips.len() + self.text_cues.len() + self.summary().items.len() > crate::timeline_view::BUSY,
+                _ => return self.host(ctx, &message),
+            },
             Import(files) if !self.loading && !files.is_empty() => {
                 self.error.clear();
                 self.load(ctx, files);
@@ -1769,7 +2111,7 @@ impl Component for App {
                     self.manga.keyframes.push(crate::manga::FocusKeyframe {
                         id: crate::project::fresh_id("focus"),
                         panel_id,
-                        at_ms: self.editor.track.position,
+                        at_ms: self.track.position,
                         center_x,
                         center_y,
                         scale: 1.0,
@@ -1885,14 +2227,14 @@ impl Component for App {
             }
             Import(_) => return false,
             Loaded(result) => match result {
-                Ok(source) => {
-                    self.project_revision = self.project_revision.saturating_add(1);
-                    self.agent_host = AgentControl::default();
+                Ok(None) => return true,
+                Ok(Some(source)) => {
                     let edit = crate::timeline::Edit::Add(self.sources.len(), source.duration);
                     self.sources.push(source);
                     if self.settings.append {
-                        let _ = self.editor.edit(edit);
+                        self.cut_edit(edit);
                     }
+                    return true;
                 }
                 Err(e) => {
                     self.error = e;
@@ -1904,52 +2246,41 @@ impl Component for App {
                 return true;
             }
             Edit(edit) => {
-                self.error.clear();
-                let before = self.editor.track.clone();
-                if let Err(e) = self.editor.edit(edit) {
-                    self.error = e.into();
-                } else if self.editor.track != before {
-                    self.agent_host = AgentControl::default();
-                    self.project_revision = self.project_revision.saturating_add(1);
-                }
+                self.cut_edit(edit);
+                return true;
             }
-            Select(i) => track.select(i),
-            Undo => {
-                let before = self.editor.track.clone();
-                self.editor.undo();
-                if self.editor.track != before {
-                    self.agent_host = AgentControl::default();
-                    self.project_revision = self.project_revision.saturating_add(1);
+            Undo | Redo => {
+                let doc = if matches!(msg, Undo) {
+                    self.history.undo()
+                } else {
+                    self.history.redo()
+                };
+                if let Some(doc) = doc {
+                    self.restore(doc);
                 }
+                return true;
             }
-            Redo => {
-                let before = self.editor.track.clone();
-                self.editor.redo();
-                if self.editor.track != before {
-                    self.agent_host = AgentControl::default();
-                    self.project_revision = self.project_revision.saturating_add(1);
-                }
+            Seek(t) => {
+                let t = t.min(self.duration());
+                let points = self.snap_points(None);
+                self.go(self.snap_to(t, &points));
+                self.sync();
+                return true;
             }
-            Seek(_) if track.clips.is_empty() => track.position = snapped_target.min(mix_duration),
-            Step(n) if track.clips.is_empty() => {
-                track.position = track
-                    .position
-                    .saturating_add_signed(n * self.settings.step as i64 * 1000)
-                    .min(mix_duration)
+            Step(n) => {
+                let by = n * self.settings.step as i64 * 1000;
+                self.go(self.track.position.saturating_add_signed(by));
+                self.sync();
+                return true;
             }
             FrameStep(n) => {
-                let frame_ms = (1000.0 / self.settings.effective().fps.max(1) as f64).round() as i64;
-                let max_t = if track.clips.is_empty() {
-                    mix_duration
-                } else {
-                    track.duration()
-                };
-                let next = track.position.saturating_add_signed(n * frame_ms.max(1)).min(max_t);
-                if track.clips.is_empty() {
-                    track.position = next;
-                } else {
-                    track.seek(next);
-                }
+                // Work in whole frames so repeated steps never drift.
+                let fps = self.settings.effective().fps.max(1) as f64;
+                let frame = (self.track.position as f64 * fps / 1000.).round() + n as f64;
+                self.go((frame.max(0.) * 1000. / fps).round() as u64);
+                self.playing = false;
+                self.sync();
+                return true;
             }
             ToggleSnap => {
                 self.snap = !self.snap;
@@ -1972,75 +2303,29 @@ impl Component for App {
                 self.sync();
                 return true;
             }
-            Seek(_) => track.seek(snapped_target),
-            Step(n) => track.seek(
-                track
-                    .position
-                    .saturating_add_signed(n * self.settings.step as i64 * 1000),
-            ),
-            Play if track.clips.is_empty() && mix_duration > 0 => {
-                if track.position >= mix_duration {
-                    track.position = 0;
-                }
-                self.playing = !self.playing;
-                self.sync();
-                return true;
-            }
             Play => {
-                if track.clips.is_empty() {
+                let end = self.range_ms().map_or(self.duration(), |r| r.1);
+                if self.duration() == 0 {
                     return false;
                 }
-                if track.position == track.duration() {
-                    track.seek(0);
+                if !self.playing && self.track.position + 1 >= end {
+                    self.go(self.range_ms().map_or(0, |r| r.0));
                 }
+                self.rate = 1.;
                 self.playing = !self.playing;
                 self.sync();
                 return true;
             }
-            Tick if self.playing && track.clips.is_empty() => {
-                track.position = (crate::browser::monitor_time() as u64).min(mix_duration);
-                return true;
-            }
-            Ended if self.playing && track.clips.is_empty() => {
-                self.playing = self.settings.repeat && mix_duration > 0;
-                track.position = if self.playing { 0 } else { mix_duration };
-                self.sync();
-                return true;
-            }
-            Tick if self.playing => {
-                if let Some(c) = track.current() {
-                    let p = self.player.cast::<HtmlVideoElement>().unwrap();
-                    if p.seeking() || p.paused() {
-                        return false;
-                    }
-                    let t = (p.current_time() * 1000.).round() as u64;
-                    let position = track.offset(track.selected) + t.clamp(c.start, c.end) - c.start;
-                    if position == track.position {
-                        return false;
-                    }
-                    track.position = position;
-                    return true;
-                }
-                return false;
-            }
-            Ended if self.playing => {
-                if track.selected + 1 < track.clips.len() {
-                    track.select(track.selected + 1);
-                } else if self.settings.repeat {
-                    track.seek(0);
-                } else {
-                    track.seek(track.duration());
-                    self.playing = false;
-                }
-                self.sync();
-                return true;
-            }
-            Tick | Ended => return false,
             Panel(p) => {
                 if self.loading {
                     return false;
                 }
                 self.error.clear();
+                self.menu = None;
+                if p.is_some() && self.playing {
+                    self.playing = false;
+                    self.sync();
+                }
                 if p.is_none() && self.panel == Some(crate::app::Panel::Reset) {
                     self.pending_new_title = None;
                 }
@@ -2058,7 +2343,7 @@ impl Component for App {
                 if self.duration() == 0 || self.markers.len() >= 500 {
                     return false;
                 }
-                let at_ms = self.editor.track.position;
+                let at_ms = self.track.position;
                 let n = self.markers.len() + 1;
                 self.markers.push(crate::project::TimelineMarker {
                     id: crate::project::fresh_id("marker"),
@@ -2070,7 +2355,7 @@ impl Component for App {
                 return true;
             }
             ToggleMarker => {
-                let at_ms = self.editor.track.position;
+                let at_ms = self.track.position;
                 if let Some(pos) = self.markers.iter().position(|m| m.at_ms.abs_diff(at_ms) <= 1) {
                     self.markers.remove(pos);
                     self.project_revision = self.project_revision.saturating_add(1);
@@ -2097,31 +2382,11 @@ impl Component for App {
             SaveProject => {
                 self.playing = false;
                 self.sync();
-                if self.sources.is_empty()
-                    && self.manga.chapters.is_empty()
-                    && self.text_cues.is_empty()
-                    && self.markers.is_empty()
-                    && !crate::browser::has_layers()
-                {
-                    return false;
+                if !self.has_content() {
+                    self.error = "Add something to the project first.".into();
+                    return true;
                 }
-                let project_metadata = serde_json::json!({
-                    "projectId":self.project_id,
-                    "revision":self.project_revision
-                });
-                let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
-                if let Some(settings) = export_settings.as_object_mut() {
-                    settings.remove("plugins");
-                }
-                let mut payload = serde_json::json!({
-                    "title":self.title,
-                    "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration,"kind":s.kind})).collect::<Vec<_>>(),
-                    "clips":self.editor.track.clips,"exportSettings":export_settings
-                    ,"textCues":self.text_cues,"mangaData":self.manga,"markers":self.markers
-                });
-                if let Some(o) = payload.as_object_mut() {
-                    o.insert("projectMetadata".into(), project_metadata);
-                }
+                let payload = self.payload();
                 self.release_output();
                 self.panel = Some(crate::app::Panel::Saving);
                 let link = ctx.link().clone();
@@ -2142,7 +2407,6 @@ impl Component for App {
                 return true;
             }
             SaveFinished(Ok(url)) => {
-                self.recent_projects = remember_project(&self.title);
                 self.download = url;
                 self.project_download = true;
                 self.subtitle_download = false;
@@ -2223,7 +2487,7 @@ impl Component for App {
                         .any(|(source, asset)| {
                             source.id != asset.id
                                 || source.kind != asset.kind
-                                || source.duration.abs_diff(asset.duration_ms) > 100
+                                || (asset.kind == "video" && source.duration.abs_diff(asset.duration_ms) > 100)
                         })
                 {
                     self.loading = false;
@@ -2253,9 +2517,11 @@ impl Component for App {
                         start: clip.in_ms,
                         end: clip.out_ms,
                         muted: clip.muted,
+                speed: clip.speed,
+                look: clip.look.clone(),
                     });
                 }
-                self.editor.replace_track(track);
+                self.track = track;
                 self.project_id = opened.project.project_id.clone();
                 self.project_revision = opened.project.revision;
                 self.sources = opened.sources;
@@ -2274,7 +2540,6 @@ impl Component for App {
                 self.new_manga_chapter = false;
                 self.title = opened.project.title;
                 self.home_title = self.title.clone();
-                self.recent_projects = remember_project(&self.title);
                 self.home = false;
                 self.active_project = true;
                 self.text_cues = opened.project.text_cues;
@@ -2293,7 +2558,13 @@ impl Component for App {
                 self.project_download = false;
                 self.subtitle_download = false;
                 self.release_output();
-                self.sync();
+                self.selection = Selection::Clip;
+                self.drag = None;
+                self.range = (None, None);
+                self.fitted = true;
+                self.history.reset(self.doc());
+                self.sent.borrow_mut().clear();
+                self.save_locally();
                 ctx.link().send_message(Msg::SyncProject);
                 return true;
             }
@@ -2302,7 +2573,12 @@ impl Component for App {
                 self.agent_context.clear();
                 self.agent_input.clear();
                 self.agent_output.clear();
-                self.editor = Editor::default();
+                self.track = Track::default();
+                self.selection = Selection::Clip;
+                self.drag = None;
+                self.range = (None, None);
+                self.notice.clear();
+                self.playing = false;
                 self.sources.clear();
                 self.manga = MangaProject::default();
                 self.active_chapter.clear();
@@ -2322,18 +2598,19 @@ impl Component for App {
                 self.project_revision = 0;
                 self.project_download = false;
                 self.release_output();
-                self.zoom = 1;
+                self.fitted = true;
+                self.zoom = 40.;
                 self.panel = None;
                 clear();
+                self.sent.borrow_mut().clear();
+                self.history.reset(self.doc());
+                Self::load_locals(ctx);
+                return true;
             }
             Export => {
-                let (width, height) = self.size();
-                let plan = serde_json::json!({
-                    "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
-                    "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
-                    "clips":self.editor.track.clips, "textCues":self.text_cues,
-                    "width":width,"height":height,"settings":self.settings.effective()
-                });
+                let plan = self.plan();
+                self.playing = false;
+                self.sync();
                 self.panel = Some(crate::app::Panel::Busy);
                 self.error.clear();
                 let link = ctx.link().clone();
@@ -2363,12 +2640,6 @@ impl Component for App {
                 return true;
             }
         }
-        self.playing = false;
-        self.sync();
         true
-    }
-
-    fn view(&self, ctx: &Context<Self>) -> Html {
-        if self.home { self.project_home(ctx) } else { self.workspace(ctx) }
     }
 }

@@ -1,50 +1,53 @@
-import {chromium} from 'playwright-core'
-import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {readFile, mkdtemp, rm} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join, resolve} from 'node:path'
-const dir=await mkdtemp(join(tmpdir(),'monocut-text-'))
-const clip=join(dir,'clip.mp4')
-execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24:d=4','-c:v','libx264','-pix_fmt','yuv420p',clip])
-const browser=await chromium.launch({channel:'chrome'})
-try {
- const page=await browser.newPage(); page.setDefaultTimeout(15000)
- const errors=[]; page.on('pageerror',e=>errors.push(e.message))
- await page.goto('file://'+resolve('dist/monoCut.html'))
- await page.locator('input[type=file][accept^="video/"]').setInputFiles(clip)
- await page.locator('.clip').waitFor()
- await page.getByRole('button',{name:'Text',exact:true}).click()
- await page.getByLabel('Type').selectOption('title')
- await page.getByLabel('Font').selectOption('serif')
- await page.getByLabel('Text content').fill('Chapter One')
- await page.getByRole('button',{name:'Add 4 second cue at playhead'}).click()
- assert.equal(await page.locator('.text-overlay').innerText(),'Chapter One')
- await page.locator('input[accept*=".srt"]').setInputFiles({name:'captions.srt',mimeType:'application/x-subrip',buffer:Buffer.from('1\n00:00:00,000 --> 00:00:02,500\nFirst line\nSecond line\n\n2\n00:00:02,500 --> 00:00:04,000\nNext line\n')})
- await page.locator('.text-cue').nth(2).waitFor()
- await page.getByRole('button',{name:'Export SRT'}).click()
- await page.getByRole('dialog',{name:'Subtitles ready'}).waitFor()
- let download=page.waitForEvent('download')
- await page.getByRole('link',{name:'Download subtitles'}).click()
- let file=await download
- assert.match(file.suggestedFilename(),/\.srt$/)
- const srt=join(dir,'captions.srt'); await file.saveAs(srt)
- assert.match(await readFile(srt,'utf8'),/First line\nSecond line/)
- await page.getByRole('button',{name:'Close',exact:true}).click()
- await page.getByRole('button',{name:'Save project'}).click()
- await page.getByText('Download project').waitFor()
- download=page.waitForEvent('download')
- await page.getByText('Download project').click()
- file=await download
- const project=join(dir,'project.monocut'); await file.saveAs(project)
- await page.getByRole('button',{name:'Close',exact:true}).click()
- await page.getByRole('button',{name:'New project'}).click()
- await page.getByRole('button',{name:'Close project'}).click()
- await page.locator('input[accept*=".monocut"]').setInputFiles(project)
- await page.getByRole('button',{name:'Text',exact:true}).click()
- await page.locator('.text-cue').nth(2).waitFor()
- assert.equal(await page.locator('.text-cue').count(),3)
- assert.equal(await page.locator('.text-overlay.title').innerText(),'Chapter One')
- assert.equal(errors.length,0,errors.join('; '))
- console.log('Text layers, SRT import/export, project round-trip and preview passed')
-} finally {await browser.close();await rm(dir,{recursive:true,force:true})}
+// Text: styles from the library, the caption list, subtitle files and project round trip.
+import { run, assert } from './helper.mjs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+await run(async (t, page, dir) => {
+  await t.add(t.video('blue', 'blue', { d: 4, tone: 0 }), 1)
+  await t.seek(0)
+  await page.locator('.shelf-tabs').getByText('Text').click()
+  await page.locator('.card', { hasText: 'Big and bold' }).click()
+  const bars = page.locator('.mt-bar-text')
+  await bars.first().waitFor()
+  await page.getByLabel('Text', { exact: true }).last().fill('Chapter One')
+  assert.match(await bars.first().innerText(), /Chapter One/)
+  await t.seek(1500)
+  const bright = await page.evaluate(async () => {
+    await new Promise((r) => setTimeout(r, 300))
+    const c = document.querySelector('#monitor'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 220 && d[i + 1] > 220) n++
+    return n / (d.length / 4)
+  })
+  assert.ok(bright > 0.01, 'title is drawn')
+  const srt = '1\n00:00:00,000 --> 00:00:02,500\nFirst line\nSecond line\n\n2\n00:00:02,500 --> 00:00:04,000\nNext line\n'
+  await page.locator('input[accept*=".srt"][accept*=".txt"]').setInputFiles({ name: 'c.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) })
+  await bars.nth(2).waitFor()
+  const get = async (name) => {
+    await t.click('Captions')
+    await t.click('Export ' + name)
+    const wait = page.waitForEvent('download')
+    await page.getByText('Download subtitles').click()
+    const file = join(dir, name)
+    await (await wait).saveAs(file)
+    await t.click('Close')
+    return readFile(file, 'utf8')
+  }
+  assert.match(await get('SRT'), /First line\nSecond line/)
+  assert.match(await get('WebVTT'), /^WEBVTT/)
+  assert.match(await get('ASS'), /Dialogue: .*First line\\NSecond line/)
+  assert.match(await get('LRC'), /\[00:02\.50\]\s*Next line/)
+  await page.keyboard.press('Control+s')
+  const wait = page.waitForEvent('download')
+  await page.getByText('Download project').click()
+  const project = join(dir, 'p.monocut')
+  await (await wait).saveAs(project)
+  await t.click('Close')
+  await page.locator('input[accept*=".monocut"]').first().setInputFiles(project)
+  await page.waitForTimeout(500)
+  await bars.nth(2).waitFor()
+  assert.equal(await bars.count(), 3)
+  await bars.filter({ hasText: 'Chapter One' }).click()
+  assert.equal(await page.getByLabel('Weight').inputValue(), '900', 'text style survives saving')
+  console.log('Text styles, SRT/WebVTT/ASS/LRC and project round trip')
+})

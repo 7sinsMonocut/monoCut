@@ -1,4 +1,5 @@
 import './style.css'
+import './editor.css'
 import { media } from './media'
 import init from '../pkg/monocut'
 

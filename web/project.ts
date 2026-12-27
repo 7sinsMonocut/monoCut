@@ -1,6 +1,7 @@
 import { checksum } from './digest'
 // Portable project archives store each original asset once and the timeline as JSON.
-import { pack } from './layers'
+import { pack, STILL_MS } from './layers'
+import { validateLook, type Look } from './look'
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from '@zip.js/zip.js'
 
 export interface ProjectAsset {
@@ -18,6 +19,8 @@ export interface ProjectClip {
   inMs: number
   outMs: number
   muted: boolean
+  speed?: number
+  look?: Look | null
 }
 export interface TextCue {
   id: string
@@ -34,6 +37,7 @@ export interface TextCue {
   color: string
   outline: boolean
   background: boolean
+  look?: Look | null
 }
 export interface Project {
   schemaVersion: number
@@ -129,11 +133,13 @@ export function validateProject(value: unknown): asserts value is Project {
       !Number.isSafeInteger(c.outMs) ||
       c.inMs < 0 ||
       c.outMs - c.inMs < 100 ||
-      c.outMs > a.durationMs ||
+      c.outMs > (a.kind === 'image' ? Math.max(a.durationMs, STILL_MS) : a.durationMs) ||
+      (c.speed !== undefined && !(c.speed >= 0.1 && c.speed <= 16)) ||
       !['video', 'image'].includes(a.kind ?? 'video') ||
       typeof c.muted !== 'boolean'
     )
       throw Error('Invalid clip or missing video asset reference.')
+    validateLook(c.look)
     clipIds.add(c.id)
   }
   if (!Array.isArray(p.textCues) || p.textCues.length > 100_000) throw Error('Invalid text cues.')
@@ -174,6 +180,7 @@ export function validateProject(value: unknown): asserts value is Project {
       typeof c.background !== 'boolean'
     )
       throw Error('Invalid text cue.')
+    validateLook(c.look)
     cueIds.add(c.id)
   }
   if (p.plugins['markers'] !== undefined) {
@@ -433,19 +440,20 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
 export async function createProject(payload: {
   title: string
   assets: { id: string; name: string; url: string; duration: number; kind?: 'video' | 'image' }[]
-  clips: { id: string; source: number; start: number; end: number; muted: boolean }[]
+  clips: { id: string; source: number; start: number; end: number; muted: boolean; speed?: number; look?: Look | null }[]
   textCues?: TextCue[]
   exportSettings: Record<string, unknown>
   projectMetadata?: Pick<Project, 'projectId' | 'revision' | 'plugins'>
   mangaData?: unknown
   mangaPages?: { assetId: string }[]
 }): Promise<{ project: Project; files: Map<string, File> }> {
+  // Collect everything before the first await: the editor may switch projects
+  // while large media is still being checksummed.
   const files = new Map<string, File>()
   const assets: ProjectAsset[] = []
   for (const item of payload.assets) {
     const file = sourceFiles.get(item.url)
     if (!file) throw Error('Source file is no longer available: ' + item.name)
-    const hash = await checksum(file)
     const ext = item.name.includes('.') ? item.name.split('.').pop()! : 'bin'
     const path = 'media/' + item.id + '.' + ext.replace(/[^a-z0-9]/gi, '')
     assets.push({
@@ -454,7 +462,7 @@ export async function createProject(payload: {
       kind: item.kind ?? 'video',
       path,
       size: file.size,
-      sha256: hash,
+      sha256: '',
       durationMs: item.duration,
     })
     files.set(item.id, file)
@@ -462,7 +470,6 @@ export async function createProject(payload: {
   for (const page of payload.mangaPages ?? []) {
     const file = mangaFiles.get(page.assetId)
     if (!file) throw Error('Manga page media is no longer available: ' + page.assetId)
-    const hash = await checksum(file)
     const ext = file.name.includes('.') ? file.name.split('.').pop()! : 'png'
     const path = 'media/' + page.assetId + '.' + ext.replace(/[^a-z0-9]/gi, '')
     assets.push({
@@ -471,7 +478,7 @@ export async function createProject(payload: {
       kind: 'image',
       path,
       size: file.size,
-      sha256: hash,
+      sha256: '',
       durationMs: 0,
     })
     files.set(page.assetId, file)
@@ -479,7 +486,9 @@ export async function createProject(payload: {
   const metadata = payload.projectMetadata
   const plugins = { ...(metadata?.plugins || {}) }
   if (payload.mangaData !== undefined) plugins['manga-recap'] = payload.mangaData
-  await pack(assets, files, plugins)
+  pack(assets, files, plugins, [...payload.clips.map((c) => c.look), ...(payload.textCues ?? []).map((c) => c.look)])
+  const kept = structuredClone(plugins)
+  for (const asset of assets) asset.sha256 = await checksum(files.get(asset.id)!)
   const project: Project = {
     schemaVersion: 1,
     projectId: metadata?.projectId || crypto.randomUUID(),
@@ -492,6 +501,8 @@ export async function createProject(payload: {
       inMs: c.start,
       outMs: c.end,
       muted: c.muted,
+      ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
+      ...(c.look ? { look: c.look } : {}),
     })),
     textCues: (payload.textCues || []).map((cue) => ({
       ...cue,
@@ -504,7 +515,7 @@ export async function createProject(payload: {
       background: cue.background ?? false,
     })),
     exportSettings: payload.exportSettings,
-    plugins,
+    plugins: kept,
   }
   validateProject(project)
   return { project, files }

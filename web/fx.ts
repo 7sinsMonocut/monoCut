@@ -1,0 +1,284 @@
+// Pixel effects on one shared WebGL2 surface. It is only created when a project
+// uses an effect, so plain cuts never pay for a GPU context.
+import type { Pixels } from './look'
+
+export interface Lut {
+  name: string
+  size: number
+  /** RGB bytes, red fastest. */
+  data: Uint8Array
+}
+export const luts = new Map<string, Lut>()
+
+const VERT = `#version 300 es
+in vec2 p; out vec2 uv;
+void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`
+const BLUR = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o;
+uniform sampler2D tex; uniform vec2 dir; uniform float radius;
+void main(){
+  vec4 sum = vec4(0.); float total = 0.; float s = max(radius*.5,.001);
+  for(int i=-16;i<=16;i++){ float x = float(i)/16.*radius; float w = exp(-x*x/(2.*s*s));
+    sum += texture(tex, uv + dir*x)*w; total += w; }
+  o = sum/total;
+}`
+const MAIN = `#version 300 es
+precision highp float; precision highp sampler3D; in vec2 uv; out vec4 o;
+uniform sampler2D tex, soft, curveTex; uniform sampler3D lutTex; uniform vec2 size;
+uniform float exposure, brightness, contrast, saturation, temperature, tint, hue, highlights, shadows;
+uniform vec3 lift, gammaC, gainC;
+uniform float blurOn, sharpen, glow, vignette, grain, pixelate, glitch, wave, seed;
+uniform float keyOn, keyTol, keySoft, keySpill; uniform vec3 keyColor;
+uniform float curveOn, lutOn, lutSize, lutMix;
+uniform float lightOn, lightPower, lightAmbient, lightSize; uniform vec2 lightPos; uniform vec3 lightColor;
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec4 pick(vec2 at){ return blurOn > .5 ? texture(soft, at) : texture(tex, at); }
+vec3 plain(vec4 c){ return c.a > 0. ? c.rgb/c.a : vec3(0.); }
+const vec3 LUMA = vec3(.2126,.7152,.0722);
+void main(){
+  vec2 at = uv;
+  if(wave > 0.) at += vec2(sin(at.y*18.+seed*.35), cos(at.x*14.+seed*.31))*wave*.03;
+  if(glitch > 0.){ float band = floor(at.y*24.); float r = hash(vec2(band,seed));
+    if(r > 1.-glitch*.55) at.x += (hash(vec2(seed,band))-.5)*glitch*.35; }
+  if(pixelate > 0.){ vec2 cells = max(vec2(1.), size/(1.+pixelate*size.y*.12)); at = (floor(at*cells)+.5)/cells; }
+  vec4 src = pick(at); vec3 c = plain(src); float alpha = src.a;
+  if(glitch > 0.){ float d = glitch*.018; c.r = plain(pick(at+vec2(d,0.))).r; c.b = plain(pick(at-vec2(d,0.))).b; }
+  if(sharpen > 0.){ vec2 px = 1./size;
+    vec3 near = plain(pick(at+vec2(px.x,0.)))+plain(pick(at-vec2(px.x,0.)))+plain(pick(at+vec2(0.,px.y)))+plain(pick(at-vec2(0.,px.y)));
+    c += (c*4.-near)*sharpen*.7; }
+  if(keyOn > .5){
+    // Distance in chroma only, so shading on the backdrop still keys.
+    vec2 a = vec2(dot(c,vec3(-.169,-.331,.5)), dot(c,vec3(.5,-.419,-.081)));
+    vec2 b = vec2(dot(keyColor,vec3(-.169,-.331,.5)), dot(keyColor,vec3(.5,-.419,-.081)));
+    float k = smoothstep(keyTol*.5, keyTol*.5+keySoft*.5+.001, distance(a,b)); alpha *= k;
+    float spill = 1.-smoothstep(keyTol*.5, keyTol*.5+.35, distance(a,b));
+    c = mix(c, vec3(dot(c,LUMA)), clamp(spill*keySpill*1.6,0.,1.)); }
+  c *= exp2(exposure)*brightness;
+  c *= vec3(1.+temperature*.28, 1.-tint*.22, 1.-temperature*.28);
+  float l = clamp(dot(c,LUMA),0.,1.);
+  c += shadows*.42*(1.-smoothstep(0.,.62,l))*(c*.7+.08) + highlights*.42*smoothstep(.38,1.,l)*(1.1-c*.6);
+  c = (c-.5)*contrast+.5;
+  c = c*(1.+gainC) + lift*.35*(1.-clamp(c,0.,1.));
+  c = pow(max(c,vec3(0.)), exp2(-gammaC*1.6));
+  if(hue != 0.){ float q = cos(hue), s = sin(hue); vec3 k = vec3(.57735); c = c*q + cross(k,c)*s + k*dot(k,c)*(1.-q); }
+  c = mix(vec3(dot(c,LUMA)), c, saturation);
+  c = clamp(c,0.,1.);
+  if(curveOn > .5){ vec3 m = vec3(texture(curveTex,vec2(c.r*255./256.+.5/256.,.5)).a, texture(curveTex,vec2(c.g*255./256.+.5/256.,.5)).a, texture(curveTex,vec2(c.b*255./256.+.5/256.,.5)).a);
+    c = vec3(texture(curveTex,vec2(m.r*255./256.+.5/256.,.5)).r, texture(curveTex,vec2(m.g*255./256.+.5/256.,.5)).g, texture(curveTex,vec2(m.b*255./256.+.5/256.,.5)).b); }
+  if(lutOn > .5) c = mix(c, texture(lutTex, c*(lutSize-1.)/lutSize+.5/lutSize).rgb, lutMix);
+  if(glow > 0.){ vec3 g = plain(texture(soft, at)); g = max(g-.45,0.)*1.8*glow; c = 1.-(1.-c)*(1.-clamp(g,0.,1.)); }
+  if(lightOn > .5){ vec2 d = (vec2(uv.x,1.-uv.y)-lightPos)*vec2(size.x/size.y,1.);
+    float fall = exp(-dot(d,d)/max(.0001,lightSize*lightSize)*2.2); c = c*(vec3(lightAmbient)+lightColor*lightPower*fall); }
+  if(vignette > 0.){ vec2 d = uv-.5; c *= 1.-vignette*smoothstep(.18,.62,dot(d,d)*1.55); }
+  if(grain > 0.) c += (hash(floor(uv*size)+seed*17.)-.5)*grain*.35;
+  o = vec4(clamp(c,0.,1.)*alpha, alpha);
+}`
+
+type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
+export class Effects {
+  readonly canvas = document.createElement('canvas')
+  private gl: WebGL2RenderingContext | null
+  private main!: Program
+  private blur!: Program
+  private source!: WebGLTexture
+  private targets: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }[] = []
+  private curve!: WebGLTexture
+  private curveKey = ''
+  private lut!: WebGLTexture
+  private lutKey = ''
+  constructor() {
+    this.gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false })
+    if (this.gl) this.setup(this.gl)
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault()
+      this.gl = null
+    })
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.gl = this.canvas.getContext('webgl2')
+      this.targets = []
+      this.curveKey = this.lutKey = ''
+      if (this.gl) this.setup(this.gl)
+    })
+  }
+  get available() {
+    return !!this.gl
+  }
+  private setup(gl: WebGL2RenderingContext) {
+    const build = (frag: string): Program => {
+      const id = gl.createProgram()!
+      for (const [type, code] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]] as const) {
+        const shader = gl.createShader(type)!
+        gl.shaderSource(shader, code)
+        gl.compileShader(shader)
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+          throw Error('Effect shader failed: ' + gl.getShaderInfoLog(shader))
+        gl.attachShader(id, shader)
+      }
+      gl.bindAttribLocation(id, 0, 'p')
+      gl.linkProgram(id)
+      return { id, at: new Map() }
+    }
+    this.main = build(MAIN)
+    this.blur = build(BLUR)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+    this.source = this.texture(gl)
+    this.curve = this.texture(gl)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    this.lut = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_3D, this.lut)
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE)
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, 1, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
+  }
+  private texture(gl: WebGL2RenderingContext) {
+    const tex = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE)
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR)
+    return tex
+  }
+  private target(gl: WebGL2RenderingContext, i: number, w: number, h: number) {
+    let t = this.targets[i]
+    if (!t) {
+      t = this.targets[i] = { tex: this.texture(gl), fbo: gl.createFramebuffer()!, w: 0, h: 0 }
+    }
+    if (t.w !== w || t.h !== h) {
+      gl.bindTexture(gl.TEXTURE_2D, t.tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0)
+      t.w = w
+      t.h = h
+    }
+    return t
+  }
+  private set(gl: WebGL2RenderingContext, p: Program, name: string, ...v: number[]) {
+    if (!p.at.has(name)) p.at.set(name, gl.getUniformLocation(p.id, name))
+    const at = p.at.get(name)!
+    if (v.length === 1) gl.uniform1f(at, v[0])
+    else if (v.length === 2) gl.uniform2f(at, v[0], v[1])
+    else gl.uniform3f(at, v[0], v[1], v[2])
+  }
+  private sampler(gl: WebGL2RenderingContext, p: Program, name: string, unit: number) {
+    if (!p.at.has(name)) p.at.set(name, gl.getUniformLocation(p.id, name))
+    gl.uniform1i(p.at.get(name)!, unit)
+  }
+  /** Returns a surface that stays valid until the next call. */
+  apply(image: TexImageSource, w: number, h: number, px: Pixels): HTMLCanvasElement | undefined {
+    const gl = this.gl
+    if (!gl) return
+    w = Math.max(1, Math.round(w))
+    h = Math.max(1, Math.round(h))
+    if (this.canvas.width !== w) this.canvas.width = w
+    if (this.canvas.height !== h) this.canvas.height = h
+    const n = px.n
+    gl.disable(gl.BLEND)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.source)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+    let soft = this.source
+    if (n.blur > 0 || n.glow > 0) {
+      // Radius is relative to height, so preview and export look alike.
+      const radius = ((n.blur > 0 ? n.blur : 14) / 100) * h * 0.16
+      const down = Math.max(1, Math.min(8, Math.floor(radius / 10)))
+      const bw = Math.max(1, Math.round(w / down)), bh = Math.max(1, Math.round(h / down))
+      gl.useProgram(this.blur.id)
+      this.sampler(gl, this.blur, 'tex', 0)
+      this.set(gl, this.blur, 'radius', radius)
+      gl.viewport(0, 0, bw, bh)
+      for (let i = 0; i < 2; i++) {
+        const t = this.target(gl, i, bw, bh)
+        gl.bindTexture(gl.TEXTURE_2D, soft)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+        this.set(gl, this.blur, 'dir', i ? 0 : 1 / w, i ? 1 / h : 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        soft = t.tex
+      }
+    }
+    const p = this.main
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(p.id)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, this.curve)
+    if (px.curves && px.curveKey !== this.curveKey) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px.curves)
+      this.curveKey = px.curveKey
+    }
+    const lut = px.lut ? luts.get(px.lut) : undefined
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_3D, this.lut)
+    if (lut && this.lutKey !== px.lut) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, lut.size, lut.size, lut.size, 0, gl.RGB, gl.UNSIGNED_BYTE, lut.data)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      this.lutKey = px.lut
+    }
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, soft)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.source)
+    this.sampler(gl, p, 'tex', 0)
+    this.sampler(gl, p, 'soft', 1)
+    this.sampler(gl, p, 'curveTex', 2)
+    this.sampler(gl, p, 'lutTex', 3)
+    const set = (name: string, ...v: number[]) => this.set(gl, p, name, ...v)
+    set('size', w, h)
+    set('seed', px.seed % 4096)
+    set('exposure', n.exposure)
+    set('hue', (n.hue * Math.PI) / 180)
+    for (const name of ['brightness', 'contrast', 'saturation', 'temperature', 'tint', 'highlights', 'shadows',
+      'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'keyTol', 'keySoft', 'keySpill',
+      'lutMix', 'lightPower', 'lightAmbient', 'lightSize'])
+      set(name, n[name] / 100)
+    set('lift', n.liftR / 100, n.liftG / 100, n.liftB / 100)
+    set('gammaC', n.gammaR / 100, n.gammaG / 100, n.gammaB / 100)
+    set('gainC', n.gainR / 100, n.gainG / 100, n.gainB / 100)
+    set('blurOn', n.blur > 0 ? 1 : 0)
+    set('keyOn', px.keyColor ? 1 : 0)
+    set('keyColor', ...(px.keyColor ?? [0, 0, 0]))
+    set('curveOn', px.curves ? 1 : 0)
+    set('lutOn', lut ? 1 : 0)
+    set('lutSize', lut?.size ?? 1)
+    set('lightOn', n.lightPower > 0 || n.lightAmbient !== 100 ? 1 : 0)
+    set('lightPos', n.lightX / 100, n.lightY / 100)
+    set('lightColor', ...px.lightColor)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    return this.canvas
+  }
+  close() {
+    this.gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    this.gl = null
+  }
+}
+export function parseCube(source: string, name: string): Lut {
+  let size = 0
+  const values: number[] = []
+  for (const raw of source.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    if (/^LUT_3D_SIZE\s/i.test(line)) {
+      size = Number(line.split(/\s+/)[1])
+      if (!Number.isInteger(size) || size < 2 || size > 65) throw Error('This LUT size is not supported.')
+    } else if (/^LUT_1D_SIZE/i.test(line)) throw Error('Choose a 3D .cube LUT.')
+    else if (/^[-+.\d]/.test(line)) {
+      const row = line.split(/\s+/).map(Number)
+      if (row.length < 3 || !row.slice(0, 3).every(Number.isFinite)) throw Error('Damaged .cube file.')
+      values.push(row[0], row[1], row[2])
+      if (values.length > 65 ** 3 * 3) throw Error('This LUT is too large.')
+    }
+  }
+  if (!size || values.length !== size ** 3 * 3) throw Error('The .cube file is incomplete.')
+  return {
+    name: name.slice(0, 80),
+    size,
+    data: Uint8Array.from(values, (v) => Math.round(Math.max(0, Math.min(1, v)) * 255)),
+  }
+}
