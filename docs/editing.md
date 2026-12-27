@@ -2,7 +2,7 @@
 
 ## Import and preview
 
-Choose **Import** or drop local files into monoCut. Click any item in Media to append another copy to the track. Disable **Add imports to timeline** in Settings to build the media library before arranging clips. The bundled Stillwater sample is six seconds long and silent.
+Choose **Import** or drop local files into monoCut. Click any item in Media to append another copy to the track. Disable **Add imports to timeline** in Settings to build the media library before arranging clips.
 
 Click a timeline clip to select it and jump to its start. Drag **on the ruler above the thumbnails** to scrub. The white line shows the edit position. The thumbnail strip repeats the first frame of each source. Check the actual preview when making a cut.
 

@@ -4,7 +4,7 @@ A local video editor with a primary timeline, video overlays, narration and capt
 
 [Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
-![monoCut with the built-in Stillwater sample](docs/editor.png)
+![monoCut editor](docs/editor.png)
 
 ## Install
 
@@ -25,7 +25,7 @@ The **Studio preview** adds video layers, multitrack sound, keyframed panel comp
 
 ## First cut
 
-1. Click **Try sample** or **Import**. Imported videos appear in the timeline by default.
+1. Click **Import** (or drop video files into the editor). Imported videos appear in the timeline by default.
 2. Drag across the time ruler, press **Split**, select a section and press **Delete**. Undo restores it.
 3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
 4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.

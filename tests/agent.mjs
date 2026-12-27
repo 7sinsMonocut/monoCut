@@ -1,12 +1,18 @@
 import {chromium} from 'playwright-core'
-import {resolve} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {mkdtemp, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join, resolve} from 'node:path'
 import assert from 'node:assert/strict'
+const dir=await mkdtemp(join(tmpdir(),'monocut-agent-'))
+const clip=join(dir,'clip.mp4')
+execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24:d=3','-f','lavfi','-i','sine=frequency=440:duration=3:sample_rate=48000','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',clip])
 const browser=await chromium.launch({channel:'chrome'})
 try {
  const page=await browser.newPage(); page.setDefaultTimeout(15000)
  const errors=[]; page.on('pageerror',e=>errors.push(e.message))
  await page.goto('file://'+resolve('dist/monoCut.html'))
- await page.getByRole('button',{name:'Try sample'}).click()
+ await page.locator('input[type=file][accept^="video/"]').setInputFiles(clip)
  await page.locator('.clip').waitFor()
  assert.equal(await page.getByRole('button',{name:'Agent Control'}).isDisabled(),true)
  await page.getByRole('button',{name:'Settings'}).click()
@@ -31,4 +37,4 @@ try {
  assert.equal(await page.getByRole('button',{name:'Agent Control'}).isDisabled(),true)
  assert.equal(errors.length,0,errors.join('; '))
  console.log('Agent permission, context, preview, apply and undo passed')
-} finally {await browser.close()}
+} finally {await browser.close(); await rm(dir,{recursive:true,force:true})}

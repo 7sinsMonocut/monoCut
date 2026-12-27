@@ -27,7 +27,6 @@ import {
   type Layers,
 } from './layers'
 import { encode } from './export'
-import sample from './stillwater.mp4?inline'
 let chapterJob: AbortController | undefined
 
 const files = new Map<string, File>()
@@ -99,9 +98,7 @@ function releaseSource(url: string, thumb: string) {
   unregisterSource(url)
 }
 
-async function probe(file?: File, assetId?: string) {
-  const isSample = !file
-  if (!file) file = new File([await (await fetch(sample)).blob()], 'Stillwater.mp4', { type: 'video/mp4' })
+async function probe(file: File, assetId?: string) {
   const url = URL.createObjectURL(file)
   const id = assetId || crypto.randomUUID()
   const v = document.createElement('video')
@@ -146,7 +143,6 @@ async function probe(file?: File, assetId?: string) {
       width: v.videoWidth,
       height: v.videoHeight,
       thumb: image,
-      sample: isSample,
     })
   } catch (err) {
     URL.revokeObjectURL(url)

@@ -1,12 +1,18 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
-import {resolve} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {mkdtemp, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join, resolve} from 'node:path'
+const dir=await mkdtemp(join(tmpdir(),'monocut-trim-'))
+const clipFile=join(dir,'clip.mp4')
+execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180:r=24:d=6','-c:v','libx264','-pix_fmt','yuv420p',clipFile])
 const browser=await chromium.launch({channel:'chrome'})
 try {
  const page=await browser.newPage({viewport:{width:1280,height:760}}); page.setDefaultTimeout(15000)
  const errors=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('file://'+resolve('dist/monoCut.html'))
- await page.getByRole('button',{name:'Try sample'}).click()
+ await page.locator('input[type=file][accept^="video/"]').setInputFiles(clipFile)
  const clip=page.locator('.clip').first();await clip.waitFor()
  const out=page.getByLabel('Out seconds');await out.fill('4');await out.press('Tab')
  const before=await page.locator('.clock').innerText()
@@ -28,4 +34,4 @@ try {
  assert.equal(await page.locator('.clock').innerText(),trimmed,'in edge drag should undo as one edit')
  assert.equal(errors.length,0,errors.join('; '))
  console.log('Direct edge extension, ripple duration and single-step undo passed')
-}finally{await browser.close()}
+}finally{await browser.close(); await rm(dir,{recursive:true,force:true})}

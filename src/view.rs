@@ -97,11 +97,11 @@ impl App {
                     </div>
                     <div class="library">
                     if self.sources.is_empty() {
-                        <button class="drop" disabled={self.loading} onclick={pick}>
+                        <button class="drop" disabled={self.loading} onclick={pick.clone()}>
                             <span class="upload">{icon("upload")}</span>
                             <b>{if self.loading {"Opening video…"} else {"Import media"}}</b>
                             <span>{"Drop videos here or click to browse"}</span>
-                            <small>{"MP4  ·  WebM  ·  MOV"}</small>
+                            <small>{"MP4  ·  WebM  ·  MOV  ·  MKV"}</small>
                         </button>
                     }
                     {for self.sources.iter().enumerate().map(|(i,s)| {
@@ -126,9 +126,12 @@ impl App {
                             ontimeupdate={link.callback(|_|Msg::Tick)}
                             onerror={link.callback(|_|Msg::Error("Preview unavailable. Try another video.".into()))}/>
                         if empty {
-                            <button class="sample" disabled={self.loading} onclick={link.callback(|_|Msg::Sample)}>
-                                <span>{icon("play")}{"Try sample"}</span>
-                            </button>
+                            <div class="empty-stage">
+                                <span class="empty-stage-icon">{icon("media")}</span>
+                                <b>{"No media on timeline"}</b>
+                                <small>{"Import a video, or add audio and overlays in Studio"}</small>
+                                <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import video"}</button>
+                            </div>
                         }
                         <div class="mix-monitor"/>
                         <div class="caption-monitor">
@@ -263,7 +266,7 @@ impl App {
                     let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
                     let (t_h, t_m, t_s) = (tid.clone(), tid.clone(), tid.clone());
                     html!{
-                        <div class="mt-head">
+                        <div class="mt-head mt-head-overlay">
                             <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
                             {header_btn("V", format!("Toggle {tid} visibility"), f_hid, link.callback(move |_| Msg::ToggleTrackFlag(t_h.clone(), "hidden")))}
                             {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
@@ -280,7 +283,7 @@ impl App {
                     {header_btn("M", "Mute V1".into(), v1_flag.is_some_and(|f| f.muted), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "muted")))}
                     {header_btn("S", "Solo V1".into(), v1_flag.is_some_and(|f| f.solo), link.callback(|_| Msg::ToggleTrackFlag("V1".into(), "solo")))}
                 </div>
-                <div class="mt-head">
+                <div class="mt-head mt-head-t">
                     <button class="mt-label" title="Edit titles and subtitles" onclick={link.callback(|_| Msg::Panel(Some(Panel::Text)))}>{"T1"}</button>
                     {header_btn("V", "Toggle T1 captions visibility".into(), t1_flag.is_some_and(|f| f.hidden), link.callback(|_| Msg::ToggleTrackFlag("T1".into(), "hidden")))}
                 </div>
@@ -290,7 +293,7 @@ impl App {
                     let can_rm = n > 2 && !summary.items.iter().any(|it| it.track_id == tid);
                     let (t_m, t_s) = (tid.clone(), tid.clone());
                     html!{
-                        <div class="mt-head">
+                        <div class="mt-head mt-head-audio">
                             <button class="mt-label" title={format!("Open Studio to edit {tid}")} onclick={link.callback(|_| Msg::Studio)}>{&tid}</button>
                             {header_btn("M", format!("Mute {tid}"), f_mut, link.callback(move |_| Msg::ToggleTrackFlag(t_m.clone(), "muted")))}
                             {header_btn("S", format!("Solo {tid}"), f_sol, link.callback(move |_| Msg::ToggleTrackFlag(t_s.clone(), "solo")))}

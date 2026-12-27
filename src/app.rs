@@ -47,8 +47,7 @@ pub enum Msg {
     Studio,
     StudioDone(Result<String, String>),
     Import(Vec<File>),
-    Sample,
-    Loaded(Result<Source, String>, bool),
+    Loaded(Result<Source, String>),
     Imported,
     Edit(Edit),
     Select(usize),
@@ -428,7 +427,7 @@ impl App {
         )
     }
 
-    fn load(&mut self, ctx: &Context<Self>, files: Vec<Option<File>>, sample: bool) {
+    fn load(&mut self, ctx: &Context<Self>, files: Vec<File>) {
         self.loading = true;
         let link = ctx.link().clone();
         spawn_local(async move {
@@ -440,7 +439,7 @@ impl App {
                         serde_json::from_str(&json.as_string().unwrap_or_default())
                             .map_err(|e| e.to_string())
                     });
-                link.send_message(Msg::Loaded(result, sample));
+                link.send_message(Msg::Loaded(result));
             }
             link.send_message(Msg::Imported);
         });
@@ -1176,17 +1175,7 @@ impl Component for App {
             }
             Import(files) if !self.loading && !files.is_empty() => {
                 self.error.clear();
-                self.load(ctx, files.into_iter().map(Some).collect(), false);
-            }
-            Sample if !self.loading => {
-                if let Some(i) = self.sources.iter().position(|s| s.sample) {
-                    ctx.link().send_message(Edit(crate::timeline::Edit::Add(
-                        i,
-                        self.sources[i].duration,
-                    )));
-                    return false;
-                }
-                self.load(ctx, vec![None], true);
+                self.load(ctx, files);
             }
             ImportManga(files) => {
                 if !self.settings.plugin_enabled("manga-recap") || files.is_empty() {
@@ -1780,14 +1769,14 @@ impl Component for App {
                 };
                 return true;
             }
-            Import(_) | Sample => return false,
-            Loaded(result, sample) => match result {
+            Import(_) => return false,
+            Loaded(result) => match result {
                 Ok(source) => {
                     self.project_revision = self.project_revision.saturating_add(1);
                     self.agent_host = AgentControl::default();
                     let edit = crate::timeline::Edit::Add(self.sources.len(), source.duration);
                     self.sources.push(source);
-                    if self.settings.append || sample {
+                    if self.settings.append {
                         let _ = self.editor.edit(edit);
                     }
                 }

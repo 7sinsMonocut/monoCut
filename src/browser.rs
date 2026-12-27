@@ -6,7 +6,7 @@ use web_sys::{File, HtmlVideoElement};
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = media, catch)]
-    pub async fn probe(file: Option<File>) -> Result<JsValue, JsValue>;
+    pub async fn probe(file: File) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = importManga)]
     pub async fn import_manga(files: Vec<File>) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = searchMangaProvider)]
@@ -95,7 +95,6 @@ extern "C" {
 pub struct Source {
     pub id: String,
     pub name: String,
-    pub sample: bool,
     pub url: String,
     pub thumb: String,
     pub width: u32,

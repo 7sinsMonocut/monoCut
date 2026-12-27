@@ -92,12 +92,16 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
   await click('New project')
   await click('Close project')
-  await click('Try sample')
+  await page.locator('input[type=file][accept^="video/"]').setInputFiles(source('green',660,48000))
   await track.first().waitFor()
   await trim('Out seconds',0.5)
-  const h264 = await page.evaluate(async()=> (await VideoEncoder.isConfigSupported({
-    codec:'avc1.42001f', width:960, height:540, bitrate:3000000, framerate:30
-  })).supported)
+  const h264 = await page.evaluate(async()=>
+    (await VideoEncoder.isConfigSupported({
+      codec:'avc1.42001f', width:960, height:540, bitrate:3000000, framerate:30
+    })).supported &&
+    (await AudioEncoder.isConfigSupported({
+      codec:'mp4a.40.2', numberOfChannels:2, sampleRate:48000, bitrate:128000
+    })).supported)
   const sample = await save(h264?'mp4':'webm')
   ffmpeg('-i',sample,'-f','null','-')
   assert.deepEqual(errors,[])
