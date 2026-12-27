@@ -48,3 +48,10 @@ writeFileSync('dist/site/sw.js',read('packaging/pwa/sw.js').replace('__VERSION__
 writeFileSync('dist/site/robots.txt','User-agent: *\nAllow: /\nSitemap: https://milfyfk.github.io/monoCut/sitemap.xml\n')
 writeFileSync('dist/site/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://milfyfk.github.io/monoCut/</loc><changefreq>monthly</changefreq></url></urlset>\n')
 writeFileSync('dist/site/.nojekyll','')
+// GitHub Pages publishes from /docs on main. Keep that deployed copy in sync
+// with the same build output used for desktop and mobile packaging.
+mkdirSync('docs',{recursive:true})
+for (const name of ['index.html','manifest.webmanifest','sw.js','robots.txt','sitemap.xml','.nojekyll',
+  'icon.svg','social-card.png', ...[16,24,32,48,64,128,180,192,256,512].map(n => `icon-${n}.png`)]) {
+  copyFileSync(`dist/site/${name}`,`docs/${name}`)
+}
