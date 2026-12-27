@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "projectId": "example",
+  "revision": 7,
+  "title": "Stillwater edit",
+  "sources": [
+    {
+      "id": "src-1",
+      "kind": "video",
+      "name": "stillwater.mp4",
+      "archivePath": "media/src-1.mp4",
+      "sizeBytes": 562752,
+      "sha256": "e3d59c01469f377b03b261d99e79c4e4b3556894ffc4fb52da3d3099477a2efc",
+      "durationMs": 6000
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip-1",
+      "sourceId": "src-1",
+      "inMs": 1000,
+      "outMs": 5000,
+      "muted": false
+    }
+  ],
+  "exportSettings": {
+    "format": "webm",
+    "fps": 30,
+    "edge": 1280,
+    "mbps": 3
+  },
+  "plugins": {}
+}

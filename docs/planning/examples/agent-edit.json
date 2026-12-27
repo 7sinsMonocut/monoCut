@@ -1,0 +1,19 @@
+{
+  "apiVersion": 1,
+  "projectId": "example",
+  "baseRevision": 7,
+  "requestId": "split-and-mute-1",
+  "edits": [
+    {
+      "op": "split",
+      "clipId": "clip-1",
+      "offsetMs": 2000,
+      "rightClipId": "clip-2"
+    },
+    {
+      "op": "setMute",
+      "clipId": "clip-2",
+      "muted": true
+    }
+  ]
+}

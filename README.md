@@ -2,7 +2,7 @@
 
 A small, single-track editor for short videos. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
 
-[Download a package](https://github.com/milfyfk/monoCut/releases/latest) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md)
+[Download a package](https://github.com/milfyfk/monoCut/releases/latest) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md)
 
 ![monoCut with the built-in Stillwater sample](docs/editor.png)
 
