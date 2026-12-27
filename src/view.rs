@@ -66,7 +66,7 @@ impl App {
                 <button class="text project-action" disabled={self.loading} onclick={{
                     let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
                 }}>{"Open"}</button>
-                <button class="text project-action" disabled={self.loading || !self.settings.agent_control} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent Control"}</button>
+                <button class="text project-action" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent Control"}</button>
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
@@ -250,8 +250,17 @@ impl App {
                 {low_power.clone()}
                 <label>{"Add imports to timeline"}<input type="checkbox" checked={s.append} onchange={link.callback(move |_|Msg::Config(append.clone()))}/></label>
                 <label>{"Loop playback"}<input type="checkbox" checked={s.repeat} onchange={link.callback(move |_|Msg::Config(repeat.clone()))}/></label>
-                <label>{"Enable Agent Control"}<input type="checkbox" checked={s.agent_control} onchange={link.callback({ let mut enabled=s.clone(); enabled.agent_control=!enabled.agent_control; move |_|Msg::Config(enabled.clone()) })}/></label>
-                <p>{"When enabled, local edit batches can read this project's timeline and request edits. monoCut does not send data to a service."}</p>
+                <h3>{"Plugins"}</h3>
+                {for crate::plugins::BUILTINS.iter().map(|plugin| {
+                    let id=plugin.id.to_string();
+                    let mut updated=s.clone();
+                    updated.set_plugin_enabled(&id,!s.plugin_enabled(&id));
+                    let compatible=plugin.compatible();
+                    html! {<label title={plugin.permission}>{format!("{} · v{}",plugin.name,plugin.version)}
+                        <input type="checkbox" checked={s.plugin_enabled(&id)} disabled={!compatible}
+                            onchange={link.callback(move |_|Msg::Config(updated.clone()))}/></label>}
+                })}
+                <p>{"Plugin permissions stay on this device. Agent Control uses a local edit context and does not send data to a service."}</p>
                 {select("Arrow key step",vec![("1","1 second"),("5","5 seconds"),("10","10 seconds")],s.step.to_string(),|s,v|s.step=v.parse().unwrap_or(1))}
                 <p>{"Space plays or pauses. S splits at the playhead. Delete removes a clip. Ctrl or ⌘ with Z undoes an edit."}</p>
                 <p>{"Settings stay on this device. Closing the tab clears the project."}</p>

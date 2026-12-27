@@ -1,5 +1,6 @@
 //! Editing logic is platform independent. Only the UI and browser bridge need WASM.
 pub mod agent;
+pub mod plugins;
 pub mod project;
 pub mod settings;
 pub mod timeline;

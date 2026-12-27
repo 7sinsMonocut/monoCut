@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -11,7 +12,7 @@ pub struct Settings {
     pub repeat: bool,
     pub eco: bool,
     #[serde(default)]
-    pub agent_control: bool,
+    pub plugins: BTreeMap<String, bool>,
     pub append: bool,
 }
 
@@ -26,12 +27,20 @@ impl Default for Settings {
             repeat: false,
             append: true,
             eco: false,
-            agent_control: false,
+            plugins: BTreeMap::new(),
         }
     }
 }
 
 impl Settings {
+    pub fn plugin_enabled(&self, id: &str) -> bool {
+        self.plugins.get(id).copied().unwrap_or(false)
+    }
+
+    pub fn set_plugin_enabled(&mut self, id: &str, enabled: bool) {
+        self.plugins.insert(id.to_string(), enabled);
+    }
+
     pub fn valid(&self) -> bool {
         matches!(self.format.as_str(), "mp4" | "webm")
             && [854, 1280, 1920, 3840].contains(&self.edge)
@@ -83,5 +92,14 @@ mod tests {
         assert_eq!(s.dimensions(1080, 1920), (720, 1280));
         assert_eq!(s.dimensions(641, 481), (640, 480));
         assert!(!Settings { fps: 0, ..s }.valid());
+    }
+
+    #[test]
+    fn plugin_permissions_default_off_and_are_stable_by_id() {
+        let mut s = Settings::default();
+        assert!(!s.plugin_enabled("agent-control"));
+        s.set_plugin_enabled("agent-control", true);
+        assert!(s.plugin_enabled("agent-control"));
+        assert!(!s.plugin_enabled("future-plugin"));
     }
 }

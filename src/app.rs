@@ -116,6 +116,11 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
 }
 
 impl App {
+    fn agent_control_available(&self) -> bool {
+        crate::plugins::find("agent-control").is_some_and(|plugin| plugin.compatible())
+            && self.settings.plugin_enabled("agent-control")
+    }
+
     fn agent_project(&self) -> Project {
         let mut project = Project::new(self.title.clone());
         project.project_id = self.project_id.clone();
@@ -354,7 +359,7 @@ impl Component for App {
                 return true;
             }
             AgentPreview => {
-                if !self.settings.agent_control {
+                if !self.agent_control_available() {
                     return false;
                 }
                 self.agent_output = match serde_json::from_str::<Batch>(&self.agent_input) {
@@ -367,7 +372,7 @@ impl Component for App {
                 return true;
             }
             AgentApply => {
-                if !self.settings.agent_control {
+                if !self.agent_control_available() {
                     return false;
                 }
                 let mut project = self.agent_project();
@@ -381,7 +386,7 @@ impl Component for App {
                 return true;
             }
             AgentUndo => {
-                if !self.settings.agent_control {
+                if !self.agent_control_available() {
                     return false;
                 }
                 let mut project = self.agent_project();
@@ -523,7 +528,7 @@ impl Component for App {
                 });
                 let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
                 if let Some(settings) = export_settings.as_object_mut() {
-                    settings.remove("agentControl");
+                    settings.remove("plugins");
                 }
                 let mut payload = serde_json::json!({
                     "title":self.title,
@@ -647,7 +652,7 @@ impl Component for App {
                     serde_json::from_value::<Settings>(opened.project.export_settings)
                 {
                     if s.valid() {
-                        s.agent_control = self.settings.agent_control;
+                        s.plugins = self.settings.plugins.clone();
                         self.settings = s;
                     }
                 }
