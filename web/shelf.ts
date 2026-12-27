@@ -6,6 +6,7 @@ import { luts, parseCube } from './fx'
 import { bounds } from './inspector'
 import { drawPoints } from './gizmo'
 import { addFile, layers, type Layer } from './layers'
+import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
 import { monitorTime, sequence } from './monitor'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target } from './target'
@@ -164,6 +165,16 @@ function shapes() {
     heading('Shapes', 'Added at the playhead on a free overlay track.'),
     grid(...SHAPES.map(([name, f]) => card(name, (ctx, w, h) => sample(ctx, w, h, f.gen!, f.look), () => addLayer({ ...structuredClone(f), name }, at())))),
     button('Draw a shape', drawShape),
+    heading('Sound pictures', 'Drawn from the sound of the whole video. Place, color and stack them like any other layer.'),
+    grid(...visualNames().map(([id, name]) => card(name, (ctx, w, h) => {
+      // A steady test tone mix, so every style shows its own shape.
+      const d = Float32Array.from({ length: WINDOW }, (_, i) => [70, 160, 340, 900, 2400].reduce((n, hz, k) => n + Math.sin((i * hz * Math.PI) / 24000) * (0.5 - k * 0.07), 0) * 0.5)
+      const c = el('canvas')
+      c.width = w
+      c.height = h
+      visualize(c.getContext('2d')!, d, 0, id)
+      ctx.drawImage(c, 0, 0)
+    }, () => addLayer({ gen: 'sound', name, width: 100, look: { s: { sound: id }, v: { ratio: (sequence().height / sequence().width) * 100 } } }, 0, Math.max(5000, sequence().total))))),
     heading('Special layers'),
     grid(
       card('Adjustment', (ctx, w, h) => {
@@ -200,6 +211,7 @@ const LOOKS: [string, Look, string][] = [
   ['Dream', { v: { glow: 55, contrast: 92, exposure: 0.15 } }, 'blur(1px) brightness(1.2)'],
   ['Old tape', { v: { glitch: 26, grain: 40, saturation: 74, vignette: 30 } }, 'saturate(.7) contrast(1.1)'],
   ['Glitch', { v: { glitch: 65 } }, 'hue-rotate(60deg)'],
+  ['3D glasses', { v: { split: 60, splitX: 25 } }, 'hue-rotate(-20deg)'],
   ['Pixels', { v: { pixelate: 28 } }, 'none'],
   ['Soft focus', { v: { blur: 6 } }, 'blur(2px)'],
 ]
@@ -233,7 +245,7 @@ const MOTIONS: [string, Motion][] = [
 function applyLook(look: Look, name: string) {
   target().change((now) => {
     // A preset replaces earlier color and effect values but keeps layout and motion.
-    for (const k of ['exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows', 'liftR', 'liftG', 'liftB', 'gammaR', 'gammaG', 'gammaB', 'gainR', 'gainG', 'gainB', 'blur', 'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave']) delete now.v?.[k]
+    for (const k of ['exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows', 'liftR', 'liftG', 'liftB', 'gammaR', 'gammaG', 'gammaB', 'gainR', 'gainG', 'gainB', 'blur', 'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'split', 'splitX', 'splitY']) delete now.v?.[k]
     Object.assign((now.v ??= {}), look.v)
   })
   toast(name + (target() instanceof MasterTarget ? ' applied to the whole video' : ' applied'))

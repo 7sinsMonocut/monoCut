@@ -16,6 +16,7 @@ import {
   type Style,
 } from './layers'
 import { scenesFor, setNarration, reorder, type Draft, type Views } from './composition'
+import { visualNames } from './visualize'
 import { el, button, row, num, check, select, picker, toggle, hint } from './controls'
 import { encode } from './export'
 import { clipSpan } from './sequence'
@@ -130,12 +131,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
         select(
           'Visualizer',
           data.visual,
-          [
-            ['off', 'Off'],
-            ['wave', 'Waveform'],
-            ['spectrum', 'Spectrum'],
-            ['pulse', 'Pulse'],
-          ],
+          visualNames('Off'),
           (v) => (data.visual = v as Layers['visual']),
         ),
         num('Video blur', data.blur, 0, 64, (v) => (data.blur = v)),

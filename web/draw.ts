@@ -7,6 +7,7 @@ import {
 import { ease, pixels, text, value, type Look, type Pixels, PROPS } from './look'
 import type { TextCue } from './project'
 import { drawText } from './text'
+import { visualize, WINDOW } from './visualize'
 
 export interface SeqClip {
   id: string
@@ -35,6 +36,9 @@ export interface Frame {
 }
 export type Frames = (id: string, sourceMs: number) => Frame | undefined
 type Ctx = CanvasRenderingContext2D
+/** Samples that end at the current moment, for sound pictures. */
+export type Heard = Float32Array
+const SILENCE = new Float32Array(WINDOW)
 type Box = { cx: number; cy: number; w: number; h: number; rotation: number }
 
 export function polyline(kind: string, w: number, h: number, look: Look | undefined | null, t: number): [number, number][] {
@@ -114,6 +118,8 @@ export const clipTime = (c: SeqClip, ms: number) => c.from + (ms - c.at) * c.spe
 const KEPT = 6
 
 export class Renderer {
+  private heard: Heard = SILENCE
+  private paused = false
   private fx?: Effects
   private pool = new Map<string, HTMLCanvasElement>()
   /** Set when an effect was requested but this device has no WebGL2. */
@@ -393,10 +399,17 @@ export class Renderer {
     if (!t.gen && !frame) return
     const box = this.layerBox(data, t, ms, frame, W, H)
     if (!t.gen) return this.paint(ctx, frame!, t.look, at, box, alpha)
+    if (t.gen === 'sound') {
+      const made = this.scratch('sound', box.w, box.h)
+      visualize(made, this.heard, ms, text(t.look, 'sound', 'spectrum'), { color: text(t.look, 'fill'), back: text(t.look, 'fill2') }, this.paused ? undefined : t)
+      return this.paint(ctx, { image: made.canvas, w: made.canvas.width, h: made.canvas.height }, t.look, at, box, alpha)
+    }
     const drawn = this.shape(t.gen, t.look, box.w, box.h, at, H)
     this.paint(ctx, drawn, t.look, at, { ...box, w: drawn.w, h: drawn.h }, alpha)
   }
-  render(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames, extra?: { before?: () => void; after?: () => void }) {
+  render(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames, extra?: { before?: () => void; after?: () => void; heard?: Heard; paused?: boolean }) {
+    this.heard = extra?.heard ?? SILENCE
+    this.paused = !!extra?.paused
     const { width: W, height: H } = ctx.canvas
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
@@ -425,6 +438,7 @@ export class Renderer {
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
       this.master(ctx, { v: { brightness: c.brightness * 100, contrast: c.contrast * 100, saturation: c.saturation * 100 } }, ms)
     if (data.master) this.master(ctx, data.master, ms)
+    if (data.visual !== 'off') visualize(ctx, this.heard, ms, data.visual, {}, this.paused ? undefined : this)
     extra?.after?.()
     if (captionsVisible(data))
       for (const cue of seq.cues)
@@ -450,6 +464,8 @@ export function drawOrder(data: Layers, ms: number) {
     .sort((a, b) => a.z - b.z)
     .map(({ t }) => t)
 }
+/** Whether any picture on the timeline is drawn from the sound. */
+export const showsSound = (data: Layers) => data.visual !== 'off' || data.tracks.some((t) => t.gen === 'sound')
 export const isPicture = (data: Layers, t: Layer) => !!t.gen || data.library.get(t.assetId)?.kind === 'overlay'
 export function findClip(clips: SeqClip[], ms: number) {
   let lo = 0,

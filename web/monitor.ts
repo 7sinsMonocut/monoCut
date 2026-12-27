@@ -2,11 +2,11 @@
 // Renderer composes them. Preview and export therefore agree frame for frame.
 import { settingsAt, worklet, type Sound } from './audio'
 import { emit } from './bus'
-import { Renderer, findClip, isPicture, type Frame, type Sequence } from './draw'
+import { Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { isAudible, isVisible, layerEnd, layers, primaryAudible, primaryVisible } from './layers'
+import { heardAt } from './listen'
 import { text, value, type Look } from './look'
 import { toSequence } from './sequence'
-import { visualize } from './visualize'
 
 interface Need {
   id: string
@@ -244,6 +244,23 @@ const frames = (id: string): Frame | undefined => {
 /** Current undecorated picture of one clip or layer. */
 export const frameOf = (id: string) => frames(id)
 const wave = new Float32Array(2048)
+/** Samples behind the sound pictures: live while playing, decoded for the playhead while paused. */
+let heard = new Float32Array(2048),
+  heardFor = '',
+  hearing = new AbortController()
+async function hear() {
+  const key = [position, JSON.stringify(seq.clips.map((c) => [c.at, c.look])), JSON.stringify(layers.tracks)].join()
+  if (playing || key === heardFor) return
+  heardFor = key
+  hearing.abort()
+  const { signal } = (hearing = new AbortController())
+  await new Promise((r) => setTimeout(r, 90))
+  if (signal.aborted || playing) return
+  const made = await heardAt(seq, layers, files, position, signal).catch(() => undefined)
+  if (!made || signal.aborted || playing) return
+  heard = made
+  draw()
+}
 function compose() {
   const canvas = monitorCanvas()
   if (!canvas) return
@@ -257,20 +274,19 @@ function compose() {
     canvas.height = h
   }
   const ctx = canvas.getContext('2d', { alpha: false })!
-  renderer.render(ctx, seq, layers, position, frames, {
-    after: () => {
-      if (layers.visual === 'off') return
-      if (playing && meters[0]) meters[0].getFloatTimeDomainData(wave)
-      else wave.fill(0)
-      visualize(ctx, wave, position, layers.visual)
-    },
-  })
+  if (showsSound(layers) && playing) {
+    if (meters[0]) meters[0].getFloatTimeDomainData(heard)
+    else heard.fill(0)
+    heardFor = ''
+  }
+  renderer.render(ctx, seq, layers, position, frames, { heard, paused: !playing })
   lastDraw = performance.now()
   for (const hook of hooks) hook(ctx)
 }
 /** Compose on the next animation frame once the needed pictures are decoded. */
 export function draw() {
   if (playing || wanted) return
+  if (showsSound(layers)) void hear()
   wanted = requestAnimationFrame(() => {
     wanted = 0
     if (playing) return
@@ -402,7 +418,8 @@ export async function grab(type = 'image/png') {
   canvas.width = seq.width
   canvas.height = seq.height
   const own = new Renderer()
-  own.render(canvas.getContext('2d', { alpha: false })!, seq, layers, position, frames)
+  const sound = showsSound(layers) ? await heardAt(seq, layers, files, position, new AbortController().signal).catch(() => undefined) : undefined
+  own.render(canvas.getContext('2d', { alpha: false })!, seq, layers, position, frames, { heard: sound, paused: true })
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type))
   own.close()
   if (!blob) throw Error('Could not capture this frame.')

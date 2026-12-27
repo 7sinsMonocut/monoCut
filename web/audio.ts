@@ -15,7 +15,13 @@ export interface StripSettings {
   compress: number
   gate: number
   echo: number
+  highCut: number
+  reverb: number
+  warm: number
+  wobble: number
+  crackle: number
 }
+type Line = { b: Float32Array; i: number; l: number }
 export class Strip {
   rate: number
   s: StripSettings | null
@@ -27,8 +33,17 @@ export class Strip {
   open: number
   delay: Float32Array[]
   at: number
+  room: { combs: Line[]; passes: Line[] }[]
+  tape: Float32Array[]
+  tapeAt: number
+  phase: number
+  dust: { seed: number; hiss: number; pop: number; tone: number }
   constructor(rate: number) {
     this.rate = rate
+    this.room = []
+    this.tape = []
+    this.tapeAt = this.phase = 0
+    this.dust = { seed: 7, hiss: 0, pop: 0, tone: 0 }
     this.s = null
     this.key = ''
     this.bands = []
@@ -39,7 +54,7 @@ export class Strip {
     this.at = 0
   }
   configure(s: StripSettings) {
-    const key = [s.lowCut, s.bass, s.mid, s.treble].join()
+    const key = [s.lowCut, s.bass, s.mid, s.treble, s.highCut].join()
     if (key !== this.key) {
       this.key = key
       const list: [string, number, number][] = []
@@ -47,6 +62,8 @@ export class Strip {
       if (s.bass) list.push(['low', 200, s.bass])
       if (s.mid) list.push(['peak', 1200, s.mid])
       if (s.treble) list.push(['high', 5000, s.treble])
+      // Two stages, so a dull tape or radio sound is really dull.
+      if (s.highCut < 20000) list.push(['top', s.highCut, 0], ['top', s.highCut, 0])
       this.bands = list.map(([type, hz, db], i) => {
         const w = (2 * Math.PI * Math.min(hz, this.rate * 0.45)) / this.rate,
           c = Math.cos(w),
@@ -56,6 +73,7 @@ export class Strip {
           r = 2 * Math.sqrt(A) * al
         let n
         if (type === 'cut') n = [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al]
+        else if (type === 'top') n = [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al]
         else if (type === 'peak') n = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A]
         else {
           const k = type === 'low' ? 1 : -1
@@ -99,6 +117,15 @@ export class Strip {
         f.z[ch * 2] = z1
         f.z[ch * 2 + 1] = z2
       }
+    if (s.warm > 0) {
+      // Soft clipping with matched loudness for quiet parts.
+      const push = 1 + s.warm * 5,
+        back = 1 / Math.pow(push, 0.72)
+      for (let i = from; i < to; i++) {
+        L[i] = Math.tanh(L[i] * push) * back
+        R[i] = Math.tanh(R[i] * push) * back
+      }
+    }
     if (s.compress > 0 || s.gate > 0) {
       const limit = Math.pow(10, (-8 - s.compress * 26) / 20),
         slope = 1 - 1 / (1 + s.compress * 7),
@@ -117,6 +144,26 @@ export class Strip {
         R[i] *= g
       }
     }
+    if (s.wobble > 0 || this.tape.length) {
+      // A slowly drifting delay bends the pitch like a worn tape.
+      const n = Math.round(this.rate * 0.06)
+      if (!this.tape.length) this.tape = [new Float32Array(n), new Float32Array(n)]
+      for (let i = from; i < to; i++) {
+        this.phase += 1 / this.rate
+        const t = this.phase * 2 * Math.PI
+        const late = this.rate * (0.012 + s.wobble * (0.0045 * Math.sin(t * 0.55) + 0.0015 * Math.sin(t * 1.37 + 1) + 0.00012 * Math.sin(t * 6.3)))
+        const pos = this.tapeAt - late + n,
+          a = Math.floor(pos),
+          f = pos - a
+        for (let ch = 0; ch < 2; ch++) {
+          const d = ch ? R : L,
+            b = this.tape[ch]
+          b[this.tapeAt] = d[i]
+          d[i] = b[a % n] * (1 - f) + b[(a + 1) % n] * f
+        }
+        this.tapeAt = (this.tapeAt + 1) % n
+      }
+    }
     if (s.echo > 0 || this.delay.length) {
       const n = Math.round(this.rate * 0.28)
       if (!this.delay.length) this.delay = [new Float32Array(n), new Float32Array(n)]
@@ -129,6 +176,52 @@ export class Strip {
         L[i] += a * s.echo * 0.7
         R[i] += b * s.echo * 0.7
         this.at = (this.at + 1) % n
+      }
+    }
+    if (s.reverb > 0 || this.room.length) {
+      if (!this.room.length) {
+        const line = (n: number) => ({ b: new Float32Array(Math.round((n * this.rate) / 44100)), i: 0, l: 0 })
+        this.room = [0, 23].map((off) => ({ combs: [1116, 1188, 1277, 1356, 1491, 1617].map((n) => line(n + off)), passes: [556, 441, 225].map((n) => line(n + off)) }))
+      }
+      const keep = 0.76 + s.reverb * 0.17,
+        wet = s.reverb * 0.13,
+        dry = 1 - s.reverb * 0.3
+      for (let i = from; i < to; i++) {
+        const x = (L[i] + R[i]) * 0.5
+        for (let ch = 0; ch < 2; ch++) {
+          const room = this.room[ch]
+          let y = 0
+          for (const c of room.combs) {
+            const v = c.b[c.i]
+            y += v
+            c.l = v * 0.72 + c.l * 0.28 + 1e-20
+            c.b[c.i] = x + c.l * keep
+            if (++c.i >= c.b.length) c.i = 0
+          }
+          for (const p of room.passes) {
+            const v = p.b[p.i]
+            p.b[p.i] = y + v * 0.5
+            y = v - y
+            if (++p.i >= p.b.length) p.i = 0
+          }
+          const d = ch ? R : L
+          d[i] = d[i] * dry + y * wet
+        }
+      }
+    }
+    if (s.crackle > 0) {
+      const q = this.dust
+      for (let i = from; i < to; i++) {
+        q.seed = (Math.imul(q.seed, 1664525) + 1013904223) | 0
+        const r = q.seed / 2147483648
+        q.hiss += (r - q.hiss) * 0.25
+        // About nine soft ticks a second, each a few samples long.
+        if (((q.seed >>> 4) & 0xfffffff) / 0xfffffff < 9 / this.rate) q.pop = (r > 0 ? 1 : -1) * (0.2 + Math.abs(r) * 0.8)
+        q.tone += (q.pop - q.tone) * 0.45
+        q.pop *= 0.8
+        const x = s.crackle * (q.hiss * 0.016 + q.tone * 0.24)
+        L[i] += x
+        R[i] += x * 0.85
       }
     }
     const tl = s.gain * Math.min(1, 1 - s.pan),
@@ -202,6 +295,11 @@ export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'speed' | '
     compress: value(look, 'compress', t) / 100,
     gate: value(look, 'gate', t) / 100,
     echo: value(look, 'echo', t) / 100,
+    highCut: value(look, 'highCut', t),
+    reverb: value(look, 'reverb', t) / 100,
+    warm: value(look, 'warm', t) / 100,
+    wobble: value(look, 'wobble', t) / 100,
+    crackle: value(look, 'crackle', t) / 100,
   }
 }
 /** Sequential stereo samples at 48 kHz from a source position, at a varispeed step. */

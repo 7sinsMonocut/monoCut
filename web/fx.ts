@@ -27,7 +27,7 @@ precision highp float; precision highp sampler3D; in vec2 uv; out vec4 o;
 uniform sampler2D tex, soft, curveTex; uniform sampler3D lutTex; uniform vec2 size;
 uniform float exposure, brightness, contrast, saturation, temperature, tint, hue, highlights, shadows;
 uniform vec3 lift, gammaC, gainC;
-uniform float blurOn, sharpen, glow, vignette, grain, pixelate, glitch, wave, seed;
+uniform float blurOn, sharpen, glow, vignette, grain, pixelate, glitch, wave, seed; uniform vec3 split;
 uniform float keyOn, keyTol, keySoft, keySpill; uniform vec3 keyColor;
 uniform float curveOn, lutOn, lutSize, lutMix;
 uniform float lightOn, lightPower, lightAmbient, lightSize; uniform vec2 lightPos; uniform vec3 lightColor;
@@ -43,6 +43,11 @@ void main(){
   if(pixelate > 0.){ vec2 cells = max(vec2(1.), size/(1.+pixelate*size.y*.12)); at = (floor(at*cells)+.5)/cells; }
   vec4 src = pick(at); vec3 c = plain(src); float alpha = src.a;
   if(glitch > 0.){ float d = glitch*.018; c.r = plain(pick(at+vec2(d,0.))).r; c.b = plain(pick(at-vec2(d,0.))).b; }
+  if(split != vec3(0.)){
+    // Red shrinks towards the center and blue grows, like a cheap lens; x and y slide them apart.
+    vec2 d = (at-.5)*split.x*.012 + vec2(split.y,-split.z)*.01*vec2(size.y/size.x,1.);
+    vec4 r = pick(at+d), b = pick(at-d); alpha = max(src.a, max(r.a,b.a));
+    if(alpha > 0.) c = vec3(r.r, src.g, b.b)/alpha; }
   if(sharpen > 0.){ vec2 px = 1./size;
     vec3 near = plain(pick(at+vec2(px.x,0.)))+plain(pick(at-vec2(px.x,0.)))+plain(pick(at+vec2(0.,px.y)))+plain(pick(at-vec2(0.,px.y)));
     c += (c*4.-near)*sharpen*.7; }
@@ -244,6 +249,7 @@ export class Effects {
       'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'keyTol', 'keySoft', 'keySpill',
       'lutMix', 'lightPower', 'lightAmbient', 'lightSize'])
       set(name, n[name] / 100)
+    set('split', n.split / 100, n.splitX / 100, n.splitY / 100)
     set('lift', n.liftR / 100, n.liftG / 100, n.liftB / 100)
     set('gammaC', n.gammaR / 100, n.gammaG / 100, n.gammaB / 100)
     set('gainC', n.gainR / 100, n.gainG / 100, n.gainB / 100)

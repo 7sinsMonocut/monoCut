@@ -1,6 +1,8 @@
 // One keyframeable property model shared by clips, layers and captions, and by
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
+import { VISUALS } from './visualize'
+
 export type Ease = 'linear' | 'smooth' | 'in' | 'out' | 'hold' | 'overshoot' | 'bounce'
 export interface Key {
   t: number
@@ -71,6 +73,9 @@ export const PROPS: Record<string, Prop> = {
   pixelate: prop('effects', 'Pixelate', 0, 0, 100),
   glitch: prop('effects', 'Glitch', 0, 0, 100),
   wave: prop('effects', 'Wave distortion', 0, 0, 100),
+  split: prop('effects', 'Color split (3D glasses)', 0, 0, 100),
+  splitX: prop('effects', 'Color split sideways', 0, -100, 100),
+  splitY: prop('effects', 'Color split up and down', 0, -100, 100),
   keyTol: prop('key', 'Tolerance', 30, 0, 100),
   keySoft: prop('key', 'Softness', 12, 0, 100),
   keySpill: prop('key', 'Spill removal', 50, 0, 100),
@@ -103,6 +108,11 @@ export const PROPS: Record<string, Prop> = {
   compress: prop('eq', 'Compressor', 0, 0, 100),
   gate: prop('eq', 'Noise gate', 0, 0, 100),
   echo: prop('eq', 'Echo', 0, 0, 100),
+  highCut: prop('eq', 'High cut', 20000, 200, 20000, 50, 'Hz'),
+  reverb: prop('eq', 'Room (reverb)', 0, 0, 100),
+  warm: prop('eq', 'Tape warmth', 0, 0, 100),
+  wobble: prop('eq', 'Tape wobble', 0, 0, 100),
+  crackle: prop('eq', 'Vinyl crackle', 0, 0, 100),
   transMs: prop('transition', 'Transition length', 600, 100, 5000, 50, 'ms'),
   spacing: prop('type', 'Letter spacing', 0, -20, 100, 0.5),
   leading: prop('type', 'Line height', 124, 60, 300, 1, '%'),
@@ -180,6 +190,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   parent: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   matte: oneOf('', 'alpha', 'luma', 'luma-invert'),
   pitch: oneOf('keep', 'shift'),
+  sound: (v) => v !== 'off' && VISUALS.includes(v),
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
   outlineColor: color,
   boxColor: color,
@@ -364,7 +375,7 @@ export interface Pixels {
 const PIXEL = [
   'exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows',
   'liftR', 'liftG', 'liftB', 'gammaR', 'gammaG', 'gammaB', 'gainR', 'gainG', 'gainB',
-  'blur', 'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'lightPower', 'lightAmbient',
+  'blur', 'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'split', 'splitX', 'splitY', 'lightPower', 'lightAmbient',
 ]
 const EXTRA = ['lutMix', 'keyTol', 'keySoft', 'keySpill', 'lightX', 'lightY', 'lightSize']
 export function rgb(hex: string): [number, number, number] {

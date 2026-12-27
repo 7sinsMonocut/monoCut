@@ -30,7 +30,14 @@ Choose a song. Title, artist and cover are read from the file when present. Past
 - Paste LRC, SRT or WebVTT that already has times.
 - Listen with Local Tools, which needs a speech model on your computer.
 
-Choose a sound (as recorded, nightcore, slowed), a layout and the frame shape, then build.
+Choose a layout, a sound and the frame shape, then build.
+
+- **Full picture** and **Cover card** put the words over the picture or beside the cover.
+- **Nightcore: lyric bar, 3D glasses colors and skyline** puts the words in a blurred bar at the top and the names on a glowing skyline at the bottom. The picture drifts slowly and its red and blue edges move apart. It picks the nightcore sound for you.
+
+**Speed** changes how much faster or slower the song plays. The glow color comes from the picture.
+
+Everything lands on the timeline as normal layers. Select *Sound picture*, *3D glasses colors* or *Lyric bar* to change or remove it.
 
 ## Thumbnail
 

@@ -2,25 +2,22 @@
 import { extra, type Context } from './actions'
 import { eachBlock } from './analyze'
 import { emit, toast } from './bus'
-import { button, check as tick, el, picker, select } from './controls'
+import { button, check as tick, el, num, picker, select } from './controls'
 import { Loudness } from './dsp'
 import { job, sheet } from './jobs'
-import { addFile, layers, openInput, type Layer } from './layers'
+import { addFile, layers, openInput } from './layers'
 import { connected, local } from './local'
-import type { Key, Look } from './look'
+import { LAYOUTS, layer, wander } from './layouts'
 import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, type Line, type Word } from './lyrics'
 import type { TextCue } from './project'
 import { soundLength } from './recap'
+import { soundLook, soundNames, SOUNDS } from './sounds'
+import { visualNames } from './visualize'
 
-const STYLES: Record<string, { name: string; speed: number; look: Look }> = {
-  normal: { name: 'As recorded', speed: 1, look: {} },
-  nightcore: { name: 'Nightcore: faster and higher', speed: 1.12, look: { s: { pitch: 'shift' }, v: { lowCut: 65, mid: 1.5, treble: 2 } } },
-  fast: { name: 'Hard nightcore', speed: 1.25, look: { s: { pitch: 'shift' }, v: { bass: 5, treble: 3, compress: 25 } } },
-  slowed: { name: 'Slowed with echo', speed: 0.86, look: { s: { pitch: 'shift' }, v: { bass: 2, echo: 22 } } },
-}
+const FRAMES: Record<string, [number, number]> = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] }
 const state = {
   song: undefined as File | undefined, art: undefined as File | undefined, title: '', artist: '', text: '', lines: [] as Line[],
-  style: 'normal', layout: 'cover', visual: 'arc', frame: '16:9', drift: true, sweep: true, length: 0,
+  style: 'normal', layout: 'cover', visual: 'arc', frame: '16:9', drift: true, sweep: true, length: 0, speed: 0, glow: '',
 }
 async function readTags(file: File) {
   const input = openInput(file)
@@ -136,12 +133,12 @@ async function listen(words: string[]) {
 async function build(c: Context) {
   const { probe } = await import('./media')
   const made = await job('Building the music video…', async (j) => {
-    const song = state.song!, style = STYLES[state.style],
-      wide = state.frame === '16:9'
+    const song = state.song!,
+      speed = state.speed || SOUNDS[state.style].speed
     const id = crypto.randomUUID()
     await addFile(layers, song, 'audio', 0, id, true)
     const duration = layers.library.get(id)!.duration,
-      total = Math.round(duration / style.speed)
+      total = Math.round(duration / speed)
     const meter = new Loudness()
     await eachBlock(song, 0, duration, j.signal, (L, R, ms) => {
       meter.push(L, R)
@@ -153,52 +150,32 @@ async function build(c: Context) {
     const art = state.art ?? (await blankCover())
     const moving = art.type.startsWith('video/')
     const source = JSON.parse(await probe(art)) as { duration: number }
-    const card = state.layout === 'card' && !moving
-    const look: Look = {
-      s: { fit: 'cover' },
-      v: { brightness: card ? 45 : 62, ...(card ? { blur: 45 } : {}), vignette: 35, scale: 106, ...(moving ? {} : { fadeIn: 700, fadeOut: 1500 }) },
-    }
-    if (state.drift && !moving) {
-      // A slow figure-of-eight that never shows the edge of the picture.
-      const x: Key[] = [], y: Key[] = []
-      for (let t = 0, i = 0; t <= total; t += 5000, i++) {
-        x.push({ t, v: 50 + Math.sin(i * 0.9) * 2, e: 'smooth' })
-        y.push({ t, v: 50 + Math.sin(i * 1.8) * 1.4, e: 'smooth' })
-      }
-      look.k = { x, y }
-    }
+    const [width, height] = FRAMES[state.frame]
+    const placed = await LAYOUTS[state.layout].place({
+      art, moving, width, height, total, title: state.title.trim(), artist: state.artist.trim(), visual: state.visual, glow: state.glow,
+    })
+    const look = placed.clip
+    if (state.drift && !moving)
+      look.k = { x: wander(total, 50, 1.6, [6100, 17300]), y: wander(total, 50, 2, [5300, 14900], 1) }
     const clips = []
     // A video background repeats until the song ends.
     const span = moving ? source.duration : total
     for (let at = 0; at < total; at += span) clips.push({ source: 0, start: 0, end: Math.max(50, Math.min(span, total - at)), muted: true, speed: 1, look: structuredClone(look) })
-    const tracks: Layer[] = [{
-      id: crypto.randomUUID(), assetId: id, start: 0, from: 0, to: duration, gain: Math.max(0.05, Math.min(4, gain)), panel: '', locked: false, muted: false, solo: false, hidden: false,
-      lane: 0, x: 50, y: 50, width: 50, opacity: 1, fade: 0, ...(style.speed !== 1 ? { speed: style.speed } : {}), look: { ...structuredClone(style.look), v: { ...style.look.v, fadeOut: 1200 } },
-    }]
-    if (card) {
-      const cover = crypto.randomUUID()
-      await addFile(layers, art, 'overlay', 0, cover, true)
-      const image = layers.library.get(cover)!.image!
-      const width = Math.min(wide ? 34 : 62, ((wide ? 62 : 38) * image.width) / image.height * (wide ? 9 / 16 : 16 / 9))
-      tracks.push({
-        id: crypto.randomUUID(), assetId: cover, start: 0, from: 0, to: total, gain: 0, panel: '', locked: false, muted: false, solo: false, hidden: false,
-        lane: 0, x: wide ? 24 : 50, y: wide ? 46 : 27, width, opacity: 1, fade: 0, look: { v: { fadeIn: 700, fadeOut: 1500 } }, name: 'Cover',
-      })
-    }
-    const text = (fields: Partial<TextCue>): TextCue => ({
-      id: 'cue-' + crypto.randomUUID(), text: '', startMs: 0, endMs: total, kind: 'subtitle', fontSize: 40, fontFamily: 'sans-serif', positionX: card && wide ? 69 : 50, positionY: card ? (wide ? 46 : 62) : 48,
-      maxWidth: card && wide ? 52 : 84, alignment: 'center', color: '#ffffff', outline: false, background: false, look: { s: { weight: '800', anim: 'fade' }, v: { shadow: 70, animIn: 180, animOut: 180 } }, ...fields,
+    const sound = soundLook(state.style)
+    const recording = layer({
+      assetId: id, to: duration, gain: Math.max(0.05, Math.min(4, gain)), ...(speed !== 1 ? { speed } : {}), look: { ...sound, v: { ...sound.v, fadeOut: 1200 } }, width: 50,
     })
-    const cues = settle(state.lines, duration).map((l) => text({ text: l.text, startMs: Math.round(l.start / style.speed), endMs: Math.round(l.end / style.speed), fontSize: wide ? 40 : 34 }))
-    const name = [state.title.trim(), state.artist.trim()].filter(Boolean)
-    if (name.length)
-      cues.push(text({
-        text: name.join('\n'), kind: 'title', fontSize: 21, positionX: card && wide ? 24 : 50, positionY: card ? (wide ? 84 : 49) : wide ? 10 : 8, maxWidth: card && wide ? 40 : 80,
-        look: { s: { weight: '600' }, v: { shadow: 60, spacing: 1, fadeIn: 700 } },
-      }))
-    layers.tracks = [...layers.tracks.filter((t) => t.panel), ...tracks]
-    layers.visual = state.visual as typeof layers.visual
+    if (speed === 1) delete recording.look!.s
+    const text = (fields: Partial<TextCue>): TextCue => ({
+      id: 'cue-' + crypto.randomUUID(), text: '', startMs: 0, endMs: total, kind: 'subtitle', fontSize: 40, fontFamily: 'sans-serif', positionX: 50, positionY: 48,
+      maxWidth: 84, alignment: 'center', color: '#ffffff', outline: false, background: false, look: { s: { weight: '800', anim: 'fade' }, v: { shadow: 70, animIn: 180, animOut: 180 } }, ...fields,
+    })
+    const cues = settle(state.lines, duration).map((l) => text({ text: l.text, startMs: Math.round(l.start / speed), endMs: Math.round(l.end / speed), ...placed.lyric(l.text) }))
+    for (const name of placed.names) cues.push(text({ kind: 'title', fontSize: 21, look: { s: { weight: '600' }, v: { shadow: 60, spacing: 1, fadeIn: 700 } }, ...structuredClone(name) }))
+    layers.tracks = [...layers.tracks.filter((t) => t.panel), recording, ...placed.layers]
+    layers.visual = 'off'
     layers.karaoke = state.sweep
+    const name = [state.title.trim(), state.artist.trim()].filter(Boolean)
     return { sources: [source], clips, cues, markers: [], replace: true, frame: state.frame, ...(c.total ? {} : { title: name.join(' - ') || null }) }
   })
   if (!made) return false
@@ -287,9 +264,16 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   report()
   const options = el('div', '', 'fields')
   options.append(
-    select('Sound', state.style, Object.entries(STYLES).map(([id, s]) => [id, s.name]), (v) => (state.style = v)),
-    select('Layout', state.layout, [['cover', 'Full picture'], ['card', 'Cover card on a blurred background']], (v) => (state.layout = v)),
-    select('Sound picture', state.visual, [['arc', 'Mirrored arc'], ['spectrum', 'Spectrum'], ['wave', 'Waveform'], ['pulse', 'Pulse'], ['off', 'None']], (v) => (state.visual = v)),
+    select('Layout', state.layout, Object.entries(LAYOUTS).map(([id, l]) => [id, l.name]), (v) => {
+      Object.assign(state, { layout: v, speed: 0 }, LAYOUTS[v].choose)
+      show()
+    }),
+    select('Sound', state.style, soundNames(), (v) => {
+      Object.assign(state, { style: v, speed: 0 })
+      show()
+    }),
+    num('Speed', state.speed || SOUNDS[state.style].speed, 0.5, 2, (v) => (state.speed = v), 0.01),
+    select('Sound picture', state.visual, [...visualNames(), ['off', 'None']], (v) => (state.visual = v)),
     select('Frame shape', state.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], (v) => (state.frame = v)),
     tick('Slow background movement', state.drift, (v) => (state.drift = v)),
     tick('Light up words as they are sung', state.sweep, (v) => (state.sweep = v)),

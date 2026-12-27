@@ -62,7 +62,7 @@ Select a clip and click a transition. It plays where that clip meets the one bef
 
 ## Sound
 
-Every clip and sound layer has volume, pan, fades, EQ, compressor, gate and echo. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip.
+Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, room, tape warmth, tape wobble and vinyl crackle. **Sound preset** sets them together: nightcore, slowed, lofi tape, old radio or concert hall. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip.
 
 ## Captions
 

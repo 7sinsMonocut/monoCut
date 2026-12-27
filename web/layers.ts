@@ -37,7 +37,7 @@ export interface Layer {
   link?: string
   sync?: boolean
 }
-export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'adjust', 'null']
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
 export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed'>) => Math.max(1, Math.round((t.to - t.from) / (t.speed ?? 1)))

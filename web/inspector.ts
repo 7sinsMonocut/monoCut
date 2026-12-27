@@ -1,12 +1,15 @@
 // The right-hand panel: everything about the selected item, applied live.
 import { emit } from './bus'
 import { el } from './controls'
+import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
 import { layers, layerSpan, type Layer, type Layers } from './layers'
 import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type Ease } from './look'
 import { monitorCanvas, sequence } from './monitor'
+import { soundNames, useSound } from './sounds'
 import { ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
+import { visualNames } from './visualize'
 
 let root: HTMLElement | null = null
 let shown = ''
@@ -424,7 +427,8 @@ function sound() {
   section(
     'Sound', ['pan', ...group('eq'), 'pitch'],
     prop('volume', 'Volume', [0, 200]), prop('pan'), prop('bass'), prop('mid'), prop('treble'), prop('lowCut', 'Low cut', [0, 600]),
-    prop('compress'), prop('gate'), prop('echo'),
+    prop('highCut', 'High cut', [300, 20000]), prop('compress'), prop('gate'), prop('echo'), prop('reverb'), prop('warm'), prop('wobble'), prop('crackle'),
+    pickOne('Sound preset', [['', 'Choose…'], ...soundNames()], () => '', (id) => id && useSound(id)),
     line(
       press('Match loudness', () => emit('cmd', 'loudness'), 'Set the volume so this sounds as loud as online video (−14 LUFS)'),
       press('Clean voice', () => target().setAll({ lowCut: 90, bass: -2, mid: 2, treble: 2, compress: 45, gate: 25 }, ''), 'Less rumble and room noise, steadier level'),
@@ -498,7 +502,14 @@ function layerPanel(t: LayerTarget) {
     transform()
     root!.lastElementChild!.querySelector('summary')!.after(width)
   }
-  if (t.layer.gen && !['adjust', 'null'].includes(t.layer.gen)) {
+  if (t.layer.gen === 'sound')
+    section(
+      'Sound picture', [],
+      style('Style', 'sound', visualNames(), 'spectrum'),
+      colored('Color', 'fill', '', 'Style color'), colored('Body color', 'fill2', '', 'Style color'),
+      prop('ratio', 'Height ratio', [1, 300]),
+    )
+  if (t.layer.gen && !['adjust', 'null', 'sound'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],
@@ -577,7 +588,7 @@ function cuePanel(t: CueTarget) {
   section(
     'Text', [],
     area,
-    pickOne('Font', fonts(), () => cue().fontFamily, (v) => patch({ fontFamily: v })),
+    pickOne('Font', [...fonts(), ...offered()], () => cue().fontFamily, (v) => void family(v).then((f) => patch({ fontFamily: f }))),
     sizeRow, wideRow,
     tint('Color', () => cue().color, (v) => patch({ color: v }, 'color')),
     pickOne('Align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], () => cue().alignment, (v) => patch({ alignment: v as 'left' })),
@@ -606,7 +617,7 @@ function masterPanel() {
   section(
     'Whole video', [],
     el('p', sequence().total ? 'Nothing is selected, so these settings change the finished picture. Click a clip, a layer or text to edit it.' : 'Import something, then select it to see its settings here.'),
-    pickOne('Sound picture', [['off', 'Off'], ['wave', 'Waveform'], ['spectrum', 'Spectrum'], ['pulse', 'Pulse'], ['arc', 'Mirrored arc']], () => layers.visual, (v) => {
+    pickOne('Sound picture', visualNames('Off'), () => layers.visual, (v) => {
       layers.visual = v as Layers['visual']
       emit('edit')
     }),

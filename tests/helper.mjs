@@ -13,7 +13,7 @@ export const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error'
 
 export async function run(work, { viewport = { width: 1440, height: 860 }, start = true, network = false, ...context } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'monocut-'))
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: (process.env.CHROME_ARGS || '').split(' ').filter(Boolean) })
   const errors = []
   let page
   try {

@@ -3,15 +3,16 @@ import {
   AudioBufferSource, canEncodeVideo, type Input, type InputVideoTrack,
 } from 'mediabunny'
 import { soundCodec } from './codec'
-import { mix, rate, type Sound } from './audio'
-import { Renderer, isPicture, type Frame, type Sequence } from './draw'
+import { mix, rate } from './audio'
+import { Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
-import { type Layers, isAudible, isVisible, layerEnd, layers, lengthOf, openInput, primaryAudible, primaryVisible, tracksFor } from './layers'
+import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
+import { soundsOf } from './listen'
 import { PROPS, text, value, type Look } from './look'
 import type { TextCue } from './project'
 import { SceneRenderer, type Scene } from './scenes'
 import { toSequence, type PlanClip } from './sequence'
-import { visualize, WINDOW } from './visualize'
+import { WINDOW } from './visualize'
 
 export interface Plan {
   urls: string[]
@@ -145,8 +146,7 @@ export async function encode(
     // Panel-linked recordings start where their scene starts.
     const mixData: Layers = { ...data, tracks: tracksFor(data, scenes).map((t) => ({ ...t, panel: '' })) }
     const seq: Sequence = toSequence({ ...plan, width, height })
-    const sounds: Sound[] = [],
-      pictures: Picture[] = []
+    const pictures: Picture[] = []
     let elapsed = seq.total
     const showPrimary = primaryVisible(data) && !sound
     for (const [i, c] of seq.clips.entries()) {
@@ -167,15 +167,11 @@ export async function encode(
         }
         continue
       }
-      const input = source(file)
       if (showPrimary) {
-        const video = await input.getPrimaryVideoTrack()
+        const video = await source(file).getPrimaryVideoTrack()
         if (!video || !(await video.canDecode())) throw Error('Cannot decode this video. Try MP4 with H.264 video and AAC audio.')
         pictures.push({ ...range, video })
       }
-      const audio = primaryAudible(data, c.muted) && (await input.getPrimaryAudioTrack())
-      if (audio)
-        sounds.push({ audio, start: c.at, end: c.at + c.dur, from: c.from, speed: c.speed, keepPitch: text(c.look, 'pitch') !== 'shift', gain: 1, fade: 0, look: c.look })
     }
     for (const t of mixData.tracks) {
       signal.throwIfAborted()
@@ -193,12 +189,8 @@ export async function encode(
           pictures.push({ ...range, video })
         }
       }
-      const audio = !item.image && isAudible(data, t) && (await source(item.file).getPrimaryAudioTrack())
-      if (audio)
-        sounds.push({ audio, start: t.start, end: layerEnd(t), from: t.from, speed: t.speed ?? 1, keepPitch: text(t.look, 'pitch') !== 'shift', gain: t.gain, fade: t.fade, look: t.look })
     }
-    for (const s of sounds)
-      if (!(await s.audio.canDecode())) throw Error('Cannot decode audio. Mute that track or convert it to WAV.')
+    const sounds = await soundsOf(seq, mixData, files, source)
     seq.cues = plan.textCues.slice()
     for (const s of scenes) {
       s.keys.sort((a, b) => a.atMs - b.atMs)
@@ -275,7 +267,8 @@ export async function encode(
       sceneStart = seq.total,
       blockTime = lo - 250
     let block: AudioBuffer | undefined
-    const heard = new Float32Array(WINDOW + 12000)
+    const heard = new Float32Array(WINDOW + 12000),
+      drawn = showsSound(mixData)
     const stage = document.createElement('canvas')
     stage.width = width
     stage.height = height
@@ -290,7 +283,7 @@ export async function encode(
         await pages.draw(stageCtx, scene, ms - sceneStart, scenes[sceneIndex - 1])
       }
       await decoder.advance(frame)
-      if (blocks && (audio || data.visual !== 'off') && ms >= blockTime + 250) {
+      if (blocks && (audio || drawn) && ms >= blockTime + 250) {
         block = (await blocks.next()).value || undefined
         // The picture shows the sound that led up to it, so keep the end of the last block.
         heard.copyWithin(0, 12000)
@@ -298,13 +291,10 @@ export async function encode(
         if (block) await audio?.add(block)
         blockTime += 250
       }
+      const at = Math.max(0, Math.min(12000, Math.floor((ms - blockTime) * 48)))
       renderer.render(ctx, seq, mixData, ms, decoder.get, {
         before: () => scene && ctx.drawImage(stage, 0, 0),
-        after: () => {
-          if (!block) return
-          const at = Math.min(12000, Math.floor((ms - blockTime) * 48))
-          visualize(ctx, heard.subarray(at, at + WINDOW), ms, data.visual)
-        },
+        heard: block && heard.subarray(at, at + WINDOW),
       })
       if (writer) {
         writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))

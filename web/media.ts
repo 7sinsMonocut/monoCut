@@ -199,7 +199,7 @@ export async function probe(file: File, assetId?: string, knownKind?: string) {
 
 const SHAPE_NAMES: Record<string, string> = {
   rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
-  path: 'Drawn shape', adjust: 'Adjustment', null: 'Motion parent',
+  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent',
 }
 async function buildProject(json: string) {
   const p = JSON.parse(json)
