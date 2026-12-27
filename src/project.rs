@@ -8,6 +8,7 @@ use std::{
 pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_ASSETS: usize = 10_000;
 pub const MAX_CLIPS: usize = 100_000;
+pub const MAX_TEXT_CUES: usize = 100_000;
 pub const MAX_NAME: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -33,6 +34,28 @@ pub struct Clip {
     pub muted: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextCue {
+    pub id: String,
+    pub text: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    #[serde(default = "default_cue_kind")]
+    pub kind: String,
+    #[serde(default = "default_font_size")]
+    pub font_size: u16,
+    #[serde(default)]
+    pub font_family: String,
+}
+
+fn default_cue_kind() -> String {
+    "subtitle".into()
+}
+fn default_font_size() -> u16 {
+    32
+}
+
 impl Clip {
     pub fn duration_ms(&self) -> u64 {
         self.out_ms - self.in_ms
@@ -50,6 +73,8 @@ pub struct Project {
     pub assets: Vec<Asset>,
     pub clips: Vec<Clip>,
     #[serde(default)]
+    pub text_cues: Vec<TextCue>,
+    #[serde(default)]
     pub export_settings: serde_json::Value,
     #[serde(default)]
     pub plugins: serde_json::Value,
@@ -64,6 +89,7 @@ impl Project {
             title: title.into(),
             assets: vec![],
             clips: vec![],
+            text_cues: vec![],
             export_settings: serde_json::json!({}),
             plugins: serde_json::json!({}),
         }
@@ -88,6 +114,9 @@ impl Project {
         }
         if self.assets.len() > MAX_ASSETS || self.clips.len() > MAX_CLIPS {
             return Err("Project exceeds supported asset or clip count.".into());
+        }
+        if self.text_cues.len() > MAX_TEXT_CUES {
+            return Err("Project exceeds supported text cue count.".into());
         }
         let mut ids = HashSet::new();
         let mut paths = HashSet::new();
@@ -120,6 +149,36 @@ impl Project {
                 .ok_or_else(|| format!("Clip {} refers to a missing asset.", clip.id))?;
             if clip.out_ms <= clip.in_ms || clip.out_ms > *duration {
                 return Err(format!("Clip {} has an invalid source range.", clip.id));
+            }
+        }
+        let mut cue_ids = HashSet::new();
+        for cue in &self.text_cues {
+            if cue.id.is_empty() || !cue_ids.insert(cue.id.as_str()) {
+                return Err("Text cue IDs must be present and unique.".into());
+            }
+            if cue.text.trim().is_empty() || cue.text.chars().count() > 10_000 {
+                return Err(format!(
+                    "Text cue {} must contain 1 to 10000 characters.",
+                    cue.id
+                ));
+            }
+            if cue.end_ms <= cue.start_ms || cue.font_size == 0 || cue.font_size > 512 {
+                return Err(format!(
+                    "Text cue {} has invalid timing or font size.",
+                    cue.id
+                ));
+            }
+            if !matches!(cue.kind.as_str(), "title" | "subtitle") {
+                return Err(format!("Text cue {} has an unsupported type.", cue.id));
+            }
+            if !matches!(
+                cue.font_family.as_str(),
+                "" | "sans-serif" | "serif" | "monospace" | "system-ui"
+            ) {
+                return Err(format!(
+                    "Text cue {} has an unsupported font family.",
+                    cue.id
+                ));
             }
         }
         if !self.plugins.is_object() {

@@ -6,9 +6,11 @@ import {
 } from 'mediabunny'
 
 interface Cut { source: number; start: number; end: number; muted: boolean }
+interface TextCue { text: string; startMs: number; endMs: number; kind: 'title' | 'subtitle'; fontSize: number; fontFamily: string }
 interface Plan {
   urls: string[]
   clips: Cut[]
+  textCues: TextCue[]
   width: number
   height: number
   settings: { format: 'webm' | 'mp4'; fps: number; mbps: number; eco: boolean }
@@ -79,6 +81,9 @@ export async function encode(plan: Plan, files: Map<string, File>, signal: Abort
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d', { alpha: false })!
+    const sortedCues = [...(plan.textCues || [])].sort((a,b) => a.startMs - b.startMs)
+    let nextCue = 0
+    let activeCues: TextCue[] = []
     const video = new CanvasSource(canvas, { codec, bitrate })
     output.addVideoTrack(video, { frameRate: fps })
     let audio: AudioBufferSource | undefined
@@ -124,6 +129,30 @@ export async function encode(plan: Plan, files: Map<string, File>, signal: Abort
           if (!picture) throw Error('No decodable picture at this cut. Try trimming the clip.')
           const at = frame++ / fps
           ctx.drawImage(picture.canvas, 0, 0)
+          while (nextCue < sortedCues.length && sortedCues[nextCue].startMs <= at * 1000) {
+            activeCues.push(sortedCues[nextCue++])
+          }
+          activeCues = activeCues.filter(cue => cue.endMs > at * 1000)
+          for (const cue of activeCues) {
+            const size = Math.max(12, Math.min(cue.fontSize * height / 540, height / 5))
+            ctx.font = `600 ${size}px ${cue.fontFamily || 'sans-serif'}`
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.lineWidth = Math.max(3, size / 7)
+            ctx.strokeStyle = '#000'
+            ctx.fillStyle = '#fff'
+            ctx.shadowColor = '#000'
+            ctx.shadowBlur = size / 5
+            const lines = wrapCue(ctx,cue.text,width*.9)
+            const base = cue.kind === 'title' ? height * .38 : height * .84
+            const first = base - (lines.length - 1) * size * .62
+            lines.forEach((line,index) => {
+              const y = first + index * size * 1.24
+              ctx.strokeText(line,width/2,y,width*.9)
+              ctx.fillText(line,width/2,y,width*.9)
+            })
+            ctx.shadowBlur = 0
+          }
           await video.add(at, Math.min(1 / fps, total / 1000 - at))
           if (audio && audioEnd <= at) {
             const block = (await blocks.next()).value
@@ -153,4 +182,20 @@ export async function encode(plan: Plan, files: Map<string, File>, signal: Abort
   } finally {
     for (const item of inputs.values()) item.dispose()
   }
+}
+
+function wrapCue(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+  const output: string[] = []
+  for (const paragraph of text.split('\n')) {
+    let line = ''
+    for (const word of paragraph.split(/\s+/)) {
+      const candidate = line ? line + ' ' + word : word
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        output.push(line)
+        line = word
+      } else line = candidate
+    }
+    output.push(line)
+  }
+  return output
 }

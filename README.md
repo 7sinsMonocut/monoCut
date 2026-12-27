@@ -2,7 +2,7 @@
 
 A small, single-track editor for short videos. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
 
-[Download monoCut v0.1.0](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md)
+[Download monoCut v0.1.0](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut with the built-in Stillwater sample](docs/editor.png)
 
@@ -36,7 +36,7 @@ Preview uses one native video element. Exports decode selected ranges, reuse can
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, one video track, per-clip audio mute and 64 undo steps. The v0.2 development build adds portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Transitions and background rendering are not included yet.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, one video track, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The v0.2 development build also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Transitions and background rendering are not included yet.
 
 ## Build from source
 

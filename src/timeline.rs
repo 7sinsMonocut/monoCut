@@ -159,6 +159,17 @@ impl Editor {
         self.future.clear();
     }
 
+    /// Commit a sequence of live pointer updates as one undoable edit.
+    pub fn commit_live_edit(&mut self, before: Track) {
+        if self.track != before {
+            if self.past.len() == HISTORY {
+                self.past.pop_front();
+            }
+            self.past.push_back(before);
+            self.future.clear();
+        }
+    }
+
     pub fn edit(&mut self, edit: Edit) -> Result<(), &'static str> {
         let before = self.track.clone();
         self.track.apply(edit)?;

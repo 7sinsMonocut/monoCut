@@ -23,6 +23,8 @@ extern "C" {
     #[wasm_bindgen(js_namespace = media, catch)]
     #[wasm_bindgen(js_name = openProject)]
     pub async fn open_project(file: File) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, js_name = subtitleExport)]
+    pub fn subtitle_export(text: String, format: &str) -> String;
     #[wasm_bindgen(js_namespace = media, catch)]
     pub async fn render(plan: String) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media)]

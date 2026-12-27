@@ -3,6 +3,7 @@ pub mod agent;
 pub mod plugins;
 pub mod project;
 pub mod settings;
+pub mod subtitle;
 pub mod timeline;
 
 #[cfg(target_arch = "wasm32")]

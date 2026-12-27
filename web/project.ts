@@ -16,6 +16,15 @@ export interface ProjectClip {
   outMs: number
   muted: boolean
 }
+export interface TextCue {
+  id: string
+  text: string
+  startMs: number
+  endMs: number
+  kind: 'title' | 'subtitle'
+  fontSize: number
+  fontFamily: string
+}
 export interface Project {
   schemaVersion: number
   projectId: string
@@ -23,6 +32,7 @@ export interface Project {
   title: string
   assets: ProjectAsset[]
   clips: ProjectClip[]
+  textCues: TextCue[]
   exportSettings: Record<string, unknown>
   plugins: Record<string, unknown>
 }
@@ -43,6 +53,7 @@ export function validateProject(value: unknown): asserts value is Project {
       !p.plugins || typeof p.plugins !== 'object' || Array.isArray(p.plugins)) {
     throw Error('Unsupported or invalid monoCut project.')
   }
+  p.textCues ??= []
   const ids = new Set<string>(), paths = new Set<string>()
   for (const a of p.assets) {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
@@ -61,6 +72,16 @@ export function validateProject(value: unknown): asserts value is Project {
       c.inMs < 0 || c.outMs <= c.inMs || c.outMs > a.durationMs ||
       typeof c.muted !== 'boolean') throw Error('Invalid clip or missing asset reference.')
     clipIds.add(c.id)
+  }
+  if (!Array.isArray(p.textCues) || p.textCues.length > 100_000) throw Error('Invalid text cues.')
+  const cueIds = new Set<string>()
+  for (const c of p.textCues) {
+    if (!c || typeof c.id !== 'string' || !c.id || cueIds.has(c.id) ||
+        typeof c.text !== 'string' || !c.text.trim() || c.text.length > 40_000 ||
+        !Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.startMs < 0 || c.endMs <= c.startMs ||
+        !['title','subtitle'].includes(c.kind) || !Number.isInteger(c.fontSize) || c.fontSize < 1 || c.fontSize > 512 ||
+        !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily)) throw Error('Invalid text cue.')
+    cueIds.add(c.id)
   }
 }
 
@@ -124,6 +145,7 @@ export async function createProject(payload: {
   title:string
   assets:{id:string;name:string;url:string;duration:number}[]
   clips:{id:string;source:number;start:number;end:number;muted:boolean}[]
+  textCues?:TextCue[]
   exportSettings:Record<string,unknown>
   projectMetadata?:Pick<Project,'projectId'|'revision'|'plugins'>
 }): Promise<{project:Project; files:Map<string,File>}> {
@@ -143,6 +165,7 @@ export async function createProject(payload: {
   const project:Project={
     schemaVersion:1,projectId:metadata?.projectId || crypto.randomUUID(),revision:metadata?.revision || 0,title:payload.title,
     assets,clips:payload.clips.map(c=>({id:c.id,assetId:payload.assets[c.source].id,inMs:c.start,outMs:c.end,muted:c.muted})),
+    textCues:payload.textCues || [],
     exportSettings:payload.exportSettings,plugins:metadata?.plugins || {}
   }
   validateProject(project)

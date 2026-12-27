@@ -1,4 +1,6 @@
-use crate::browser::{cancel, clear, open_project, preview, probe, render, save_project, Source};
+use crate::browser::{
+    cancel, clear, open_project, preview, probe, render, save_project, subtitle_export, Source,
+};
 use crate::{
     agent::{AgentControl, Batch},
     project::Project,
@@ -7,8 +9,8 @@ use crate::{
 };
 use gloo_events::EventListener;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::spawn_local;
-use web_sys::{File, HtmlVideoElement, KeyboardEvent};
+use wasm_bindgen_futures::{spawn_local, JsFuture};
+use web_sys::{File, HtmlVideoElement, KeyboardEvent, PointerEvent};
 use yew::prelude::*;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -20,6 +22,23 @@ pub enum Panel {
     Download,
     Reset,
     Agent,
+    Text,
+}
+
+#[derive(Clone, Copy)]
+pub enum TrimEdge {
+    In,
+    Out,
+}
+
+struct TrimDrag {
+    index: usize,
+    edge: TrimEdge,
+    x: f64,
+    width: f64,
+    start: u64,
+    end: u64,
+    before: crate::timeline::Track,
 }
 
 pub enum Msg {
@@ -54,6 +73,17 @@ pub enum Msg {
     AgentPreview,
     AgentApply,
     AgentUndo,
+    ImportSubtitles(File),
+    SubtitlesOpened(Result<Vec<crate::project::TextCue>, String>),
+    DraftText(String),
+    DraftKind(String),
+    DraftFont(String),
+    AddTextCue,
+    RemoveTextCue(String),
+    ExportSubtitles(String),
+    TrimStart(usize, TrimEdge, f64, f64),
+    TrimMove(f64),
+    TrimEnd,
 }
 
 pub struct App {
@@ -77,7 +107,18 @@ pub struct App {
     pub agent_context: String,
     pub agent_output: String,
     pub agent_host: AgentControl,
+    pub text_cues: Vec<crate::project::TextCue>,
+    pub text_picker: NodeRef,
+    pub draft_text: String,
+    pub draft_kind: String,
+    pub draft_font: String,
+    pub subtitle_download: bool,
+    pub subtitle_format: String,
+    pub timeline_track: NodeRef,
+    trim_drag: Option<TrimDrag>,
     _keys: EventListener,
+    _pointer_move: EventListener,
+    _pointer_up: EventListener,
 }
 
 const KEY: &str = "monocut.settings.v1";
@@ -152,6 +193,12 @@ impl App {
             })
             .collect();
         project
+    }
+
+    pub fn active_text(&self) -> impl Iterator<Item = &crate::project::TextCue> {
+        self.text_cues.iter().filter(|cue| {
+            cue.start_ms <= self.editor.track.position && self.editor.track.position < cue.end_ms
+        })
     }
 
     fn install_agent_project(&mut self, project: Project) -> Result<(), String> {
@@ -260,6 +307,17 @@ impl Component for App {
                 link.send_message(msg);
             }
         });
+        let link = ctx.link().clone();
+        let pointer_move =
+            EventListener::new(&web_sys::window().unwrap(), "pointermove", move |event| {
+                link.send_message(Msg::TrimMove(
+                    event.unchecked_ref::<PointerEvent>().client_x() as f64,
+                ));
+            });
+        let link = ctx.link().clone();
+        let pointer_up = EventListener::new(&web_sys::window().unwrap(), "pointerup", move |_| {
+            link.send_message(Msg::TrimEnd)
+        });
         Self {
             editor: Editor::default(),
             sources: vec![],
@@ -281,7 +339,18 @@ impl Component for App {
             agent_context: String::new(),
             agent_output: String::new(),
             agent_host: AgentControl::default(),
+            text_cues: vec![],
+            text_picker: NodeRef::default(),
+            draft_text: String::new(),
+            draft_kind: "subtitle".into(),
+            draft_font: "sans-serif".into(),
+            subtitle_download: false,
+            subtitle_format: "srt".into(),
+            timeline_track: NodeRef::default(),
+            trim_drag: None,
             _keys: keys,
+            _pointer_move: pointer_move,
+            _pointer_up: pointer_up,
         }
     }
 
@@ -296,6 +365,14 @@ impl Component for App {
                     | AgentPreview
                     | AgentApply
                     | AgentUndo
+                    | DraftText(_)
+                    | DraftKind(_)
+                    | DraftFont(_)
+                    | AddTextCue
+                    | RemoveTextCue(_)
+                    | ImportSubtitles(_)
+                    | SubtitlesOpened(_)
+                    | ExportSubtitles(_)
                     | Cancel
                     | Finished(_)
                     | SaveFinished(_)
@@ -399,6 +476,153 @@ impl Component for App {
                     "There is no agent batch to undo.".into()
                 };
                 return true;
+            }
+            DraftText(text) => {
+                self.draft_text = text;
+                return true;
+            }
+            DraftKind(kind) => {
+                self.draft_kind = kind;
+                return true;
+            }
+            DraftFont(font) => {
+                self.draft_font = font;
+                return true;
+            }
+            AddTextCue => {
+                let text = self.draft_text.trim();
+                if text.is_empty() {
+                    self.error = "Enter text first.".into();
+                    return true;
+                }
+                let start_ms = self.editor.track.position;
+                self.text_cues.push(crate::project::TextCue {
+                    id: crate::project::fresh_id("cue"),
+                    text: text.into(),
+                    start_ms,
+                    end_ms: start_ms.saturating_add(4000),
+                    kind: self.draft_kind.clone(),
+                    font_size: if self.draft_kind == "title" { 48 } else { 32 },
+                    font_family: self.draft_font.clone(),
+                });
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.agent_host = AgentControl::default();
+                return true;
+            }
+            RemoveTextCue(id) => {
+                let before = self.text_cues.len();
+                self.text_cues.retain(|cue| cue.id != id);
+                if self.text_cues.len() != before {
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
+            }
+            ImportSubtitles(file) => {
+                if file.size() > 16.0 * 1024.0 * 1024.0 {
+                    self.error = "Subtitle files are limited to 16 MB.".into();
+                    return true;
+                }
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = JsFuture::from(file.text())
+                        .await
+                        .map_err(|_| "Could not read subtitle file.".to_string())
+                        .and_then(|value| {
+                            crate::subtitle::parse(&value.as_string().unwrap_or_default())
+                        });
+                    link.send_message(SubtitlesOpened(result));
+                });
+                return true;
+            }
+            SubtitlesOpened(Ok(cues)) => {
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.agent_host = AgentControl::default();
+                self.text_cues.extend(cues);
+                return true;
+            }
+            SubtitlesOpened(Err(error)) => {
+                self.error = error;
+                return true;
+            }
+            ExportSubtitles(format) => {
+                let subtitles: Vec<_> = self
+                    .text_cues
+                    .iter()
+                    .filter(|cue| cue.kind == "subtitle")
+                    .cloned()
+                    .collect();
+                let content = if format == "vtt" {
+                    crate::subtitle::export_vtt(&subtitles)
+                } else {
+                    crate::subtitle::export_srt(&subtitles)
+                };
+                self.release_output();
+                self.download = subtitle_export(content, &format);
+                self.subtitle_download = true;
+                self.subtitle_format = format;
+                self.project_download = false;
+                self.panel = Some(crate::app::Panel::Download);
+                return true;
+            }
+            TrimStart(index, edge, x, width) => {
+                let Some(clip) = self.editor.track.clips.get(index) else {
+                    return false;
+                };
+                if width <= 0.0 {
+                    return false;
+                }
+                self.trim_drag = Some(TrimDrag {
+                    index,
+                    edge,
+                    x,
+                    width,
+                    start: clip.start,
+                    end: clip.end,
+                    before: self.editor.track.clone(),
+                });
+                return true;
+            }
+            TrimMove(x) => {
+                let Some(drag) = self.trim_drag.as_ref() else {
+                    return false;
+                };
+                let timeline_duration = track.duration();
+                let Some(clip) = track.clips.get_mut(drag.index) else {
+                    return false;
+                };
+                let delta = (x - drag.x) / drag.width * timeline_duration as f64 * self.zoom as f64;
+                match drag.edge {
+                    TrimEdge::In => {
+                        let max_start = drag.end.saturating_sub(crate::timeline::MIN_CLIP);
+                        clip.start = (drag.start as f64 + delta)
+                            .round()
+                            .clamp(0.0, max_start as f64)
+                            as u64;
+                    }
+                    TrimEdge::Out => {
+                        let source_end = self.sources[clip.source].duration;
+                        let min_end = drag.start.saturating_add(crate::timeline::MIN_CLIP);
+                        clip.end = (drag.end as f64 + delta)
+                            .round()
+                            .clamp(min_end as f64, source_end as f64)
+                            as u64;
+                    }
+                }
+                track.seek(track.position);
+                self.sync();
+                return true;
+            }
+            TrimEnd => {
+                if let Some(drag) = self.trim_drag.take() {
+                    let changed = self.editor.track != drag.before;
+                    self.editor.commit_live_edit(drag.before);
+                    if changed {
+                        self.project_revision = self.project_revision.saturating_add(1);
+                        self.agent_host = AgentControl::default();
+                    }
+                    return true;
+                }
+                return false;
             }
             Import(files) if !self.loading && !files.is_empty() => {
                 self.error.clear();
@@ -534,6 +758,7 @@ impl Component for App {
                     "title":self.title,
                     "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration})).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips,"exportSettings":export_settings
+                    ,"textCues":self.text_cues
                 });
                 if let Some(o) = payload.as_object_mut() {
                     o.insert("projectMetadata".into(), project_metadata);
@@ -560,6 +785,7 @@ impl Component for App {
                 self.release_output();
                 self.download = url;
                 self.project_download = true;
+                self.subtitle_download = false;
                 self.panel = Some(crate::app::Panel::Download);
                 return true;
             }
@@ -648,6 +874,7 @@ impl Component for App {
                 self.project_revision = opened.project.revision;
                 self.sources = opened.sources;
                 self.title = opened.project.title;
+                self.text_cues = opened.project.text_cues;
                 if let Ok(mut s) =
                     serde_json::from_value::<Settings>(opened.project.export_settings)
                 {
@@ -659,6 +886,7 @@ impl Component for App {
                 self.loading = false;
                 self.panel = None;
                 self.project_download = false;
+                self.subtitle_download = false;
                 self.release_output();
                 self.sync();
                 return true;
@@ -670,6 +898,7 @@ impl Component for App {
                 self.agent_output.clear();
                 self.editor = Editor::default();
                 self.sources.clear();
+                self.text_cues.clear();
                 self.title = "Untitled project".into();
                 self.project_id = crate::project::fresh_id("project");
                 self.project_revision = 0;
@@ -683,7 +912,8 @@ impl Component for App {
                 let (width, height) = self.size();
                 let plan = serde_json::json!({
                     "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
-                    "clips":self.editor.track.clips, "width":width,"height":height,"settings":self.settings.effective()
+                    "clips":self.editor.track.clips, "textCues":self.text_cues,
+                    "width":width,"height":height,"settings":self.settings.effective()
                 });
                 self.panel = Some(crate::app::Panel::Busy);
                 self.error.clear();
@@ -703,6 +933,7 @@ impl Component for App {
             }
             Finished(Ok(url)) => {
                 self.project_download = false;
+                self.subtitle_download = false;
                 self.download = url;
                 self.panel = Some(crate::app::Panel::Download);
                 return true;

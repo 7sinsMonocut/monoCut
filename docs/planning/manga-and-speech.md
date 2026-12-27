@@ -2,6 +2,26 @@
 
 **Proposed workflow for v0.3 and later.** [Back to the release plan](../roadmap.md)
 
+## Workflow reference and module boundaries
+
+The local `remanga` project is a workflow reference for this plan. Its useful sequence is: choose a series and chapters, collect ordered pages, suggest and review panels, write narration per panel, optionally create voice takes, align speech to words, then compose and render. Its chapter queue, resumable steps and kept render versions also suggest a later job and recipe-history layer. monoCut will express those steps as optional modules over shared project assets, clips, text cues and audio cues; it will not depend on the `remanga` application or its code.
+
+| monoCut module | Responsibility | Shared result |
+| --- | --- | --- |
+| Source providers | Search or resolve a link, list chapters, report attribution and availability, fetch only through a permitted route | Chapter record and ordered source assets |
+| Page layout | Identify page-spread or long-strip reading layout and preserve page order | Layout metadata on chapter assets |
+| Panel suggestions | Propose page-coordinate rectangles or polygons, confidence and reading order | Editable panel records linked to source pages |
+| Panel review | Correct, split, merge, reorder or remove suggestions with undo | Approved panel records, still usable with the module disabled |
+| Narration | Store text, language, speaker and links for any panel or ordinary clip | Stable text cues and review status |
+| Voice adapters | Generate one replaceable audio asset per approved narration cue | Ordinary audio assets and cue-to-audio references |
+| Speech timing | Transcribe or align a supplied script, with confidence and manual locks | Word and phrase ranges linked to narration and subtitles |
+| Composition presets | Turn page and panel references into ordinary clips, crops, blur backgrounds and keyframes | Editable timeline clips and effect parameters |
+| Queue and recipe history | Run cancellable multi-step jobs and reuse an exact prior result | Project-local job state and content-addressed output metadata |
+
+Each module declares a stable ID, version, host API, permissions, settings schema and project namespace. Modules exchange versioned data rather than owning one another's UI or files. A module may be off, missing or incompatible while the project's ordinary clips and saved cue data remain editable. Heavy detectors and voice models load only when the user starts that operation. Network providers, remote LLMs and hosted voices stay opt-in and disclose what they send.
+
+The build order is manual and local first: source-page import and layout choice; adjustable panel suggestions and review; narration and composition; independent provider adapters; optional OCR, TTS, transcription and alignment; then cancellable queue and render-history support. That makes the useful editing path work without a model download, account or provider connection.
+
 ## What the reference suggests
 
 I sampled the [2 h 32 min reference video](https://www.youtube.com/watch?v=OggDQNGIXBs) across its duration and inspected shorter passages with narration. These are observations from selected moments. The settings below are starting points for monoCut, not measurements of the original editor.

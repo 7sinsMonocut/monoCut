@@ -9,7 +9,7 @@
     "build": "npm run wasm && tsc --noEmit && vite build && node scripts/package.mjs",
     "dev": "npm run wasm && vite",
     "preview": "vite preview",
-    "test": "cargo test && node tests/editor.mjs && node tests/agent.mjs"
+    "test": "cargo test && node tests/editor.mjs && node tests/agent.mjs && node tests/text.mjs && node tests/trim.mjs"
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.29.0",

@@ -20,7 +20,7 @@
 
 The UI sends edits to the Rust editor. Each clip names a stable source index and a half-open interval in milliseconds. The end of one clip maps to the start of the next. Undo snapshots hold only metadata. A failed edit leaves history intact. A new successful edit discards redo history.
 
-Playback uses one video element and schedules boundary checks only while playing. Project save packages each imported source once with the versioned timeline manifest and SHA-256 checksums. Opening validates the archive before rebuilding the editor state. Export snapshots the source ranges and settings. Frame indices are computed on a single clock across cuts to limit drift. Audio blocks are interleaved with video to respect encoder backpressure. Export does not redraw the timeline. Inputs and object URLs are released on finalization or project reset as appropriate.
+Playback uses one video element and schedules boundary checks only while playing. Project save packages each imported source once with the versioned timeline manifest and SHA-256 checksums. Opening validates the archive before rebuilding the editor state. Export snapshots source ranges, timed text cues and settings. Frame indices are computed on a single clock across cuts to limit drift. Text is drawn onto each output frame using the same project-relative cue times as the preview. Audio blocks are interleaved with video to respect encoder backpressure. Export does not redraw the timeline. Inputs and object URLs are released on finalization or project reset as appropriate.
 
 ## Development loop
 

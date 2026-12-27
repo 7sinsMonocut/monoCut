@@ -1,6 +1,8 @@
 # Text, subtitles and fonts
 
-[Back to the release plan](../roadmap.md) · Proposed for v0.3.1 and v0.3.2
+[Back to the release plan](../roadmap.md) · Basic timed cues are in the current development update; advanced editing follows later.
+
+The first pass adds project-backed title and subtitle cues, system font family choices, SRT/WebVTT import and export, preview rendering, and burned-in export. The remaining design below covers local font files, named styles, direct cue timing edits and accessibility review.
 
 One text renderer should serve titles, captions and Manga Recap. A title has its own position and duration. A subtitle follows a timed dialogue cue. Both can use the same saved style. Keep typing, font selection and subtitle editing usable offline without installing speech or OCR modules.
 

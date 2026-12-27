@@ -3,13 +3,12 @@
   "projectId": "example",
   "revision": 7,
   "title": "Stillwater edit",
-  "sources": [
+  "assets": [
     {
       "id": "src-1",
-      "kind": "video",
       "name": "stillwater.mp4",
-      "archivePath": "media/src-1.mp4",
-      "sizeBytes": 562752,
+      "path": "media/src-1.mp4",
+      "size": 562752,
       "sha256": "e3d59c01469f377b03b261d99e79c4e4b3556894ffc4fb52da3d3099477a2efc",
       "durationMs": 6000
     }
@@ -17,10 +16,30 @@
   "clips": [
     {
       "id": "clip-1",
-      "sourceId": "src-1",
+      "assetId": "src-1",
       "inMs": 1000,
       "outMs": 5000,
       "muted": false
+    }
+  ],
+  "textCues": [
+    {
+      "id": "cue-1",
+      "kind": "title",
+      "text": "Stillwater edit",
+      "startMs": 0,
+      "endMs": 2000,
+      "fontSize": 48,
+      "fontFamily": "serif"
+    },
+    {
+      "id": "cue-2",
+      "kind": "subtitle",
+      "text": "A project title with a timed subtitle cue.",
+      "startMs": 2000,
+      "endMs": 5000,
+      "fontSize": 32,
+      "fontFamily": "sans-serif"
     }
   ],
   "exportSettings": {

@@ -96,6 +96,9 @@ function preview(v: HTMLVideoElement, url: string, at: number, end: number, mute
 
 export const media = {
   probe, preview, forget, shareable, share,
+  subtitleExport(text:string,format:string) {
+    return URL.createObjectURL(new Blob([text], {type:format==='vtt'?'text/vtt;charset=utf-8':'application/x-subrip;charset=utf-8'}))
+  },
   releaseSource,
   async saveProject(json:string) {
     try {

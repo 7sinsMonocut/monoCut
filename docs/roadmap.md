@@ -1,6 +1,6 @@
 # monoCut release plan
 
-**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls, versioned built-in plugin registry, transactional Agent Control core, and local Agent Control interface are implemented. Agent Control starts disabled and requires an explicit local setting. Cross-device archive checks and validation hardening remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
+**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls, versioned built-in plugin registry, local Agent Control, timed text and subtitles, and direct clip-edge trimming are implemented. Agent Control starts disabled and requires an explicit local setting. Cross-device archive checks and validation hardening remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
 
 ## Before starting v0.2
 
@@ -22,17 +22,31 @@ The release should let one person send a project to a second person, who can ope
 
 [Read the project and agent design, examples and test cases](planning/projects-and-agents.md)
 
+## v0.2 editor update — Text, subtitles and trim handles
+
+- **Implemented:** save Unicode title and subtitle cues in shared project files with four built-in system font families.
+- **Implemented:** import and export SRT and WebVTT, preview cues and burn them into video exports.
+- **Implemented:** drag a clip's in and out edges on the timeline, ripple following clips and record one undo step per drag.
+- **In progress:** denser editor layout and selected-clip text inspector.
+
+## Manga workflow as optional modules
+
+The next major module follows the workflow reviewed in the local `remanga` project: organize chapters and ordered pages, propose and correct panels, attach narration, optionally create and align speech, then build a reusable composition. monoCut will keep source providers, page layout, panel review, narration, voice, speech timing, composition, queue and recipe history in separate modules over common project data. The editor remains useful when any module is disabled. See the [module map and staged workflow](planning/manga-and-speech.md#workflow-reference-and-module-boundaries).
+
+The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged review and speech workflow. `AiSongTool` informs optional vocal separation, lyric alignment and subtitle interchange. `Syrex` informs a future parameterized music visualizer. See [reusable media workflows](planning/media-modules.md).
+
 ## Later releases
 
 | Release | Module | What becomes possible |
 | --- | --- | --- |
 | v0.3 | **Plugin 2 — Manga Recap core** | Import local pages, switch among source-strip and panel-card views, propose editable panels, build scroll, focus-card or free-layout compositions, and attach written narration cues. |
 | v0.3.1 | Manga provider adapters | Search or paste a URL and list chapters where each provider offers an authorized download route. Keep manual local import available. |
-| v0.3.2 | Text overlays and fonts | Add timed titles, labels and dialogue. Load local fonts and reuse named styles. |
-| v0.3.3 | Subtitle track | Enter timed captions, import and export SRT or WebVTT, and burn captions into video. |
+| v0.3.2 | Text and typography | Add named styles, positioning controls and local font import while preserving the timed cue model. |
+| v0.3.3 | Subtitle editing | Edit cue timing, split and merge cues, shift tracks, search and replace, and retain style overrides. |
 | v0.4 | Narration and audio matching | Import multiple audio files, review suggested cue and panel matches, and place approved segments on a narration track. |
 | v0.5 | OCR and text-to-speech | Extract draft text from a selected panel and generate replaceable speech from reviewed narration. |
 | v0.6 | Speech-to-text and forced alignment | Transcribe existing audio and align a supplied script. Review and lock phrase or word times, then link cues to panels and captions. |
+| v0.7 | Music and visualizer modules | Add original waveform and spectrum presets, audio-reactive backgrounds, optional vocal separation and imported or aligned lyric cues. |
 | Later | Live agent transport and third-party plugin tooling | Connect an external agent interactively through the existing command API. Test an isolated third-party module against a published compatibility suite. |
 
 [Reference analysis and Manga Recap](planning/manga-and-speech.md) · [Text, subtitles and fonts](planning/text-and-subtitles.md)

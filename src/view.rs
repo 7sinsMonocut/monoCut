@@ -4,7 +4,7 @@ use crate::{
     settings::Settings,
     timeline::Edit,
 };
-use web_sys::{FileList, HtmlInputElement, HtmlSelectElement};
+use web_sys::{FileList, HtmlInputElement, HtmlSelectElement, PointerEvent};
 use yew::prelude::*;
 
 fn time(t: u64) -> String {
@@ -52,6 +52,12 @@ impl App {
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
                     file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
                 })}/>
+            <input type="file" hidden=true accept=".srt,.vtt,text/vtt,application/x-subrip" ref={self.text_picker.clone()}
+                onchange={link.callback(|e:Event| {
+                    let node=e.target_unchecked_into::<HtmlInputElement>();
+                    let file=node.files().and_then(|l|l.get(0));node.set_value("");
+                    file.map_or(Msg::Error("Choose an SRT or WebVTT subtitle file.".into()),Msg::ImportSubtitles)
+                })}/>
             <header>
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
@@ -67,6 +73,7 @@ impl App {
                     let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
                 }}>{"Open"}</button>
                 <button class="text project-action" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent Control"}</button>
+                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Text"}</button>
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
@@ -111,6 +118,7 @@ impl App {
                                 <span>{icon("play")}{"Try sample"}</span>
                             </button>
                         }
+                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("font-size:{}px;font-family:{}",cue.font_size,cue.font_family)}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
                     </div>
                     <div class="transport">
                         <div class="clock">{time(track.position)}<span>{format!(" / {}",time(track.duration()))}</span></div>
@@ -158,7 +166,7 @@ impl App {
                 {tool("Zoom in","add",zoom==8||empty,link.callback(move |_|Msg::Zoom(zoom*2)))}
             </div>
             <div class="scroll">
-            <div class="track" style={format!("width:{}%",zoom*100)}>
+            <div class="track" ref={self.timeline_track.clone()} style={format!("width:{}%",zoom*100)}>
                 <div class="ruler">
                 {for (0..ticks).map(|n|html!{<span>{time(scale*n as u64/ticks as u64).trim_end_matches(".00")}</span>})}
                 </div>
@@ -168,10 +176,24 @@ impl App {
                 if empty {<span>{"Add a video to start editing"}</span>}
                 {for track.clips.iter().enumerate().map(|(idx,c)|{
                     let s=&self.sources[c.source];
+                    let left_ref=self.timeline_track.clone();
+                    let right_ref=self.timeline_track.clone();
+                    let left=Callback::from({ let link=link.clone(); move |e:PointerEvent| {
+                        e.prevent_default();e.stop_propagation();
+                        let width=left_ref.cast::<web_sys::HtmlElement>().map_or(0,|el|el.client_width()) as f64;
+                        link.send_message(Msg::TrimStart(idx,crate::app::TrimEdge::In,e.client_x() as f64,width));
+                    }});
+                    let right=Callback::from({ let link=link.clone(); move |e:PointerEvent| {
+                        e.prevent_default();e.stop_propagation();
+                        let width=right_ref.cast::<web_sys::HtmlElement>().map_or(0,|el|el.client_width()) as f64;
+                        link.send_message(Msg::TrimStart(idx,crate::app::TrimEdge::Out,e.client_x() as f64,width));
+                    }});
                     html!{<button class="clip" aria-pressed={(i==idx).to_string()} title={format!("{} · {}",s.name,time(c.duration()))}
                         style={format!("width:{}%;background-image:linear-gradient(0deg,#080808df,transparent 90%),url('{}')",100.*c.duration() as f64/total as f64,s.thumb)}
                         onclick={link.callback(move |_|Msg::Select(idx))}>
+                            <span class="trim-handle trim-in" role="slider" aria-label={format!("Trim start of {}",s.name)} onpointerdown={left}/>
                             <span>{if c.muted {"[Muted] "}else{""}}{&s.name}{"  ·  "}{time(c.duration())}</span>
+                            <span class="trim-handle trim-out" role="slider" aria-label={format!("Trim end of {}",s.name)} onpointerdown={right}/>
                     </button>}
                 })}
                 </div>
@@ -236,9 +258,11 @@ impl App {
             Panel::Busy => "Exporting…",
             Panel::Saving => "Saving project…",
             Panel::Download if self.project_download => "Project ready",
+            Panel::Download if self.subtitle_download => "Subtitles ready",
             Panel::Download => "Video ready",
             Panel::Reset => "Start a new project?",
             Panel::Agent => "Agent Control",
+            Panel::Text => "Text and subtitles",
         };
         html! {
         <div class="overlay">
@@ -265,6 +289,26 @@ impl App {
                 <p>{"Space plays or pauses. S splits at the playhead. Delete removes a clip. Ctrl or ⌘ with Z undoes an edit."}</p>
                 <p>{"Settings stay on this device. Closing the tab clears the project."}</p>
                 <button class="primary" onclick={link.callback(|_|Msg::Panel(None))}>{"Done"}</button>
+            } else if panel==Panel::Text {
+                <p>{"Add a title or subtitle at the playhead, or import timed cues from SRT or WebVTT. Text is stored in the project and burned into video export."}</p>
+                <label>{"Type"}<select value={self.draft_kind.clone()} onchange={link.callback(|e:Event|Msg::DraftKind(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                    <option value="subtitle">{"Subtitle"}</option><option value="title">{"Title"}</option>
+                </select></label>
+                <label>{"Font"}<select value={self.draft_font.clone()} onchange={link.callback(|e:Event|Msg::DraftFont(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                    <option value="sans-serif">{"Sans serif"}</option><option value="serif">{"Serif"}</option><option value="monospace">{"Monospace"}</option><option value="system-ui">{"System UI"}</option>
+                </select></label>
+                <textarea class="agent-json" aria-label="Text content" value={self.draft_text.clone()} oninput={link.callback(|e:InputEvent|Msg::DraftText(e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))} placeholder="Write a title or subtitle"/>
+                <button class="primary" onclick={link.callback(|_|Msg::AddTextCue)}>{"Add 4 second cue at playhead"}</button>
+                <button class="subtle" onclick={{let picker=self.text_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import SRT or WebVTT"}</button>
+                <div class="text-cues">{for self.text_cues.iter().map(|cue| {
+                    let id=cue.id.clone();
+                    html!{<div class="text-cue"><span><b>{cue.kind.to_uppercase()}</b>{format!("  {}–{}",time(cue.start_ms),time(cue.end_ms))}<small>{&cue.text}</small></span>
+                        {tool("Remove text cue","delete",false,link.callback(move |_|Msg::RemoveTextCue(id.clone())))}</div>}
+                })}</div>
+                <div class="text-actions">
+                    <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("srt".into()))}>{"Export SRT"}</button>
+                    <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("vtt".into()))}>{"Export WebVTT"}</button>
+                </div>
             } else if panel==Panel::Agent {
                 <p>{"Copy the edit context for your agent. Paste its JSON batch below, preview the complete change, then apply or undo it as one operation."}</p>
                 <button class="subtle" onclick={link.callback(|_|Msg::AgentContext)}>{"Refresh edit context"}</button>
@@ -291,7 +335,7 @@ impl App {
                 if crate::browser::shareable() {
                     <button class="subtle share" onclick={Callback::from({let name=filename.clone();move |_|crate::browser::share(&name)})}>{icon("upload")}{"Share or save"}</button>
                 }
-                <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else {"Download video"}}</a>
+                <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else if self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else if self.subtitle_download {"Download subtitles"} else {"Download video"}}</a>
             } else {
                 {select("Format",vec![("webm","WebM"),("mp4","MP4")],s.format.clone(),|s,v|s.format=v)}
                 {low_power}
