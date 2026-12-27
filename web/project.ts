@@ -1,10 +1,11 @@
 // Portable project archives store each original asset once and the timeline as JSON.
+import { pack } from './layers'
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter, type FileEntry } from '@zip.js/zip.js'
 
 export interface ProjectAsset {
   id: string
   name: string
-  kind: 'video' | 'image' | 'audio'
+  kind: 'video' | 'image' | 'audio' | 'overlay' | 'font'
   path: string
   size: number
   sha256: string
@@ -72,7 +73,7 @@ export function validateProject(value: unknown): asserts value is Project {
   for (const a of p.assets) {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
       typeof a.name !== 'string' || !Number.isSafeInteger(a.size) || a.size <= 0 ||
-      !['video','image','audio'].includes(a.kind ?? 'video') ||
+      !['video','image','audio','overlay','font'].includes(a.kind ?? 'video') ||
       !/^[a-f0-9]{64}$/i.test(a.sha256) || a.path==='project.json' || !pathSafe(a.path) || paths.has(a.path) ||
       !Number.isSafeInteger(a.durationMs) || a.durationMs < 0) {
       throw Error('Invalid or duplicate project asset.')
@@ -96,7 +97,7 @@ export function validateProject(value: unknown): asserts value is Project {
         typeof c.text !== 'string' || !c.text.trim() || [...c.text].length > 10_000 ||
         !Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.startMs < 0 || c.endMs <= c.startMs ||
         !['title','subtitle'].includes(c.kind) || !Number.isInteger(c.fontSize) || c.fontSize < 1 || c.fontSize > 512 ||
-        !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily) || !Number.isInteger(c.positionX)||c.positionX<0||c.positionX>100||
+        (!['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily) && !(/^mc-[-a-z0-9]{1,80}$/i.test(c.fontFamily)&&byId.get(c.fontFamily.slice(3))?.kind==='font')) || !Number.isInteger(c.positionX)||c.positionX<0||c.positionX>100||
         !Number.isInteger(c.positionY)||c.positionY<0||c.positionY>100||!Number.isInteger(c.maxWidth)||c.maxWidth<10||c.maxWidth>100||
         !['left','center','right'].includes(c.alignment)||!/^#[a-f\d]{6}$/i.test(c.color)||typeof c.outline!=='boolean'||typeof c.background!=='boolean') throw Error('Invalid text cue.')
     cueIds.add(c.id)
@@ -235,6 +236,7 @@ export async function createProject(payload: {
   const metadata=payload.projectMetadata
   const plugins={...(metadata?.plugins || {})}
   if(payload.mangaData!==undefined) plugins['manga-recap']=payload.mangaData
+  await pack(assets,files,plugins)
   const project:Project={
     schemaVersion:1,projectId:metadata?.projectId || crypto.randomUUID(),revision:metadata?.revision || 0,title:payload.title,
     assets,clips:payload.clips.map(c=>({id:c.id,assetId:payload.assets[c.source].id,inMs:c.start,outMs:c.end,muted:c.muted})),

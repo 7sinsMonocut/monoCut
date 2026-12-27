@@ -160,7 +160,7 @@ impl Project {
             {
                 return Err(format!("Asset {} has invalid size or SHA-256.", asset.id));
             }
-            if !matches!(asset.kind.as_str(), "video" | "image" | "audio") {
+            if !matches!(asset.kind.as_str(), "video" | "image" | "audio" | "overlay" | "font") {
                 return Err(format!("Asset {} has an unsupported media kind.", asset.id));
             }
         }
@@ -207,7 +207,7 @@ impl Project {
             if !matches!(
                 cue.font_family.as_str(),
                 "" | "sans-serif" | "serif" | "monospace" | "system-ui"
-            ) {
+            ) && !cue.font_family.strip_prefix("mc-").is_some_and(|id| assets.get(id).is_some_and(|a|a.kind=="font") && id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')) {
                 return Err(format!(
                     "Text cue {} has an unsupported font family.",
                     cue.id

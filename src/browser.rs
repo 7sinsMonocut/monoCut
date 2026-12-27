@@ -43,6 +43,16 @@ extern "C" {
     pub fn finish_open(accept: bool);
     #[wasm_bindgen(js_namespace = media, js_name = hasLayers)]
     pub fn has_layers() -> bool;
+    #[wasm_bindgen(js_namespace = media, js_name = layerDuration)]
+    pub fn layer_duration() -> f64;
+    #[wasm_bindgen(js_namespace = media, js_name = cueLocked)]
+    pub fn cue_locked(id: &str) -> bool;
+    #[wasm_bindgen(js_namespace = media, js_name = cueHidden)]
+    pub fn cue_hidden(id: &str) -> bool;
+    #[wasm_bindgen(js_namespace = media, js_name = detachPanel)]
+    pub fn detach_panel(id: &str);
+    #[wasm_bindgen(js_namespace = media, catch)]
+    pub async fn studio(data:String) -> Result<JsValue,JsValue>;
     #[wasm_bindgen(js_namespace = media, js_name = releaseSource)]
     pub fn release_source(url: &str, thumb: &str);
     #[wasm_bindgen(js_namespace = media)]

@@ -86,7 +86,8 @@ impl App {
                     <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
                 }
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
-                <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
+                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
+                <button class="primary export" disabled={(empty && self.text_cues.is_empty() && crate::browser::layer_duration()==0.)||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
             <div class="work">
                 <aside>
@@ -262,7 +263,9 @@ impl App {
         let mut eco = s.clone();
         eco.eco = !eco.eco;
         let low_power = html! {<label>{"Low power"}<input type="checkbox" checked={s.eco} onchange={link.callback(move |_|Msg::Config(eco.clone()))}/></label>};
-        let filename = format!("{}.{}", self.title.trim(), s.format);
+        let filename = if panel==Panel::Download && self.project_download {format!("{}.monocut",self.title.trim())}
+            else if panel==Panel::Download && self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)}
+            else {format!("{}.{}", self.title.trim(), s.format)};
         let title = match panel {
             Panel::Settings => "Settings",
             Panel::Export => "Export video",
@@ -282,6 +285,10 @@ impl App {
             <div class="bar"><h2>{title}</h2><div class="space"/>
                 if panel!=Panel::Busy {{tool("Close","close",false,link.callback(|_|Msg::Panel(None)))}}
             </div>
+            if matches!(panel,Panel::Text|Panel::Manga){
+                <button class="subtle" onclick={link.callback(|_|Msg::Studio)}>{if panel==Panel::Text{"Fonts, styles and timing"}else{"Compose, narrate and preview"}}</button>
+                if !self.error.is_empty(){<p role="alert">{&self.error}</p>}
+            }
             if panel==Panel::Settings {
                 {low_power.clone()}
                 <label>{"Add imports to timeline"}<input type="checkbox" checked={s.append} onchange={link.callback(move |_|Msg::Config(append.clone()))}/></label>
@@ -324,13 +331,13 @@ impl App {
                     let split=cue.id.clone();let merge=cue.id.clone();let remove=cue.id.clone();let start=cue.id.clone();let end=cue.id.clone();let font=cue.id.clone();let align=cue.id.clone();let size=cue.id.clone();let x=cue.id.clone();let y=cue.id.clone();let width=cue.id.clone();let color=cue.id.clone();let outline=cue.id.clone();let background=cue.id.clone();
                     let warnings=if cue.end_ms.saturating_sub(cue.start_ms)<500{" · very short"}else{""};
                     let overlaps=self.text_cues.iter().any(|other|other.id!=cue.id&&other.start_ms<cue.end_ms&&other.end_ms>cue.start_ms);
-                    let warning=if overlaps{" · overlaps"}else{warnings};
+                    let warning=if crate::browser::cue_locked(&cue.id){" · locked in Studio"}else if overlaps{" · overlaps"}else{warnings};
                     html!{<div class="text-cue"><div class="text-cue-edit"><b>{format!("{}  {}–{}{}",cue.kind.to_uppercase(),time(cue.start_ms),time(cue.end_ms),warning)}</b>
                         <textarea aria-label="Subtitle text" value={cue.text.clone()} oninput={link.callback(move |e:InputEvent|Msg::EditTextCue(id.clone(),"text".into(),e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))}/>
                         <div class="cue-layout">
                             <label>{"In ms"}<input type="number" min="0" step="100" value={cue.start_ms.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(start.clone(),"start".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
                             <label>{"Out ms"}<input type="number" min="1" step="100" value={cue.end_ms.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(end.clone(),"end".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
-                            <label>{"Font"}<select value={cue.font_family.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(font.clone(),"fontFamily".into(),e.target_unchecked_into::<HtmlSelectElement>().value()))}><option value="sans-serif">{"Sans"}</option><option value="serif">{"Serif"}</option><option value="monospace">{"Mono"}</option><option value="system-ui">{"System"}</option></select></label>
+                            <label>{"Font"}<select value={cue.font_family.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(font.clone(),"fontFamily".into(),e.target_unchecked_into::<HtmlSelectElement>().value()))}>{if cue.font_family.starts_with("mc-"){html!{<option value={cue.font_family.clone()}>{"Embedded"}</option>}}else{html!{}}}<option value="sans-serif">{"Sans"}</option><option value="serif">{"Serif"}</option><option value="monospace">{"Mono"}</option><option value="system-ui">{"System"}</option></select></label>
                             <label>{"Align"}<select value={cue.alignment.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(align.clone(),"alignment".into(),e.target_unchecked_into::<HtmlSelectElement>().value()))}><option value="left">{"Left"}</option><option value="center">{"Center"}</option><option value="right">{"Right"}</option></select></label>
                             <label>{"Size"}<input type="number" min="8" max="512" value={cue.font_size.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(size.clone(),"size".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
                             <label>{"Color"}<input type="color" value={cue.color.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(color.clone(),"color".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
@@ -379,7 +386,7 @@ impl App {
                 if !self.manga_series.is_empty() {<p class="manga-note">{"Open the provider to choose a chapter. Paste its chapter URL above and search again to save that reference; import permitted page files separately."}</p>}
                 if !self.manga.chapters.is_empty() {
                     <div class="manga-chapter-list">{for self.manga.chapters.iter().map(|chapter|{
-                        let id=chapter.id.clone();let active=self.manga.chapters.first().is_some_and(|current|current.id==chapter.id);
+                        let id=chapter.id.clone();let active=self.active_chapter==chapter.id;
                         let count=chapter.page_ids.len();
                         html!{<button class={classes!("manga-chapter",active.then_some("active"))} onclick={link.callback(move |_|Msg::MangaActivateChapter(id.clone()))}>
                             <b>{&chapter.title}</b><small>{format!("{} · {} page{}",if chapter.provider.is_empty(){"local"}else{&chapter.provider},count,if count==1{""}else{"s"})}</small>
@@ -486,7 +493,7 @@ impl App {
                 {select("Frame rate",vec![("24","24 fps"),("25","25 fps"),("30","30 fps"),("60","60 fps")],s.fps.to_string(),|s,v|s.fps=v.parse().unwrap_or(30))}
                 {select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}
                 }
-                <p>{format!("{}  ·  {} × {}  ·  {}",filename,w,h,time(self.editor.track.duration()))}</p>
+                <p>{format!("{}  ·  {} × {}  ·  {}",filename,w,h,time(if self.editor.track.clips.is_empty(){(crate::browser::layer_duration() as u64).max(self.text_cues.iter().map(|c|c.end_ms).max().unwrap_or_default())}else{self.editor.track.duration()}))}</p>
                 if !self.error.is_empty() {<p role="alert">{&self.error}</p>}
                 <button class="primary" onclick={link.callback(|_|Msg::Export)}>{"Start export"}</button>
             }

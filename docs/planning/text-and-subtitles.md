@@ -2,7 +2,7 @@
 
 [Back to the release plan](../roadmap.md) · Basic timed cues are in the current development update; advanced editing follows later.
 
-The editor now saves per-cue font family, screen position, width, alignment, color, outline and background box. It can import timed SRT/WebVTT and untimed TXT draft cues, edit timings and text, split or merge cues, shift all cues, find/replace, and flag overlaps and very short cues. Local font import and a reusable named-style library remain future work.
+The editor now saves per-cue font family, screen position, width, alignment, color, outline and background box. It can import timed SRT/WebVTT and untimed TXT draft cues, edit timings and text, split or merge cues, shift all cues, find/replace, and flag overlaps and very short cues. The [Studio preview](../studio.md) adds embedded fonts and named styles.
 
 One text renderer should serve titles, captions and Manga Recap. A title has its own position and duration. A subtitle follows a timed dialogue cue. Both can use the same saved style. Keep typing, font selection and subtitle editing usable offline without installing speech or OCR modules.
 

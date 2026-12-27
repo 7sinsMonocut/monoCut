@@ -1,5 +1,8 @@
 import { createProject, writeProject, readProject, registerMangaFile, registerSource, unregisterMangaFile, unregisterMangaFiles, unregisterSource, unregisterSources } from './project'
 import { remember, forget, shareable, share } from './save'
+import {studio} from './studio'
+import {scenesFor} from './composition'
+import { lengthOf, layers, restore, empty, install, type Layers } from './layers'
 import { encode } from './export'
 import sample from './stillwater.mp4?inline'
 import { searchMangaProvider } from './providers'
@@ -10,7 +13,8 @@ let controller: AbortController | undefined
 let animation = 0
 type PageView={url:string;thumb:string;name:string;width:number;height:number}
 const mangaViews = new Map<string,PageView>()
-type Staged = {pages:Map<string,PageView>,sources:{url:string;thumb:string}[], assets:Map<string,File>}
+let pluginData:Record<string,unknown>={}
+type Staged = {layers:Layers;plugins:Record<string,unknown>;pages:Map<string,PageView>,sources:{url:string;thumb:string}[], assets:Map<string,File>}
 let pending:Staged|undefined
 function dropPages(views:Map<string,PageView>) {
   for(const view of views.values()) {
@@ -29,6 +33,8 @@ function finishOpen(accept:boolean) {
     for(const source of stage.sources)releaseSource(source.url,source.thumb)
     return
   }
+  install(stage.layers)
+  pluginData=stage.plugins
   dropPages(mangaViews)
   unregisterMangaFiles()
   for(const [id,view] of stage.pages){
@@ -141,7 +147,12 @@ function preview(v: HTMLVideoElement, url: string, at: number, end: number, mute
 }
 
 export const media = {
-  finishOpen, hasLayers:()=>false, probe, preview, forget, shareable, share,
+  studio(json:string){return studio(JSON.parse(json),mangaViews,files)},
+  detachPanel:(id:string)=>{for(const t of layers.tracks)if(t.panel===id){t.panel='';t.gain=0}},
+  cueLocked:(id:string)=>layers.locked.includes(id),
+  cueHidden:(id:string)=>layers.hidden.includes(id),
+  layerDuration:()=>lengthOf(layers.tracks.filter(t=>!t.panel)),
+  finishOpen, hasLayers:()=>layers.library.size>0, probe, preview, forget, shareable, share,
   async importManga(filesIn:File[]) {
     const pages=[]
     for(const file of filesIn) {
@@ -201,7 +212,14 @@ export const media = {
     const xs=segments(columnGutters,xGap,width)
     const cells:[number,number,number,number][]=[]
     for(const [top,bottom] of ys) {
-      const local=xs.filter(([left,right])=>right-left>=width*.08)
+      const local=segments(Array.from({length:width},(_,x)=>{
+        let light=0
+        for(let y=top;y<bottom;y++){
+          const i=(y*width+x)*4
+          if(rgba[i]*.2126+rgba[i+1]*.7152+rgba[i+2]*.0722>=brightness*255)light++
+        }
+        return light>=(bottom-top)*.94
+      }),xGap,width).filter(([left,right])=>right-left>=width*.08)
       if(local.length>1){for(const [left,right] of local)cells.push([left,top,right,bottom])}
       else cells.push([xs.length?xs[0][0]:0,top,xs.length?xs[xs.length-1][1]:width,bottom])
     }
@@ -218,6 +236,7 @@ export const media = {
   async saveProject(json:string) {
     try {
       const p=JSON.parse(json)
+      p.projectMetadata.plugins=pluginData
       const {project,files:assets}=await createProject({...p,mangaPages:p.mangaData?.pages})
       return remember(await writeProject(project,assets))
     } catch(e) { throw String(e) }
@@ -225,7 +244,7 @@ export const media = {
   async openProject(file:File) {
     try {
     const {project,assets}=await readProject(file)
-    const stage:Staged={sources:[],pages:new Map(),assets}
+    const stage:Staged={layers:await restore(project,assets),plugins:project.plugins,sources:[],pages:new Map(),assets}
     pending=stage
     for(const asset of project.assets) {
       const sourceFile=assets.get(asset.id)!
@@ -242,12 +261,17 @@ export const media = {
     ((navigator as Navigator & {deviceMemory?:number}).deviceMemory ?? 8) <= 4,
   async render(json: string) {
     controller = new AbortController()
-    try { return remember(await encode(JSON.parse(json), files, controller.signal)) }
+    try {
+      const plan=JSON.parse(json)
+      if(plan.pages)plan.mangaScenes=scenesFor(plan.pages,mangaViews)
+      return remember(await encode(plan, files, controller.signal))
+    }
     catch (e) { throw controller.signal.aborted ? '' : String(e) }
     finally { controller = undefined }
   },
   cancel() { controller?.abort() },
   clear() {
+    install(empty());pluginData={}
     for (const url of files.keys()) URL.revokeObjectURL(url)
     for (const image of thumbnails) URL.revokeObjectURL(image)
     thumbnails.clear()

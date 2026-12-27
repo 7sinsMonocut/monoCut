@@ -1,0 +1,95 @@
+import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
+import type { Project, ProjectAsset, TextCue } from './project'
+
+export type Kind='audio'|'overlay'|'font'
+export interface Layer {
+  id:string; assetId:string; start:number; from:number; to:number; gain:number
+  panel:string; locked:boolean; x:number; y:number; width:number; opacity:number; fade:number
+}
+export interface LibraryItem { file:File; kind:Kind; duration:number; face?:FontFace }
+export type Style=Pick<TextCue,'fontFamily'|'fontSize'|'alignment'|'color'|'positionX'|'positionY'|'maxWidth'|'background'|'outline'>
+export interface Layers {
+  version:1; tracks:Layer[]; visual:'off'|'wave'|'spectrum'|'pulse'
+  blur:number; captions:boolean; karaoke:boolean; styles:{name:string;style:Style}[]
+  locked:string[]; hidden:string[]; library:Map<string,LibraryItem>
+}
+export function empty():Layers {
+  return {version:1,tracks:[],visual:'off',blur:0,captions:true,karaoke:false,styles:[],locked:[],hidden:[],library:new Map()}
+}
+export let layers=empty()
+export function install(next:Layers) {
+  for(const item of layers.library.values())if(item.face)document.fonts.delete(item.face)
+  layers=next
+  for(const item of layers.library.values())if(item.face)document.fonts.add(item.face)
+}
+export function openInput(file:File){return new Input({formats:ALL_FORMATS,source:new BlobSource(file)})}
+export async function addFile(data:Layers,file:File,kind:Kind,start=0,id:string=crypto.randomUUID(),restore=false) {
+  if(kind==='font'){
+    if(file.size>16*1024*1024||!/^[-a-z0-9]{1,80}$/i.test(id))throw Error('Choose a font under 16 MiB.')
+    const face=await new FontFace('mc-'+id,await file.arrayBuffer()).load()
+    data.library.set(id,{file,face,kind,duration:0})
+    return
+  }
+  const source=openInput(file)
+  try{
+    const track=kind==='audio'?await source.getPrimaryAudioTrack():await source.getPrimaryVideoTrack()
+    if(!track || !(await track.canDecode()))throw Error('Cannot decode '+file.name)
+    const duration=Math.round((await track.computeDuration()-await track.getFirstTimestamp())*1000)
+    if(!Number.isSafeInteger(duration)||duration<1)throw Error('Unknown duration for '+file.name)
+    data.library.set(id,{file,kind,duration})
+    if(!restore){
+      const layer:Layer={id:crypto.randomUUID(),assetId:id,start,from:0,to:duration,gain:kind==='audio'?1:0,panel:'',locked:false,x:50,y:50,width:50,opacity:1,fade:0}
+      data.tracks.push(layer)
+      return layer
+    }
+  }finally{source.dispose()}
+}
+export function validateLayers(data:Layers) {
+  const valid=(x:number,l:number,h:number)=>Number.isFinite(x)&&x>=l&&x<=h
+  const ids=new Set<string>()
+  if(data.version!==1||!Array.isArray(data.tracks)||data.tracks.length>10000||!valid(data.blur,0,64)
+    ||!['off','wave','spectrum','pulse'].includes(data.visual)||typeof data.captions!=='boolean'||typeof data.karaoke!=='boolean'
+    ||![data.locked,data.hidden].every(a=>Array.isArray(a)&&a.every(x=>typeof x==='string'))
+    ||!Array.isArray(data.styles)||data.styles.length>200)throw Error('Invalid mix settings.')
+  for(const t of data.tracks){
+    const item=data.library.get(t.assetId)
+    if(!item||item.kind==='font'||typeof t.id!=='string'||!t.id||ids.has(t.id)||typeof t.panel!=='string'||typeof t.locked!=='boolean'||
+      ![t.from,t.to,t.start,t.fade].every(Number.isSafeInteger)||!valid(t.start,0,86400000)||!valid(t.from,0,t.to-1)||t.to>item.duration||
+      !valid(t.gain,0,2)||!valid(t.x,0,100)||!valid(t.y,0,100)||!valid(t.width,1,200)||!valid(t.opacity,0,1)||!valid(t.fade,0,60000))throw Error('Invalid or missing layer media.')
+    ids.add(t.id)
+  }
+}
+export async function restore(project:Project,assets:Map<string,File>){
+  const raw=project.plugins['studio']
+  const data:Layers={...empty(),...(raw as Partial<Layers>??{}),library:new Map()}
+  for(const a of project.assets)if(a.kind==='audio'||a.kind==='overlay'||a.kind==='font'){
+    await addFile(data,assets.get(a.id)!,a.kind,0,a.id,true)
+  }
+  validateLayers(data)
+  return data
+}
+export async function pack(assets:ProjectAsset[],files:Map<string,File>,plugins:Record<string,unknown>){
+  validateLayers(layers)
+  const {library,...settings}=layers
+  plugins.studio=settings
+  for(const [id,item] of library){
+    const file=item.file
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('')
+    assets.push({id,name:file.name,kind:item.kind,durationMs:item.duration,path:'layers/'+id,size:file.size,sha256:hash})
+    files.set(id,file)
+  }
+}
+export function tracksFor(data:Layers,scenes:{id:string;durationMs:number}[]=[]){
+  const offset=new Map<string,number>()
+  let elapsed=0
+  for(const scene of scenes){
+    offset.set(scene.id,elapsed)
+    const voices=data.tracks.filter(t=>t.panel===scene.id)
+    if(voices.length)scene.durationMs=Math.max(100,...voices.map(t=>t.to-t.from))
+    elapsed+=scene.durationMs
+  }
+  return data.tracks.filter(t=>!t.panel||offset.has(t.panel)).map(t=>({...t,start:offset.get(t.panel)??t.start}))
+}
+export function lengthOf(tracks:Layer[]){
+  return tracks.reduce((end,t)=>Math.max(end,t.start+t.to-t.from),0)
+}
