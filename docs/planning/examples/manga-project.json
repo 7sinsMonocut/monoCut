@@ -40,7 +40,9 @@
       "title": "Opening",
       "number": "1",
       "language": "en",
-      "sourcePageIds": ["source-chapter-1-page-1"],
+      "sourcePageIds": [
+        "source-chapter-1-page-1"
+      ],
       "downloaded": true,
       "readingMode": "vertical",
       "attributionUrl": "https://mangadex.org/"
@@ -54,7 +56,24 @@
       "readingOrder": 1,
       "shape": {
         "type": "polygon",
-        "points": [[0.12, 0.04], [0.88, 0.04], [0.91, 0.38], [0.08, 0.4]]
+        "points": [
+          [
+            0.12,
+            0.04
+          ],
+          [
+            0.88,
+            0.04
+          ],
+          [
+            0.91,
+            0.38
+          ],
+          [
+            0.08,
+            0.4
+          ]
+        ]
       },
       "detection": {
         "method": "gutter-suggestion",
@@ -75,23 +94,31 @@
       "motionKeyframes": [
         {
           "timeMs": 0,
-          "center": [0.5, 0.22],
+          "center": [
+            0.5,
+            0.22
+          ],
           "scale": 1.1,
           "rotationDegrees": 0,
           "opacity": 1
         },
         {
           "timeMs": 11000,
-          "center": [0.5, 0.22],
+          "center": [
+            0.5,
+            0.22
+          ],
           "scale": 1.18,
           "rotationDegrees": 0,
           "opacity": 1
         }
       ],
       "layout": {
+        "composition": "focusCard",
         "preset": "focus",
         "background": {
-          "source": "active-panel",
+          "enabled": true,
+          "source": "same-panel",
           "fit": "fill",
           "blurRadius": 28,
           "brightness": 0.74
@@ -111,7 +138,9 @@
       "text": "An editable narration line for this panel.",
       "language": "en",
       "speakerId": "narrator",
-      "panelIds": ["panel-1"],
+      "panelIds": [
+        "panel-1"
+      ],
       "audioSegments": [
         {
           "sourceId": "narration-audio-1",
@@ -141,9 +170,19 @@
       "lineHeight": 1.2,
       "alignment": "center",
       "fill": "#FFFFFF",
-      "outline": {"color": "#000000", "width": 0.004},
-      "shadow": {"blur": 0.006, "offsetY": 0.003},
-      "background": {"color": "#000000", "opacity": 0.45, "padding": 0.02}
+      "outline": {
+        "color": "#000000",
+        "width": 0.004
+      },
+      "shadow": {
+        "blur": 0.006,
+        "offsetY": 0.003
+      },
+      "background": {
+        "color": "#000000",
+        "opacity": 0.45,
+        "padding": 0.02
+      }
     }
   ],
   "exportSettings": {
@@ -155,8 +194,15 @@
   "plugins": {
     "monocut.manga-recap": {
       "version": "0.3.0",
-      "activeChapterIds": ["chapter-1"],
+      "activeChapterIds": [
+        "chapter-1"
+      ],
       "sourceDownloadConsent": true
     }
+  },
+  "mangaWorkspace": {
+    "sourceView": "panelCards",
+    "sourceBrowserVisible": false,
+    "activeChapterId": "chapter-1"
   }
 }

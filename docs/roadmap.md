@@ -26,7 +26,7 @@ The release should let one person send a project to a second person, who can ope
 
 | Release | Module | What becomes possible |
 | --- | --- | --- |
-| v0.3 | **Plugin 2 — Manga Recap core** | Import local pages in vertical-scroll or page-spread mode, propose editable panels, build a keyframable sequence, and attach written narration cues. |
+| v0.3 | **Plugin 2 — Manga Recap core** | Import local pages, switch among source-strip and panel-card views, propose editable panels, build scroll, focus-card or free-layout compositions, and attach written narration cues. |
 | v0.3.1 | Manga provider adapters | Search or paste a URL and list chapters where each provider offers an authorized download route. Keep manual local import available. |
 | v0.3.2 | Text overlays and fonts | Add timed titles, labels and dialogue. Load local fonts and reuse named styles. |
 | v0.3.3 | Subtitle track | Enter timed captions, import and export SRT or WebVTT, and burn captions into video. |

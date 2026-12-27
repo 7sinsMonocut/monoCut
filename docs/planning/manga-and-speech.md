@@ -22,6 +22,8 @@ I sampled the [2 h 32 min reference video](https://www.youtube.com/watch?v=OggDQ
 
 The user flow starts with a search or a pasted link. A source adapter returns available series and chapters. The user chooses one or more chapters and downloads them through an authorized route. The project records the source and chapter details alongside the downloaded pages. The editor keeps a local content copy so an offline project does not depend on the source website remaining available.
 
+**The source view and the video composition are separate choices.** A long vertical strip is one way to inspect and navigate source pages. Users can collapse or hide it and work with detected panel cards instead. The final video can be a simple scroll, a focused panel over a blurred copy of itself, a stack, a crop animation, or a custom composition. No project or preset should force one way to view or use the pages.
+
 ### 1. Find and select
 
 - Search a supported provider or paste a series or chapter URL. Show provider, title, language, chapter number, page count, availability and attribution before download.
@@ -31,10 +33,11 @@ The user flow starts with a search or a pasted link. A source adapter returns av
 
 ### 2. Organize source pages
 
-A chapter has ordered source pages. The user chooses a **Vertical scroll** view or **Page spread** view. Keep the original page files separate from detected panels.
+A chapter has ordered source pages. The source browser offers **Vertical scroll**, **Page spread**, and **Panel cards** views. The first two help inspect the original pages. Panel cards provide an overview of detected regions. The user can hide or collapse the browser and keep working from the panel list or timeline. Keep original page files separate from detected panels.
 
 - **Vertical scroll** puts the source pages on one continuous, vertically scrollable canvas. Preserve the reading order and page boundaries. Let the user scroll, zoom, place markers and scrub through a tall chapter without making one enormous bitmap.
-- **Page spread** shows one or two source pages at a time. Track left-to-right or right-to-left reading order, including the separate ordering of pages and panels.
+- **Page spread** shows one or two source pages at a time. Track left-to-right or right-to-left reading order, including separate page and panel ordering.
+- **Panel cards** show adjustable thumbnails, numbers, narration status and duration. Filter or reorder cards, select many for a preset, and show their source-page context on demand. The strip and card view can be toggled independently of the output layout.
 - Use virtualized pages and a bounded decoded-image cache. Project history stores references and coordinates, never another copy of the page pixels.
 - Display download and local storage size before packaging. Track each file by stable ID, byte length and content digest so the project can check that a relink is correct.
 
@@ -50,13 +53,24 @@ Offer detection for both vertical-scroll and page-spread material. First create 
 
 Crop shapes include **Rectangle**, **Square**, **Circle** and **Custom polygon**. Fit and fill behaviour, feather, border, rotation and the custom points remain editable. A circle can be a display mask while preserving the entire page source underneath. Export the shape with a correctly masked transparent foreground.
 
-### 4. Build a keyframed sequence
+### 4. Build a flexible composition
 
-Each approved panel can become a normal still clip on the video timeline. A manga sequence uses the same clip and effect types as ordinary editing.
+Each approved panel can become a normal still clip on the video timeline. A manga sequence uses the same clip and effect types as ordinary editing. The user can start from a preset or make a blank custom composition. Changing source browser visibility does not change the composition or timeline.
+
+| Preset | Result | Starting point |
+| --- | --- | --- |
+| **Focus card** | A sharp panel over the same image enlarged, blurred and darkened to fill the frame, with a soft shadow under the panel. | The prominent look in the reference video. |
+| **Simple scroll** | A smooth move down a Webtoon strip or through a page. | One scroll position and zoom curve across selected pages. |
+| **Page view** | One whole page or a two-page spread fitted to the canvas. | Keep page layout visible without selecting panel crops. |
+| **Panel sequence** | One panel at a time, with an optional fill, focus or detail crop. | Follow narration markers or reading order. |
+| **Stack** | Multiple sharp panels, shifted or dimmed as new panels arrive. | Overlap, entry direction and previous-panel dimming. |
+| **Free layout** | Arrange, mask, crop, layer and keyframe any selected panels. | Rectangle, square, circle or custom polygon masks. |
+
+The preset is only a starting point. Users can change the background source, turn blur off, replace it with a solid colour or another image, remove the shadow, change the shape, put multiple panels on screen or choose a different transition. Keep every result editable.
 
 - A selected panel has a timeline duration, clip start and end, crop shape, reading-order position and optional narration cue.
 - Add **Next panel** while narration plays. It creates a panel marker at the playhead. **Next focus** adds a new crop keyframe within the current panel. Review and drag either marker afterward.
-- Keyframe the chapter scroll position and zoom across the complete vertical strip. Keyframe a crop polygon or rectangle, position, scale, rotation, opacity and hold duration on an individual panel.
+- Keyframe chapter scroll position and zoom when using a continuous scroll composition. Keyframe a crop shape, position, scale, rotation, opacity and hold duration for an individual panel in any composition.
 - Apply presets for **Focus**, **Fill**, **Stack**, **Vertical reveal** and **Detail**. Presets add editable keyframes. A saved project keeps the actual values, so a recipient can adjust them without the Manga Recap plugin.
 - Allow one or more prior panels in a stack. Set entry direction, overlap, dimming and transition time. Keep effect distances relative to output size.
 - Preview all keyframes and cuts at the same frame times used by export. Make an edit to a panel update only dependent shots, thumbnails and narration markers.
@@ -85,7 +99,7 @@ The editor owns **Blur**. It works on an entire clip or on the background layer 
 
 | Layer | Suggested Focus preset | Editable parameters |
 | --- | --- | --- |
-| Background | Duplicate the active crop, fill the canvas, blur and darken | Fit, blur radius, brightness, opacity, source |
+| Background | Optional duplicate of the active panel crop, enlarged to fill the canvas, softly blurred and darkened | Enabled, source panel or page, fit, blur radius, brightness, opacity, tint |
 | Separation | Soft drop shadow behind the panel | Strength, softness and offset |
 | Foreground | Sharp panel fitted to 90% of frame height, constrained by available width | Crop, anchor, scale, rotation, margin, border |
 | Motion in v0.4 | Short eased slide with an optional slow push-in | Start and end framing, duration, easing and hold time |
@@ -106,7 +120,7 @@ Start with these three provider entries. Publish a download button only for a wo
 
 ### Acceptance example
 
-Use original test art in both vertical-scroll and page-spread layouts, with two narrow panels, one wide panel, a tall page and a panel split across two source files. Correct a deliberately wrong detection. Add square, circle and custom polygon crops, scroll keyframes and a detail keyframe. Import several narration files, review suggested panel matches and correct one. Align a supplied script and create one TTS line. Export landscape and portrait. Reopen the packaged project on another device with Manga Recap disabled. Confirm all panels, audio and keyframes still render, and scrolling 100 pages stays within the configured cache limit.
+Use original test art in vertical-scroll and page-spread source views. Hide the source browser and continue editing from panel cards. Create focus-card, simple-scroll, page-view and free-layout outputs from the same chapter. Toggle same-panel blur, change its strength and shadow, and export each layout. Correct an intentionally wrong detection. Add square, circle and custom polygon crops, a scroll keyframe and a detail keyframe. Import several narration files, review suggested panel matches and correct one. Align a supplied script and create one TTS line. Export landscape and portrait. Reopen the project on another device with the Manga Recap plugin disabled. Confirm every panel, composition, audio link and keyframe still renders. Verify that scrolling 100 source pages stays inside the configured cache limit.
 
 ## Narration and language modules
 
