@@ -1,6 +1,6 @@
 # monoCut release plan
 
-**Current release:** v0.1.0. **v0.2 development has started** with the portable project data model, archive module and transactional Agent Control core. The v0.2 release is not complete yet. Follow the acceptance checks below before treating either capability as a user feature. Version numbers after v0.2 describe a suggested order and can change with testing.
+**Current release:** v0.1.0. **v0.2 development is underway.** The portable project model, archive read/write, editor Open/Save/Close controls and transactional Agent Control core are implemented. A browser smoke check saves, closes and reopens a project. Cross-device archive checks, validation hardening and the Agent Control UI remain before v0.2 is ready. Version numbers after v0.2 describe a suggested order and can change with testing.
 
 ## Before starting v0.2
 

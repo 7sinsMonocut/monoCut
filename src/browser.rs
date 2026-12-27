@@ -18,11 +18,19 @@ extern "C" {
         eco: bool,
     );
     #[wasm_bindgen(js_namespace = media, catch)]
+    #[wasm_bindgen(js_name = saveProject)]
+    pub async fn save_project(plan: String) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch)]
+    #[wasm_bindgen(js_name = openProject)]
+    pub async fn open_project(file: File) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch)]
     pub async fn render(plan: String) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media)]
     pub fn cancel();
     #[wasm_bindgen(js_namespace = media)]
     pub fn clear();
+    #[wasm_bindgen(js_namespace = media, js_name = releaseSource)]
+    pub fn release_source(url: &str, thumb: &str);
     #[wasm_bindgen(js_namespace = media)]
     pub fn economical() -> bool;
     #[wasm_bindgen(js_namespace = media)]
@@ -37,6 +45,7 @@ extern "C" {
 
 #[derive(Deserialize)]
 pub struct Source {
+    pub id: String,
     pub name: String,
     pub sample: bool,
     pub url: String,

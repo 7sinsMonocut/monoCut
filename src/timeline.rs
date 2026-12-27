@@ -1,13 +1,15 @@
 //! Single-track, non-destructive edits. Times are integer milliseconds.
 //! Each clip owns the half-open interval [start, end) in its original file.
+use crate::project::fresh_id;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 pub const MIN_CLIP: u64 = 100;
 const HISTORY: usize = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
+    pub id: String,
     pub source: usize,
     pub start: u64,
     pub end: u64,
@@ -15,7 +17,7 @@ pub struct Clip {
 }
 
 impl Clip {
-    pub fn duration(self) -> u64 {
+    pub fn duration(&self) -> u64 {
         self.end - self.start
     }
 }
@@ -37,7 +39,7 @@ impl Track {
     }
 
     pub fn current(&self) -> Option<Clip> {
-        self.clips.get(self.selected).copied()
+        self.clips.get(self.selected).cloned()
     }
 
     pub fn source_time(&self) -> u64 {
@@ -79,6 +81,7 @@ impl Track {
                 return Err("Clips must be at least 0.1 seconds long.");
             }
             self.clips.push(Clip {
+                id: fresh_id("clip"),
                 source,
                 start: 0,
                 end,
@@ -92,7 +95,14 @@ impl Track {
             Edit::Split if self.can_split() => {
                 let t = self.source_time();
                 self.clips[i].end = t;
-                self.clips.insert(i + 1, Clip { start: t, ..c });
+                self.clips.insert(
+                    i + 1,
+                    Clip {
+                        id: fresh_id("clip"),
+                        start: t,
+                        ..c
+                    },
+                );
                 self.select(i + 1);
             }
             Edit::Split => return Err("Leave at least 0.1 seconds on both sides of the cut."),
@@ -109,7 +119,7 @@ impl Track {
                 self.position = self.offset(self.selected);
             }
             Edit::Duplicate => {
-                self.clips.insert(i + 1, c);
+                self.clips.insert(i + 1, c.clone());
                 self.select(i + 1);
             }
             Edit::Move(to) if to < self.clips.len() => {
@@ -143,6 +153,12 @@ pub struct Editor {
 }
 
 impl Editor {
+    pub fn replace_track(&mut self, track: Track) {
+        self.track = track;
+        self.past.clear();
+        self.future.clear();
+    }
+
     pub fn edit(&mut self, edit: Edit) -> Result<(), &'static str> {
         let before = self.track.clone();
         self.track.apply(edit)?;
@@ -194,6 +210,7 @@ mod tests {
         assert_eq!(
             e.track.current(),
             Some(Clip {
+                id: e.track.current().unwrap().id,
                 source: 2,
                 start: 2750,
                 end: 6000,

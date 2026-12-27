@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -12,6 +11,7 @@ pub const MAX_CLIPS: usize = 100_000;
 pub const MAX_NAME: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Asset {
     pub id: String,
     pub name: String,
@@ -23,6 +23,7 @@ pub struct Asset {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Clip {
     pub id: String,
     pub asset_id: String,
@@ -39,6 +40,7 @@ impl Clip {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Project {
     pub schema_version: u32,
     pub project_id: String,
@@ -47,6 +49,8 @@ pub struct Project {
     pub title: String,
     pub assets: Vec<Asset>,
     pub clips: Vec<Clip>,
+    #[serde(default)]
+    pub export_settings: serde_json::Value,
     #[serde(default)]
     pub plugins: serde_json::Value,
 }
@@ -60,6 +64,7 @@ impl Project {
             title: title.into(),
             assets: vec![],
             clips: vec![],
+            export_settings: serde_json::json!({}),
             plugins: serde_json::json!({}),
         }
     }
@@ -141,14 +146,20 @@ pub fn safe_archive_path(path: &str) -> bool {
 
 pub fn fresh_id(prefix: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let t = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
+    #[cfg(target_arch = "wasm32")]
+    let nonce = (js_sys::Math::random() * u64::MAX as f64) as u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    let nonce = {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64
+    };
     format!(
-        "{}-{:032x}-{:016x}",
+        "{}-{:016x}-{:016x}",
         prefix,
-        t,
+        nonce,
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
 }

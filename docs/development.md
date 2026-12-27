@@ -6,7 +6,7 @@
 | --- | --- |
 | `src/project.rs` | Versioned portable document schema, stable asset and clip IDs, validation and safe archive paths.
 | `src/agent.rs` | Project-level inspect, preview, transactional apply, revision checks, idempotent requests and batch undo. This core API is not connected to the editor UI yet.
-| `web/project.ts` | Streaming archive read/write, checksums and project validation. Save/Open controls and editor-state integration are the next step.
+| `web/project.ts` | Portable archive read/write, checksums and project validation.
 | `src/timeline.rs` | Integer millisecond source intervals, playhead mapping, edit validation, bounded undo and redo |
 | `src/settings.rs` | Defaults, validation, low-power policy and output dimensions |
 | `src/app.rs` | Yew component state, shortcuts, event routing, playback and export plans |
@@ -20,7 +20,7 @@
 
 The UI sends edits to the Rust editor. Each clip names a stable source index and a half-open interval in milliseconds. The end of one clip maps to the start of the next. Undo snapshots hold only metadata. A failed edit leaves history intact. A new successful edit discards redo history.
 
-Playback uses one video element and schedules boundary checks only while playing. Export snapshots the source ranges and settings. Frame indices are computed on a single clock across cuts to limit drift. Audio blocks are interleaved with video to respect encoder backpressure. Export does not redraw the timeline. Inputs and object URLs are released on finalization or project reset as appropriate.
+Playback uses one video element and schedules boundary checks only while playing. Project save packages each imported source once with the versioned timeline manifest and SHA-256 checksums. Opening validates the archive before rebuilding the editor state. Export snapshots the source ranges and settings. Frame indices are computed on a single clock across cuts to limit drift. Audio blocks are interleaved with video to respect encoder backpressure. Export does not redraw the timeline. Inputs and object URLs are released on finalization or project reset as appropriate.
 
 ## Development loop
 

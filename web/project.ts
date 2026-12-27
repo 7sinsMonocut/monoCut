@@ -7,25 +7,27 @@ export interface ProjectAsset {
   path: string
   size: number
   sha256: string
-  duration_ms: number
+  durationMs: number
 }
 export interface ProjectClip {
   id: string
-  asset_id: string
-  in_ms: number
-  out_ms: number
+  assetId: string
+  inMs: number
+  outMs: number
   muted: boolean
 }
 export interface Project {
-  schema_version: number
-  project_id: string
+  schemaVersion: number
+  projectId: string
   revision: number
   title: string
   assets: ProjectAsset[]
   clips: ProjectClip[]
+  exportSettings: Record<string, unknown>
   plugins: Record<string, unknown>
 }
 
+const sourceFiles = new Map<string,File>()
 const MAX_FILES = 10_000
 const MAX_PROJECT_BYTES = 2 * 1024 * 1024 * 1024
 const pathSafe = (path: string) => path.length > 0 && path.length <= 1024 &&
@@ -34,7 +36,7 @@ const pathSafe = (path: string) => path.length > 0 && path.length <= 1024 &&
 
 export function validateProject(value: unknown): asserts value is Project {
   const p = value as Project
-  if (!p || p.schema_version !== 1 || typeof p.project_id !== 'string' ||
+  if (!p || p.schemaVersion !== 1 || typeof p.projectId !== 'string' ||
       typeof p.title !== 'string' || !p.title.trim() || p.title.length > 256 ||
       !Array.isArray(p.assets) || !Array.isArray(p.clips) ||
       p.assets.length > MAX_FILES || p.clips.length > MAX_FILES * 10 ||
@@ -46,17 +48,17 @@ export function validateProject(value: unknown): asserts value is Project {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
       typeof a.name !== 'string' || !Number.isSafeInteger(a.size) || a.size <= 0 ||
       !/^[a-f0-9]{64}$/i.test(a.sha256) || !pathSafe(a.path) || paths.has(a.path) ||
-      !Number.isSafeInteger(a.duration_ms) || a.duration_ms < 0) {
+      !Number.isSafeInteger(a.durationMs) || a.durationMs < 0) {
       throw Error('Invalid or duplicate project asset.')
     }
     ids.add(a.id); paths.add(a.path)
   }
   const clipIds = new Set<string>()
   for (const c of p.clips) {
-    const a = p.assets.find(asset => asset.id === c.asset_id)
+    const a = p.assets.find(asset => asset.id === c.assetId)
     if (!c || typeof c.id !== 'string' || !c.id || clipIds.has(c.id) || !a ||
-      !Number.isSafeInteger(c.in_ms) || !Number.isSafeInteger(c.out_ms) ||
-      c.in_ms < 0 || c.out_ms <= c.in_ms || c.out_ms > a.duration_ms ||
+      !Number.isSafeInteger(c.inMs) || !Number.isSafeInteger(c.outMs) ||
+      c.inMs < 0 || c.outMs <= c.inMs || c.outMs > a.durationMs ||
       typeof c.muted !== 'boolean') throw Error('Invalid clip or missing asset reference.')
     clipIds.add(c.id)
   }
@@ -117,3 +119,36 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
     await reader.close()
   }
 }
+
+export async function createProject(payload: {
+  title:string
+  assets:{id:string;name:string;url:string;duration:number}[]
+  clips:{id:string;source:number;start:number;end:number;muted:boolean}[]
+  exportSettings:Record<string,unknown>
+  projectMetadata?:Pick<Project,'projectId'|'revision'|'plugins'>
+}): Promise<{project:Project; files:Map<string,File>}> {
+  const files=new Map<string,File>()
+  const assets:ProjectAsset[]=[]
+  for(const item of payload.assets) {
+    const file=sourceFiles.get(item.url)
+    if(!file) throw Error('Source file is no longer available: '+item.name)
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))]
+      .map(x=>x.toString(16).padStart(2,'0')).join('')
+    const ext=item.name.includes('.')?item.name.split('.').pop()!:'bin'
+    const path='media/'+item.id+'.'+ext.replace(/[^a-z0-9]/gi,'')
+    assets.push({id:item.id,name:item.name,path,size:file.size,sha256:hash,durationMs:item.duration})
+    files.set(item.id,file)
+  }
+  const metadata=payload.projectMetadata
+  const project:Project={
+    schemaVersion:1,projectId:metadata?.projectId || crypto.randomUUID(),revision:metadata?.revision || 0,title:payload.title,
+    assets,clips:payload.clips.map(c=>({id:c.id,assetId:payload.assets[c.source].id,inMs:c.start,outMs:c.end,muted:c.muted})),
+    exportSettings:payload.exportSettings,plugins:metadata?.plugins || {}
+  }
+  validateProject(project)
+  return {project,files}
+}
+
+export function registerSource(url:string,file:File){ sourceFiles.set(url,file) }
+export function unregisterSource(url:string){ sourceFiles.delete(url) }
+export function unregisterSources(){ sourceFiles.clear() }

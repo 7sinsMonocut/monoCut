@@ -596,6 +596,7 @@ name = "monocut"
 version = "0.1.0"
 dependencies = [
  "gloo-events 0.2.0",
+ "js-sys",
  "serde",
  "serde_json",
  "wasm-bindgen",

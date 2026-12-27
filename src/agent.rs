@@ -34,6 +34,7 @@ pub enum Command {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Batch {
     pub api_version: u32,
     pub project_id: String,
@@ -43,6 +44,7 @@ pub struct Batch {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub request_id: String,
     pub project_id: String,

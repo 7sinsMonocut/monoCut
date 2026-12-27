@@ -1,3 +1,4 @@
+import { createProject, writeProject, readProject, registerSource, unregisterSource, unregisterSources } from './project'
 import { remember, forget, shareable, share } from './save'
 import { encode } from './export'
 import sample from './stillwater.mp4?inline'
@@ -7,10 +8,19 @@ const thumbnails = new Set<string>()
 let controller: AbortController | undefined
 let animation = 0
 
-async function probe(file?: File) {
+function releaseSource(url:string,thumb:string) {
+  URL.revokeObjectURL(url)
+  URL.revokeObjectURL(thumb)
+  files.delete(url)
+  thumbnails.delete(thumb)
+  unregisterSource(url)
+}
+
+async function probe(file?: File, assetId?:string) {
   const isSample = !file
   if (!file) file = new File([await (await fetch(sample)).blob()], 'Stillwater.mp4', {type:'video/mp4'})
   const url = URL.createObjectURL(file)
+  const id = assetId || crypto.randomUUID()
   const v = document.createElement('video')
   v.muted = true
   v.playsInline = true
@@ -38,7 +48,8 @@ async function probe(file?: File) {
     const image = URL.createObjectURL(jpeg)
     thumbnails.add(image)
     files.set(url, file)
-    return JSON.stringify({ name: file.name, url, duration, width: v.videoWidth,
+    registerSource(url,file)
+    return JSON.stringify({ id, name: file.name, url, duration, width: v.videoWidth,
       height: v.videoHeight, thumb: image, sample: isSample })
   } catch (err) {
     URL.revokeObjectURL(url)
@@ -85,6 +96,30 @@ function preview(v: HTMLVideoElement, url: string, at: number, end: number, mute
 
 export const media = {
   probe, preview, forget, shareable, share,
+  releaseSource,
+  async saveProject(json:string) {
+    try {
+      const p=JSON.parse(json)
+      const {project,files:assets}=await createProject(p)
+      return remember(await writeProject(project,assets))
+    } catch(e) { throw String(e) }
+  },
+  async openProject(file:File) {
+    try {
+    const {project,assets}=await readProject(file)
+    const sources=[]
+    try {
+      for(const asset of project.assets) {
+        const meta=JSON.parse(await probe(assets.get(asset.id),asset.id))
+        sources.push(meta)
+      }
+    } catch(e) {
+      for(const source of sources) releaseSource(source.url,source.thumb)
+      throw e
+    }
+    return JSON.stringify({project,sources})
+    } catch(e) { throw String(e) }
+  },
   apple: () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent),
   economical: () => navigator.hardwareConcurrency <= 4 ||
     ((navigator as Navigator & {deviceMemory?:number}).deviceMemory ?? 8) <= 4,
@@ -99,6 +134,7 @@ export const media = {
     for (const url of files.keys()) URL.revokeObjectURL(url)
     for (const image of thumbnails) URL.revokeObjectURL(image)
     thumbnails.clear()
+    unregisterSources()
     files.clear()
   },
 }

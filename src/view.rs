@@ -46,6 +46,12 @@ impl App {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
                 })}/>
+            <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
+                onchange={link.callback(|e:Event| {
+                    let node=e.target_unchecked_into::<HtmlInputElement>();
+                    let file=node.files().and_then(|l|l.get(0));node.set_value("");
+                    file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
+                })}/>
             <header>
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
@@ -56,6 +62,10 @@ impl App {
                 {tool("Undo","undo",!self.editor.can_undo(),link.callback(|_|Msg::Undo))}
                 {tool("Redo","redo",!self.editor.can_redo(),link.callback(|_|Msg::Redo))}
                 <i class="divider"/>
+                <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save project"}</button>
+                <button class="text project-action" disabled={self.loading} onclick={{
+                    let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
+                }}>{"Open"}</button>
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
@@ -223,6 +233,8 @@ impl App {
             Panel::Settings => "Settings",
             Panel::Export => "Export video",
             Panel::Busy => "Exporting…",
+            Panel::Saving => "Saving project…",
+            Panel::Download if self.project_download => "Project ready",
             Panel::Download => "Video ready",
             Panel::Reset => "Start a new project?",
         };
@@ -241,8 +253,11 @@ impl App {
                 <p>{"Settings stay on this device. Closing the tab clears the project."}</p>
                 <button class="primary" onclick={link.callback(|_|Msg::Panel(None))}>{"Done"}</button>
             } else if panel==Panel::Reset {
-                <p>{"Clear this timeline, media and undo history? Your original files will stay on your device."}</p>
-                <button class="primary" onclick={link.callback(|_|Msg::Reset)}>{"Clear project"}</button>
+                <p>{"Close this project and clear its timeline and media from memory? Save a .monocut copy first if you want to reopen it later."}</p>
+                <button class="primary" onclick={link.callback(|_|Msg::Reset)}>{"Close project"}</button>
+            } else if panel==Panel::Saving {
+                <progress max="1" value="0"/>
+                <p>{"Packaging the project and its media files…"}</p>
             } else if panel==Panel::Busy {
                 <progress max="1" value="0"/>
                 <p>{"Keep this tab open until your video is ready."}</p>
@@ -252,7 +267,7 @@ impl App {
                 if crate::browser::shareable() {
                     <button class="subtle share" onclick={Callback::from({let name=filename.clone();move |_|crate::browser::share(&name)})}>{icon("upload")}{"Share or save"}</button>
                 }
-                <a class="primary" href={self.download.clone()} download={filename.clone()}>{icon("download")}{"Download video"}</a>
+                <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else {"Download video"}}</a>
             } else {
                 {select("Format",vec![("webm","WebM"),("mp4","MP4")],s.format.clone(),|s,v|s.format=v)}
                 {low_power}

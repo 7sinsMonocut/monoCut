@@ -26,7 +26,7 @@ The installers use an existing browser engine to keep download size and memory c
 3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
 4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.
 
-**Export before closing.** The timeline and original file handles live in memory for the current session. Only preferences persist.
+Use **Save project** to package the timeline and imported media into one portable `.monocut` file. **Open** restores that project, and **New project → Close project** clears the current media and timeline. Project contents stay on the device while saving and opening. Keep the archive to reopen the edit or share it with someone else.
 
 ## Older hardware
 
@@ -36,7 +36,7 @@ Preview uses one native video element. Exports decode selected ranges, reuse can
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The first release supports straight cuts, one video track, per-clip audio mute and 64 undo steps. It has no transitions, project files or background rendering.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, one video track, per-clip audio mute and 64 undo steps. The v0.2 development build adds portable project files; transitions and background rendering are not included yet.
 
 ## Build from source
 

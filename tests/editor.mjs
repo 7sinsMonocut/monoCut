@@ -51,7 +51,7 @@ try {
   }
 
   await page.goto(pathToFileURL(resolve('dist/monoCut.html')).href)
-  await page.locator('input[type=file]').setInputFiles([source('red',440,44100), source('blue',880,48000)])
+  await page.locator('input[type=file][accept^="video/"]').setInputFiles([source('red',440,44100), source('blue',880,48000)])
   await track.nth(1).waitFor()
   await trim('In seconds',0.25)
   await trim('Out seconds',1.25)

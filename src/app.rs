@@ -1,5 +1,6 @@
-use crate::browser::{cancel, clear, preview, probe, render, Source};
+use crate::browser::{cancel, clear, open_project, preview, probe, render, save_project, Source};
 use crate::{
+    project::Project,
     settings::Settings,
     timeline::{Edit, Editor},
 };
@@ -14,6 +15,7 @@ pub enum Panel {
     Settings,
     Export,
     Busy,
+    Saving,
     Download,
     Reset,
 }
@@ -40,6 +42,10 @@ pub enum Msg {
     Cancel,
     Finished(Result<String, String>),
     Reset,
+    SaveProject,
+    SaveFinished(Result<String, String>),
+    OpenProject(File),
+    ProjectOpened(Result<String, String>),
     Zoom(u32),
 }
 
@@ -48,8 +54,12 @@ pub struct App {
     pub sources: Vec<Source>,
     pub settings: Settings,
     pub title: String,
+    pub project_id: String,
+    pub project_revision: u64,
     pub player: NodeRef,
     pub picker: NodeRef,
+    pub project_picker: NodeRef,
+    pub project_download: bool,
     pub playing: bool,
     pub loading: bool,
     pub panel: Option<Panel>,
@@ -178,7 +188,11 @@ impl Component for App {
             sources: vec![],
             settings,
             title: "Untitled project".into(),
+            project_id: crate::project::fresh_id("project"),
+            project_revision: 0,
             picker: NodeRef::default(),
+            project_picker: NodeRef::default(),
+            project_download: false,
             player: NodeRef::default(),
             playing: false,
             loading: false,
@@ -195,12 +209,23 @@ impl Component for App {
         if self.panel.is_some()
             && !matches!(
                 msg,
-                Panel(_) | Cancel | Finished(_) | Config(_) | Export | Reset | Error(_)
+                Panel(_)
+                    | Cancel
+                    | Finished(_)
+                    | SaveFinished(_)
+                    | Config(_)
+                    | Export
+                    | Reset
+                    | Error(_)
             )
         {
             return false;
         }
-        if self.panel == Some(crate::app::Panel::Busy) && !matches!(msg, Cancel | Finished(_)) {
+        if matches!(
+            self.panel,
+            Some(crate::app::Panel::Busy | crate::app::Panel::Saving)
+        ) && !matches!(msg, Cancel | Finished(_) | SaveFinished(_))
+        {
             return false;
         }
         let track = &mut self.editor.track;
@@ -331,10 +356,149 @@ impl Component for App {
                     self.release_output();
                 }
             }
+            SaveProject => {
+                if self.sources.is_empty() {
+                    return false;
+                }
+                self.project_revision += 1;
+                let project_metadata = serde_json::json!({
+                    "projectId":self.project_id,
+                    "revision":self.project_revision
+                });
+                let mut payload = serde_json::json!({
+                    "title":self.title,
+                    "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration})).collect::<Vec<_>>(),
+                    "clips":self.editor.track.clips,"exportSettings":self.settings
+                });
+                if let Some(o) = payload.as_object_mut() {
+                    o.insert("projectMetadata".into(), project_metadata);
+                }
+                self.panel = Some(crate::app::Panel::Saving);
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let r = save_project(payload.to_string())
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|v| {
+                            v.as_string().unwrap_or_else(|| {
+                                js_sys::Reflect::get(&v, &JsValue::from_str("message"))
+                                    .ok()
+                                    .and_then(|m| m.as_string())
+                                    .unwrap_or_else(|| "Could not save project.".into())
+                            })
+                        });
+                    link.send_message(SaveFinished(r));
+                });
+                return true;
+            }
+            SaveFinished(Ok(url)) => {
+                self.release_output();
+                self.download = url;
+                self.project_download = true;
+                self.panel = Some(crate::app::Panel::Download);
+                return true;
+            }
+            SaveFinished(Err(e)) => {
+                self.error = e;
+                self.panel = None;
+                return true;
+            }
+            OpenProject(file) => {
+                self.loading = true;
+                self.error.clear();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = open_project(file)
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|v| v.as_string().unwrap_or("Could not open project.".into()));
+                    link.send_message(ProjectOpened(result));
+                });
+                return true;
+            }
+            ProjectOpened(Err(e)) => {
+                self.loading = false;
+                self.error = e;
+                return true;
+            }
+            ProjectOpened(Ok(json)) => {
+                #[derive(serde::Deserialize)]
+                struct Opened {
+                    project: Project,
+                    sources: Vec<Source>,
+                }
+                let opened: Opened = match serde_json::from_str(&json) {
+                    Ok(x) => x,
+                    Err(e) => {
+                        self.loading = false;
+                        self.error = e.to_string();
+                        return true;
+                    }
+                };
+                if let Err(e) = opened.project.validate() {
+                    self.loading = false;
+                    self.error = e;
+                    return true;
+                }
+                if opened.sources.len() != opened.project.assets.len()
+                    || opened
+                        .sources
+                        .iter()
+                        .zip(&opened.project.assets)
+                        .any(|(source, asset)| source.id != asset.id)
+                {
+                    self.loading = false;
+                    self.error = "Project media does not match its manifest.".into();
+                    return true;
+                }
+                for source in &self.sources {
+                    crate::browser::release_source(&source.url, &source.thumb);
+                }
+                let mut track = crate::timeline::Track::default();
+                for clip in &opened.project.clips {
+                    let Some(source) = opened
+                        .project
+                        .assets
+                        .iter()
+                        .position(|a| a.id == clip.asset_id)
+                    else {
+                        self.loading = false;
+                        self.error = "Missing project source.".into();
+                        return true;
+                    };
+                    track.clips.push(crate::timeline::Clip {
+                        id: clip.id.clone(),
+                        source,
+                        start: clip.in_ms,
+                        end: clip.out_ms,
+                        muted: clip.muted,
+                    });
+                }
+                self.editor.replace_track(track);
+                self.project_id = opened.project.project_id.clone();
+                self.project_revision = opened.project.revision;
+                self.sources = opened.sources;
+                self.title = opened.project.title;
+                if let Ok(s) = serde_json::from_value::<Settings>(opened.project.export_settings) {
+                    if s.valid() {
+                        self.settings = s;
+                    }
+                }
+                self.loading = false;
+                self.panel = None;
+                self.project_download = false;
+                self.release_output();
+                self.sync();
+                return true;
+            }
             Reset => {
                 self.editor = Editor::default();
                 self.sources.clear();
                 self.title = "Untitled project".into();
+                self.project_id = crate::project::fresh_id("project");
+                self.project_revision = 0;
+                self.project_download = false;
+                self.release_output();
                 self.zoom = 1;
                 self.panel = None;
                 clear();
@@ -362,6 +526,7 @@ impl Component for App {
                 return false;
             }
             Finished(Ok(url)) => {
+                self.project_download = false;
                 self.download = url;
                 self.panel = Some(crate::app::Panel::Download);
                 return true;
