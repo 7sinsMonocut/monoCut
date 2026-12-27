@@ -33,7 +33,11 @@ notices.add(packages.join('\n'))
 const licenses = [...notices].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')
 const offline = read('dist/index.html').replace('</body>', () => '<template id="licenses">'+licenses+'</template></body>')
 const branded = offline.replace('<meta name="theme-color"', `<meta name="application-version" content="${appVersion}">\n  <meta name="theme-color"`)
-for (const name of ['index.html','monoCut.html']) writeFileSync('dist/'+name,branded)
+// The single file carries its own icon, so it asks for nothing else wherever it is opened.
+const icon = (name, type) => `href="data:${type};base64,${readFileSync('docs/'+name).toString('base64')}"`
+const single = branded.replace('href="./icon-32.png"', icon('icon-32.png','image/png')).replace('href="./icon.svg"', icon('icon.svg','image/svg+xml')).replace(/\s*<link rel="apple-touch-icon"[^>]*>/, '')
+writeFileSync('dist/index.html',branded)
+writeFileSync('dist/monoCut.html',single)
 execFileSync(process.platform === 'win32' ? 'python' : 'python3',['scripts/icons.py'])
 mkdirSync('dist/site',{recursive:true})
 const site = branded.replace('</head>',`

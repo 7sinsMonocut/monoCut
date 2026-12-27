@@ -39,6 +39,7 @@ export const PROPS: Record<string, Prop> = {
   scale: prop('transform', 'Scale', 100, 1, 1000, 0.5, '%'),
   rotation: prop('transform', 'Rotation', 0, -3600, 3600, 0.5, '°'),
   opacity: prop('transform', 'Opacity', 100, 0, 100, 1, '%'),
+  backLight: prop('transform', 'Background brightness', 62, 0, 100, 1, '%'),
   cropL: prop('crop', 'Crop left', 0, 0, 95, 0.5, '%'),
   cropR: prop('crop', 'Crop right', 0, 0, 95, 0.5, '%'),
   cropT: prop('crop', 'Crop top', 0, 0, 95, 0.5, '%'),

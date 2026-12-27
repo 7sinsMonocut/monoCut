@@ -1,6 +1,6 @@
 // Cache the app shell only. Never cache imported media or exports.
 const prefix = 'monocut-' + self.registration.scope + '-'
-const cacheName = prefix + 'e26e9e90b8781966'
+const cacheName = prefix + '5036ac839fc089cf'
 const assets = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png']
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)))

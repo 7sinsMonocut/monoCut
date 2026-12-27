@@ -2,7 +2,7 @@
 
 The normal monoCut editor is self-contained. The desktop companion adds optional processing on your computer and online catalogue access. Extract the entire Local Tools zip, then run `python3 start.py` (Windows `py start.py`). On Linux a source install adds the `monocut-tools` command. Keep its terminal open while working. Save the project before stopping the server with Ctrl+C. Use the browser window the command opens.
 
-The server binds only to 127.0.0.1 on a temporary port. The editor passes a session token on each job. Settings and installed recipes belong to that browser origin, so re-enable plugins when you start a fresh session. Imported projects never turn on an agent connection. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
+The server binds only to 127.0.0.1 on a temporary port. The editor passes a session token on each job. Settings and installed recipes belong to that browser origin, so re-enable plugins when you start a fresh session. Imported projects never turn on an agent connection. The page itself opens without the token and holds nothing private. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
 
 ## Desktop dependencies
 
@@ -10,6 +10,17 @@ The server binds only to 127.0.0.1 on a temporary port. The editor passes a sess
 - OCR uses Tesseract. Install language packs separately. Use `eng`, `jpn` or another installed Tesseract code.
 - For local speech, install `faster-whisper==1.2.1` in the Python environment used to start the app. Set `MONOCUT_WHISPER` to a local CTranslate2 Whisper model directory or populate the faster-whisper small cache first. For example, provision the model once using `python3 -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"`. This step downloads roughly 0.5 GB. The editor itself loads only cached files. CPU inference uses INT8 and up to four threads.
 - Stereo mid/side splitting uses FFmpeg. Neural stems require a separate Demucs install and `MONOCUT_STEMS` pointing to a local Demucs repository with htdemucs weights and configuration. It can require several GB of memory.
+
+## Panel enlarger
+
+Manga recap can redraw small panels at twice the size before they go into the video. Open monoCut through Local Tools, go to the **Video** step and choose one. Nothing is downloaded until you do. The same setup runs from a terminal with `python3 upscale.py setup manga` or `python3 upscale.py setup anime`.
+
+| Enlarger | Good at | Licence |
+| --- | --- | --- |
+| [MangaJaNai](https://github.com/the-database/MangaJaNai) and IllustrationJaNai | Scanned manga. Keeps screentone, picks a model for the page height, and uses a separate one for color | CC BY-NC 4.0. **No commercial use** |
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) `realesr-animevideov3` | Clean, bold lines. Turns screentone into smooth gray. Small and fast | BSD 3-Clause. Any use |
+
+The models are not part of monoCut. Each download is checked against a known SHA-256. Everything goes into `~/.monocut/upscale`, which you can delete at any time. The first setup also installs PyTorch there, up to 6 GB with an NVIDIA card. Without a supported graphics card it runs on the processor and is much slower. Setup needs Python 3.11 or newer and uses [uv](https://docs.astral.sh/uv/) when it is installed.
 
 ## Speech and narration
 

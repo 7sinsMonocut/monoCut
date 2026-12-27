@@ -1,7 +1,21 @@
 // Pure analysis code, run directly in Node.
 import assert from 'node:assert/strict'
 import { Loudness, silences, beats, sceneCuts } from '../web/dsp.ts'
+import { framePanel } from '../web/framing.ts'
 const rate = 48000
+{
+  // Shown size in pixels on a 1920x1080 frame.
+  const shown = (w, h) => (framePanel(w, h, 1920, 1080).scale / 100) * Math.min(1920 / w, 1080 / h)
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.001, `${what}: ${a} instead of ${b}`)
+  near(shown(1000, 1500) * 1500, 1080 - 72, 'a tall panel keeps its top and bottom margin')
+  near(shown(1600, 400) * 1600, 1920 - 96, 'a wide panel keeps its side margins')
+  near(shown(200, 150), 3, 'a small panel is not stretched further')
+  near(shown(400, 300), 3, 'an enlarged small panel fills more')
+  near(shown(800, 520) * 800, Math.min((1920 - 96) * 0.95, (1008 / 520) * 800), 'a squarish panel')
+  assert.ok(framePanel(200, 150, 1920, 1080).stretch > 6)
+  // The same picture on a vertical frame is judged by its width.
+  near((framePanel(1000, 1000, 9, 16).scale / 100) * 1080, (1080 - 96) * 0.95, 'vertical')
+}
 const sine = (hz, amp, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => amp * Math.sin((2 * Math.PI * hz * i) / rate))
 {
   // EBU 3341: 1 kHz stereo at -23 dBFS reads -23 LUFS.

@@ -9,6 +9,7 @@ import { Loudness, matchGain, silences } from './dsp'
 import { job, sheet, type Job } from './jobs'
 import { addFile, layers, type Layer } from './layers'
 import { connected, local } from './local'
+import { framePanel, SOFT } from './framing'
 import type { Look } from './look'
 import { pdf, type PdfPage } from './pdf'
 import type { TextCue } from './project'
@@ -18,6 +19,7 @@ import {
 } from './story'
 import { findPanels, pageCuts, readingOrder, type Box, type Gray } from './strip'
 import { openThumbnail } from './thumbnail'
+import { enlarge, ENLARGERS, enlargers, install, type Enlarger } from './upscale'
 
 type Point = { x: number; y: number }
 interface Panel { id: string; pageId: string; order: number; polygon: Point[]; cropShape: string; state: string; confidence?: number }
@@ -37,8 +39,8 @@ interface RecapContext extends Context { title: string; manga: Manga; pages: Vie
 const STEPS = ['Pages', 'Panels', 'Script', 'Voice', 'Video', 'Publish'] as const
 const TAKE = 'Voice '
 const made = new Map<string, unknown>()
-const prefs: { frame: string; captions: boolean; motion: boolean; soft: boolean; pause: number; language: string; upload: boolean; voice: string } = {
-  frame: '16:9', captions: true, motion: true, soft: false, pause: 420, language: 'English', upload: true, voice: 'slt',
+const prefs: { frame: string; captions: boolean; moving: boolean; sharpen: '' | Enlarger; soft: boolean; pause: number; language: string; upload: boolean; voice: string } = {
+  frame: '16:9', captions: true, moving: false, sharpen: '', soft: false, pause: 420, language: 'English', upload: true, voice: 'slt',
   ...JSON.parse(localStorage.getItem('monocut.recap') || '{}'),
 }
 const keep = () => localStorage.setItem('monocut.recap', JSON.stringify(prefs))
@@ -62,6 +64,8 @@ async function gray(file: File, most = 480): Promise<{ g: Gray; w: number; h: nu
 }
 const jpeg = (canvas: HTMLCanvasElement, quality = 0.92) =>
   new Promise<Blob>((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(Error('This picture is too large for the browser.'))), 'image/jpeg', quality))
+const png = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(Error('This picture is too large for the browser.'))), 'image/png'))
 
 /** Webtoons are sliced at random heights. Join the slices and cut again between panels. */
 async function restitch(files: File[], j: Job) {
@@ -811,7 +815,8 @@ class Recap {
     main.append(
       select('Frame shape', prefs.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], remember('frame')),
       tick('Captions', prefs.captions, remember('captions')),
-      tick('Slow camera movement', prefs.motion, remember('motion')),
+      select('Panels', prefs.moving ? 'move' : 'still', [['still', 'Whole panel, still'], ['move', 'Slow zoom, tall panels scroll']], (v) => remember('moving')(v === 'move')),
+      this.sharpening(),
       tick('Soft change between panels', prefs.soft, remember('soft')),
       select('Pause between lines', String(prefs.pause), [['200', 'Short'], ['420', 'Natural'], ['800', 'Long']], (v) => remember('pause')(Number(v))),
       line,
@@ -820,6 +825,44 @@ class Recap {
     const make = button('Build the video', this.act(() => this.build()), true)
     make.classList.add('go')
     main.append(make)
+  }
+  /** The choice of enlarger, or how to get one. */
+  sharpening() {
+    const box = el('div')
+    const note = (text: string) => el('p', text)
+    if (!connected) {
+      box.append(note('Small panels can be redrawn sharp at twice the size by a manga model on your computer. Open monoCut through Local Tools to use it.'))
+      return box
+    }
+    const paint = (have: Record<Enlarger, boolean>) => {
+      const ready = ENLARGERS.filter((e) => have[e.id]),
+        info = note('')
+      const tell = () => (info.textContent = ENLARGERS.find((e) => e.id === prefs.sharpen)?.note ?? 'Panels that would look soft are redrawn at twice the size on this computer.')
+      if (prefs.sharpen && !have[prefs.sharpen]) prefs.sharpen = ''
+      box.replaceChildren()
+      if (ready.length)
+        box.append(select('Sharpen small panels', prefs.sharpen, [['', 'Off'], ...ready.map((e): [string, string] => [e.id, e.name])], (v) => ((prefs.sharpen = v as '' | Enlarger), keep(), tell())), info)
+      tell()
+      for (const e of ENLARGERS.filter((e) => !have[e.id])) {
+        const get = button(`Get ${e.name}`, this.act(async () => {
+          const now = await job(`Getting ${e.name}…`, (j) => {
+            j.report(0, 'This happens once and can take several minutes.')
+            return install(e.id, j.signal)
+          })
+          if (!now) return
+          prefs.sharpen = e.id
+          keep()
+          paint(now)
+          toast(e.name + ' is ready')
+        }))
+        const line = el('div', '', 'line')
+        line.append(get, el('span', `${e.note} Downloads ${e.size}${ready.length ? '' : ', plus up to 6 GB of shared software the first time'}.`))
+        box.append(line)
+      }
+    }
+    box.append(note('Looking for the panel enlarger…'))
+    void enlargers().then(paint, (e) => box.replaceChildren(note('The panel enlarger could not be checked: ' + (e?.message ?? e))))
+    return box
   }
   async build() {
     const codes = this.codes(), reply = this.reply(), list = groups(codes.map((c) => c.code), reply), takes = this.takes()
@@ -831,6 +874,7 @@ class Recap {
       let at = 0, n = 0
       const count = list.reduce((s, g) => s + g.pictures.length, 0)
       const meter = new Loudness()
+      const cut = await this.cut(list.flatMap((g) => g.pictures).map((code) => codes.find((c) => c.code === code)!), fw, fh, probe, j)
       for (const [gi, g] of list.entries()) {
         const text = reply.lines.get(g.code)!, take = takes.get(g.code), last = gi === list.length - 1
         const spoken = take?.duration ?? readingMs(text)
@@ -839,15 +883,12 @@ class Recap {
         let used = 0
         for (const [i, code] of g.pictures.entries()) {
           j.signal.throwIfAborted()
-          j.report((n / count) * 0.8, `Panel ${++n} of ${count}`)
-          const { panel, page } = codes.find((c) => c.code === code)!
-          const key = page.assetId + JSON.stringify(this.box(panel).map((v) => Math.round(v * 1e4)))
-          if (!made.has(key) || !this.files.has((made.get(key) as { url: string }).url)) made.set(key, JSON.parse(await probe(new File([await jpeg(await this.crop(panel, page))], code + '.jpg', { type: 'image/jpeg' }))))
-          const source = made.get(key) as { width: number; height: number }
+          j.report(0.6 + (n / count) * 0.2, `Panel ${++n} of ${count}`)
+          const source = cut.get(code)!
           let index = sources.indexOf(source)
           if (index < 0) index = sources.push(source) - 1
           const end = i === g.pictures.length - 1 ? span : Math.round((span * (i + 1)) / g.pictures.length)
-          clips.push({ source: index, start: 0, end: end - used, muted: false, speed: 1, look: this.camera(source.width / source.height / (fw / fh), end - used, clips.length) })
+          clips.push({ source: index, start: 0, end: end - used, muted: false, speed: 1, look: this.camera(source.width, source.height, fw, fh, end - used, clips.length) })
           used = end
         }
         if (take) {
@@ -891,17 +932,41 @@ class Recap {
     this.show(5)
     toast('The video is on the timeline')
   }
-  camera(ratio: number, length: number, i: number): Look {
-    const s: Look['s'] = { fit: 'blur' }
+  /** Cut out every panel that is used, and redraw the ones that would look soft. */
+  async cut(used: { code: string; panel: Panel; page: Page }[], fw: number, fh: number, probe: (f: File) => Promise<string>, j: Job) {
+    type Source = { url: string; width: number; height: number }
+    const out = new Map<string, Source>(), soft: { code: string; key: string; image: Blob; height: number }[] = []
+    const add = async (key: string, code: string, image: Blob) => made.set(key, JSON.parse(await probe(new File([image], code + '.jpg', { type: 'image/jpeg' }))))
+    const keys = new Map<string, string>(), model = connected ? prefs.sharpen : ''
+    for (const [i, { code, panel, page }] of used.entries()) {
+      j.signal.throwIfAborted()
+      j.report((i / used.length) * 0.2, `Cutting out panel ${i + 1} of ${used.length}`)
+      const [, , w, h] = this.box(panel),
+        small = !!model && framePanel(w * page.width, h * page.height, fw, fh).stretch > SOFT
+      const key = page.assetId + JSON.stringify(this.box(panel).map((v) => Math.round(v * 1e4))) + (small ? model : '')
+      keys.set(code, key)
+      if (made.has(key) && this.files.has((made.get(key) as Source).url)) continue
+      const canvas = await this.crop(panel, page)
+      if (small) soft.push({ code, key, height: page.height, image: await png(canvas) })
+      else await add(key, code, await jpeg(canvas))
+    }
+    if (soft.length) {
+      const big = await enlarge(model as Enlarger, soft, j.signal, (n) => j.report(0.2 + (n / soft.length) * 0.4, `Sharpening ${soft.length} small panels, ${n} done`))
+      for (const [i, s] of soft.entries()) await add(s.key, s.code, big[i])
+    }
+    for (const [code, key] of keys) out.set(code, made.get(key) as Source)
+    return out
+  }
+  camera(w: number, h: number, fw: number, fh: number, length: number, i: number): Look {
+    const s: Look['s'] = { fit: 'blur' }, ratio = w / h / (fw / fh)
     if (prefs.soft && i) s.trans = 'dissolve'
     const v: Look['v'] = prefs.soft && i ? { transMs: 250 } : {}
+    if (!prefs.moving) return { s, v: { ...v, scale: Math.round(framePanel(w, h, fw, fh).scale * 100) / 100, backLight: 42 } }
     if (ratio < 0.5) {
       // A tall panel fills more of the width and is read from top to bottom.
       const scale = Math.min(300, (55 / ratio)), half = scale / 2
-      if (!prefs.motion) return { s, v: { ...v, scale: 96 } }
       return { s, v: { ...v, scale }, k: { y: [{ t: Math.round(length * 0.08), v: half + 3, e: 'smooth' }, { t: Math.round(length * 0.92), v: 97 - half, e: 'smooth' }] } }
     }
-    if (!prefs.motion) return { s, v: { ...v, scale: 92 } }
     const [a, b] = i % 2 ? [97, 91] : [91, 97]
     return { s, v, k: { scale: [{ t: 0, v: a, e: 'linear' }, { t: length, v: b, e: 'linear' }] } }
   }

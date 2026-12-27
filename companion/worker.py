@@ -110,6 +110,13 @@ def work(task, opts):
         return None
     if task in ("transcribe", "align"):
         return speech(task, opts, profile or {})
+    if task.startswith("upscale"):
+        import upscale
+        if task == "upscale-state":
+            return upscale.state()
+        if task == "upscale-setup":
+            return upscale.setup(opts.get("model"))
+        return upscale.job(opts)
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

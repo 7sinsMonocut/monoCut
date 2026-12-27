@@ -66,9 +66,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(value)
 
     def do_GET(self):
-        if (self.headers.get("Host") != HOST or self.path != "/" or
-                self.headers.get("X-MonoCut") != TOKEN):
-
+        # The page itself holds nothing private, and a browser cannot send the token when it opens one.
+        # Every job below still needs it.
+        if self.headers.get("Host") != HOST or self.path != "/":
             return self.send_error(404)
         return self.respond(EDITOR, mime="text/html;charset=utf-8")
 
@@ -143,7 +143,8 @@ class Handler(BaseHTTPRequestHandler):
     def work(self, task, job, folder):
         size = content_length(self.headers, 512 * 1024**2)
         if size is None or size < 2 or task not in {
-            "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages"
+            "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages",
+            "upscale", "upscale-setup", "upscale-state"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))

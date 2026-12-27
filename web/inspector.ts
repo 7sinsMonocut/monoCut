@@ -344,11 +344,17 @@ function easing() {
   return all
 }
 
+function backLight() {
+  const slide = prop('backLight')
+  syncs.push(() => (slide.hidden = target().text('fit') !== 'blur'))
+  return slide
+}
 function transform(size = true) {
   section(
     'Position and size', [...group('transform'), 'flipX', 'flipY', 'fit'],
     prop('x'), prop('y'), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'),
     target() instanceof ClipTarget && style('Fit in frame', 'fit', [['contain', 'Show everything'], ['cover', 'Fill the frame'], ['blur', 'Blurred background'], ['stretch', 'Stretch']], 'contain'),
+    target() instanceof ClipTarget && backLight(),
     line(flag('Mirror', 'flipX'), flag('Flip', 'flipY')),
   )
 }

@@ -312,7 +312,7 @@ export class Renderer {
       const k = Math.max(W / frame.w, H / frame.h) * 1.1
       const n = Object.fromEntries(Object.entries(PROPS).map(([name, p]) => [name, p.def]))
       const back = this.effect(frame.image, Math.min(W, 640), (Math.min(W, 640) * frame.h) / frame.w, {
-        n: { ...n, blur: 60, brightness: 62 }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1],
+        n: { ...n, blur: 60, brightness: value(c.look, 'backLight', t) }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1],
       })
       if (back) {
         ctx.save()
