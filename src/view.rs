@@ -80,7 +80,7 @@ impl App {
         let link=ctx.link();
         let picker=self.project_picker.clone();
         let open=Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click());
-        html! {<main class="project-home">
+        html! {<main class="project-home" data-colors={self.settings.colors.clone()}>
             <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
@@ -149,7 +149,7 @@ impl App {
         looping.repeat = !looping.repeat;
         let (w, h) = self.size();
         html! {
-        <main class="editor" ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
+        <main class="editor" data-colors={self.settings.colors.clone()} ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
             <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.ttf,.otf,.woff,.woff2" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
@@ -331,6 +331,7 @@ impl App {
                 {low_power.clone()}
                 <label>{"Add imports to timeline"}<input type="checkbox" checked={s.append} onchange={link.callback(move |_|Msg::Config(append.clone()))}/></label>
                 <label>{"Autosave on this device"}<input type="checkbox" checked={s.autosave} onchange={link.callback({let mut s=s.clone();s.autosave = !s.autosave;move |_|Msg::Config(s.clone())})}/></label>
+                {select("Interface colors",vec![("","Blue"),("mono","Monochrome")],s.colors.clone(),|s,v|s.colors=v)}
                 {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
                 <label>{"Loop playback"}<input type="checkbox" checked={s.repeat} onchange={link.callback(move |_|Msg::Config(repeat.clone()))}/></label>
                 <h3>{"Plugins"}</h3>

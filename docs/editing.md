@@ -46,7 +46,7 @@ On a Mac use Command in place of Ctrl.
 
 ## Settings and keyframes
 
-Drag a slider or type a number. The diamond beside a setting adds a keyframe at the playhead. After that, every change at another time adds the next one, and the value moves between them. Choose the kind of movement under **Motion between keyframes**. **Previous key** and **Next key** jump between them.
+Drag a slider, drag the blue number sideways, or click the number to type. Hold **Shift** while dragging for ten times faster and **Ctrl** for ten times finer. Double-click a name to reset it. Each drag is one undo step. The diamond beside a setting adds a keyframe at the playhead. After that, every change at another time adds the next one, and the value moves between them. Choose the kind of movement under **Motion between keyframes**. **Previous key** and **Next key** jump between them.
 
 Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
 

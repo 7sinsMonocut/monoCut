@@ -1,6 +1,6 @@
 // The right-hand panel: everything about the selected item, applied live.
 import { emit } from './bus'
-import { el } from './controls'
+import { el, hot } from './controls'
 import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
@@ -36,6 +36,7 @@ function prop(name: string, label = PROPS[name].label, range?: [number, number])
     if (number.value && Number.isFinite(number.valueAsNumber)) target().set(name, number.valueAsNumber)
     number.blur()
   }
+  hot(number, ((range?.[1] ?? p.max) - (range?.[0] ?? p.min)) / 300, (v) => target().set(name, v))
   key.onclick = () => target().toggleKey(name)
   key.title = 'Add or remove a keyframe here. Set another value later to animate.'
   key.setAttribute('aria-label', 'Keyframe for ' + label)
@@ -107,6 +108,7 @@ function box(label: string, aria: string, get: () => number, set: (v: number) =>
     if (input.value && Number.isFinite(input.valueAsNumber)) set(input.valueAsNumber)
     refresh()
   }
+  hot(input, step >= 0.05 ? step / 5 : 0.02, set)
   line.append(el('span', label), input)
   syncs.push(() => {
     if (!busy(input)) input.value = get().toFixed(digits)
@@ -634,12 +636,18 @@ function signature(t: Target) {
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : [sequence().total > 0]
   return JSON.stringify([t.kind, t.id, extra, luts.size])
 }
+/** Show how far each slider is along its track. */
+function fill() {
+  for (const r of root?.querySelectorAll<HTMLInputElement>('.prop input[type=range]') ?? [])
+    r.style.setProperty('--at', ((r.valueAsNumber - Number(r.min)) / (Number(r.max) - Number(r.min))) * 100 + '%')
+}
 let frame = 0
 export function refresh() {
   if (frame) return
   frame = requestAnimationFrame(() => {
     frame = 0
     for (const sync of syncs) sync()
+    fill()
   })
 }
 export function inspector() {
@@ -667,5 +675,6 @@ export function inspector() {
   else if (t instanceof CueTarget) cuePanel(t)
   else masterPanel()
   for (const sync of syncs) sync()
+  fill()
   root.scrollTop = scroll
 }

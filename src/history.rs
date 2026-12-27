@@ -12,6 +12,7 @@ pub struct History<T> {
     future: Vec<T>,
     tag: String,
     at: f64,
+    held: bool,
 }
 
 impl<T: Default> Default for History<T> {
@@ -22,6 +23,7 @@ impl<T: Default> Default for History<T> {
             future: vec![],
             tag: String::new(),
             at: f64::NEG_INFINITY,
+            held: false,
         }
     }
 }
@@ -38,12 +40,21 @@ impl<T: Clone + PartialEq> History<T> {
         &self.current
     }
 
+    /// One press of the pointer is one step: a new press starts another, and a pause while
+    /// holding does not split it.
+    pub fn press(&mut self, down: bool) {
+        self.held = down;
+        if down {
+            self.tag.clear();
+        }
+    }
+
     /// Record a finished edit. An empty tag never merges with its neighbour.
     pub fn commit(&mut self, now: T, tag: &str, at: f64) -> bool {
         if now == self.current {
             return false;
         }
-        let merge = !tag.is_empty() && tag == self.tag && at - self.at < MERGE_MS;
+        let merge = !tag.is_empty() && tag == self.tag && (self.held || at - self.at < MERGE_MS);
         let before = std::mem::replace(&mut self.current, now);
         if !merge {
             if self.past.len() == LIMIT {
@@ -109,6 +120,23 @@ mod tests {
         h.commit(2, "text", 100.);
         h.commit(3, "text", 5000.);
         assert_eq!(h.undo(), Some(2));
+        assert_eq!(h.undo(), Some(0));
+    }
+
+    #[test]
+    fn each_drag_is_one_step() {
+        let mut h = History::default();
+        h.reset(0);
+        h.press(true);
+        h.commit(1, "opacity", 0.);
+        h.commit(2, "opacity", 5000.);
+        h.press(false);
+        // The last change of a drag can arrive just after the release.
+        h.commit(3, "opacity", 5050.);
+        h.press(true);
+        h.commit(4, "opacity", 5200.);
+        h.press(false);
+        assert_eq!(h.undo(), Some(3));
         assert_eq!(h.undo(), Some(0));
     }
 

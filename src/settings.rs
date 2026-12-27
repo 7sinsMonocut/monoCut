@@ -18,6 +18,8 @@ pub struct Settings {
     pub autosave: bool,
     /// Output frame: source, or a fixed ratio such as 9:16.
     pub frame: String,
+    /// "mono" for a gray interface, anything else for the usual colors.
+    pub colors: String,
 }
 
 pub const FRAMES: &[(&str, u32, u32)] = &[
@@ -44,6 +46,7 @@ impl Default for Settings {
             eco: false,
             plugins: BTreeMap::new(),
             frame: "source".into(),
+            colors: String::new(),
         }
     }
 }

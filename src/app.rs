@@ -187,6 +187,8 @@ pub enum Msg {
     Grab(Target, DragMode, f64, f64),
     PointerMove(f64, f64),
     PointerUp,
+    /// The pointer went down anywhere, or was let go.
+    Press(bool),
     Host(String),
     Cmd(&'static str),
     Shelf(&'static str),
@@ -279,6 +281,7 @@ pub struct App {
     _keys: EventListener,
     _pointer_move: EventListener,
     _pointer_up: EventListener,
+    _presses: Vec<EventListener>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -575,6 +578,7 @@ impl App {
         let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
         if let Some(settings) = export_settings.as_object_mut() {
             settings.remove("plugins");
+            settings.remove("colors");
         }
         serde_json::json!({
             "title": self.title,
@@ -829,6 +833,19 @@ impl Component for App {
         let pointer_up = EventListener::new(&web_sys::window().unwrap(), "pointerup", move |_| {
             link.send_message(Msg::PointerUp)
         });
+        // Seen before the controls act on it, so each drag or click is its own undo step.
+        let presses = [("pointerdown", true), ("pointerup", false), ("pointercancel", false), ("blur", false)]
+            .map(|(name, down)| {
+                let link = ctx.link().clone();
+                EventListener::new_with_options(
+                    &web_sys::window().unwrap(),
+                    name,
+                    // Without this, a field losing focus would look like the window losing it.
+                    if name == "blur" { EventListenerOptions::default() } else { EventListenerOptions::run_in_capture_phase() },
+                    move |_| link.send_message(Msg::Press(down)),
+                )
+            })
+            .into();
         let link = ctx.link().clone();
         let host = EventListener::new(&web_sys::window().unwrap(), "monocut", move |event| {
             if let Some(text) = event.unchecked_ref::<CustomEvent>().detail().as_string() {
@@ -906,6 +923,7 @@ impl Component for App {
             _keys: keys,
             _pointer_move: pointer_move,
             _pointer_up: pointer_up,
+            _presses: presses,
         }
     }
 
@@ -913,7 +931,7 @@ impl Component for App {
         use Msg::*;
         // Playback, scrolling and scrubbing never change the document.
         let passive = match &msg {
-            PointerMove(..) | Seek(_) | Menu(_) | Shelf(_)
+            PointerMove(..) | Press(_) | Seek(_) | Menu(_) | Shelf(_)
             | Step(_) | FrameStep(_) | Play | Locals(_) | Grab(..) => true,
             Host(m) => ["tick", "ended", "notice", "error", "seek", "select", "wheel", "refit", "scrolled"]
                 .iter()
@@ -1067,6 +1085,7 @@ impl App {
                     | Host(_)
                     | Cmd("check")
                     | PointerUp
+                    | Press(_)
                     | SyncProject
                     | ProjectOpened(_)
                     | Loaded(_)
@@ -1566,6 +1585,10 @@ impl App {
             Grab(target, mode, x, y) => return self.grab(target, mode, x, y),
             PointerMove(x, y) => return self.drag_to(x, y),
             PointerUp => return self.drop_item(),
+            Press(down) => {
+                self.history.press(down);
+                return false;
+            }
             Cmd(name) => return self.command(ctx, name),
             Shelf(name) => {
                 self.shelf = name;
@@ -2552,6 +2575,7 @@ impl App {
                 {
                     if s.valid() {
                         s.plugins = self.settings.plugins.clone();
+                        s.colors = self.settings.colors.clone();
                         self.settings = s;
                     }
                 }

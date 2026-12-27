@@ -87,3 +87,46 @@ export function toggle(list: string[], id: string, on: boolean) {
   if (on && !list.includes(id)) list.push(id)
   if (!on && list.includes(id)) list.splice(list.indexOf(id), 1)
 }
+
+/**
+ * Adobe-style number: drag it sideways to change it, click it to type.
+ * Shift is ten times faster and Ctrl ten times finer. `perPixel` is the change for one pixel.
+ */
+export function hot(input: HTMLInputElement, perPixel: number, set: (v: number) => void) {
+  input.classList.add('hot')
+  input.title = 'Drag sideways to change, or click to type'
+  input.addEventListener('pointerdown', (e) => {
+    if (e.button || document.activeElement === input || input.disabled) return
+    e.preventDefault()
+    const from = input.valueAsNumber || 0
+    let moved = 0,
+      last = e.clientX
+    const move = (m: PointerEvent) => {
+      const dx = m.clientX - last
+      last = m.clientX
+      moved += dx * (m.shiftKey ? 10 : m.ctrlKey || m.metaKey ? 0.1 : 1)
+      if (!input.dataset.drag && Math.abs(moved) < 3) return
+      input.dataset.drag = '1'
+      const step = perPixel >= 1 ? 1 : perPixel >= 0.1 ? 0.1 : 0.01
+      const v = Math.round((from + moved * perPixel) / step) * step
+      const low = input.min === '' ? -Infinity : Number(input.min),
+        high = input.max === '' ? Infinity : Number(input.max)
+      set(Math.max(low, Math.min(high, Number(v.toFixed(3)))))
+    }
+    const up = () => {
+      input.removeEventListener('pointermove', move)
+      input.removeEventListener('pointerup', up)
+      input.removeEventListener('pointercancel', up)
+      if (input.dataset.drag) delete input.dataset.drag
+      else {
+        input.focus()
+        input.select()
+      }
+    }
+    input.setPointerCapture(e.pointerId)
+    input.addEventListener('pointermove', move)
+    input.addEventListener('pointerup', up)
+    input.addEventListener('pointercancel', up)
+  })
+  return input
+}
