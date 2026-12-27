@@ -67,7 +67,7 @@ impl App {
                     file.map_or(Msg::Error("Choose an SRT or WebVTT subtitle file.".into()),Msg::ImportSubtitles)
                 })}/>
             <header>
-                <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true">
+                <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
                 </svg><strong>{"monoCut"}</strong></div>
                 <i class="divider"/>

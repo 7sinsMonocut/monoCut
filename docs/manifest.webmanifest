@@ -7,8 +7,8 @@
   "orientation": "any",
   "start_url": "./",
   "scope": "./",
-  "theme_color": "#111111",
-  "background_color": "#111111",
+  "theme_color": "#16161b",
+  "background_color": "#0e0e11",
   "categories": ["video", "productivity", "utilities"],
   "icons": [
     {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},

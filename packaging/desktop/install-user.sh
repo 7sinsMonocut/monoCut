@@ -11,9 +11,15 @@ install -m644 dist/icon-512.png "$app/icon.png"
 cat > "$HOME/.local/bin/monocut" <<'LAUNCH'
 #!/bin/sh
 app="${XDG_DATA_HOME:-$HOME/.local/share}/monoCut"
+profile="${XDG_CONFIG_HOME:-$HOME/.config}/monoCut/chrome"
+mkdir -p "$profile"
 for browser in google-chrome google-chrome-stable microsoft-edge chromium chromium-browser; do
     if command -v "$browser" >/dev/null 2>&1; then
-        exec "$browser" --user-data-dir="$app/chrome" --app="file://$app/index.html"
+        if [ ! -e "$profile/window-initialized" ]; then
+            : > "$profile/window-initialized"
+            exec "$browser" --user-data-dir="$profile" --force-dark-mode --start-maximized --app="file://$app/index.html"
+        fi
+        exec "$browser" --user-data-dir="$profile" --force-dark-mode --app="file://$app/index.html"
     fi
 done
 exec xdg-open "$app/index.html"
@@ -30,8 +36,9 @@ Terminal=false
 StartupNotify=true
 Categories=AudioVideo;Video;AudioVideoEditing;
 DESKTOP
+rm -f "$data/applications/monocut-tools.desktop"
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications"; fi
-echo "Installed monoCut in $app"
+echo "Installed monoCut in $app (first app window opens maximized; Chromium remembers later window state)"
 mkdir -p "$app/tools"
 install -m644 companion/*.py companion/*.json companion/README.md "$app/tools/"
 ln -sfn ../index.html "$app/tools/monoCut.html"
@@ -46,14 +53,3 @@ if [ ! -x "$interpreter" ]; then interpreter=python3; fi
 exec "$interpreter" "$tools/start.py"
 LAUNCH
 chmod 755 "$HOME/.local/bin/monocut-tools"
-cat > "$data/applications/monocut-tools.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=monoCut Local Tools
-Comment=Video editor with local voice, transcription, OCR and agent tools
-Exec="$HOME/.local/bin/monocut-tools"
-Icon=$app/icon.png
-Terminal=true
-Categories=AudioVideo;Video;AudioVideoEditing;
-DESKTOP
-if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications"; fi
