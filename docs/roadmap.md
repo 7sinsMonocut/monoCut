@@ -1,6 +1,6 @@
 # monoCut release plan
 
-**Proposal for the next releases.** These features are planned. The current release is v0.1.0. Version numbers after v0.2 describe a suggested order and can change with testing.
+**Current release:** v0.1.0. **v0.2 development has started** with the portable project data model, archive module and transactional Agent Control core. The v0.2 release is not complete yet. Follow the acceptance checks below before treating either capability as a user feature. Version numbers after v0.2 describe a suggested order and can change with testing.
 
 ## Before starting v0.2
 

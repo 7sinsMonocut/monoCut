@@ -4,6 +4,9 @@
 
 | Path | Responsibility |
 | --- | --- |
+| `src/project.rs` | Versioned portable document schema, stable asset and clip IDs, validation and safe archive paths.
+| `src/agent.rs` | Project-level inspect, preview, transactional apply, revision checks, idempotent requests and batch undo. This core API is not connected to the editor UI yet.
+| `web/project.ts` | Streaming archive read/write, checksums and project validation. Save/Open controls and editor-state integration are the next step.
 | `src/timeline.rs` | Integer millisecond source intervals, playhead mapping, edit validation, bounded undo and redo |
 | `src/settings.rs` | Defaults, validation, low-power policy and output dimensions |
 | `src/app.rs` | Yew component state, shortcuts, event routing, playback and export plans |

@@ -12,6 +12,7 @@
     "test": "cargo test && node tests/editor.mjs"
   },
   "dependencies": {
+    "@zip.js/zip.js": "^2.29.0",
     "mediabunny": "^1.66.8"
   },
   "devDependencies": {

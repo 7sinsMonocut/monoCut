@@ -1,0 +1,207 @@
+//! Portable, versioned document data. Asset bytes are stored once in the archive.
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub const SCHEMA_VERSION: u32 = 1;
+pub const MAX_ASSETS: usize = 10_000;
+pub const MAX_CLIPS: usize = 100_000;
+pub const MAX_NAME: usize = 256;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub name: String,
+    /// Canonical relative archive path such as media/a1.mp4.
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Clip {
+    pub id: String,
+    pub asset_id: String,
+    pub in_ms: u64,
+    pub out_ms: u64,
+    #[serde(default)]
+    pub muted: bool,
+}
+
+impl Clip {
+    pub fn duration_ms(&self) -> u64 {
+        self.out_ms - self.in_ms
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Project {
+    pub schema_version: u32,
+    pub project_id: String,
+    #[serde(default)]
+    pub revision: u64,
+    pub title: String,
+    pub assets: Vec<Asset>,
+    pub clips: Vec<Clip>,
+    #[serde(default)]
+    pub plugins: serde_json::Value,
+}
+
+impl Project {
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            project_id: fresh_id("project"),
+            revision: 0,
+            title: title.into(),
+            assets: vec![],
+            clips: vec![],
+            plugins: serde_json::json!({}),
+        }
+    }
+
+    pub fn duration_ms(&self) -> u64 {
+        self.clips.iter().map(Clip::duration_ms).sum()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.schema_version != SCHEMA_VERSION {
+            return Err(format!(
+                "Unsupported project version {}.",
+                self.schema_version
+            ));
+        }
+        if self.project_id.is_empty() || self.project_id.len() > 128 {
+            return Err("Invalid project ID.".into());
+        }
+        if self.title.trim().is_empty() || self.title.chars().count() > MAX_NAME {
+            return Err("Project name must contain 1 to 256 characters.".into());
+        }
+        if self.assets.len() > MAX_ASSETS || self.clips.len() > MAX_CLIPS {
+            return Err("Project exceeds supported asset or clip count.".into());
+        }
+        let mut ids = HashSet::new();
+        let mut paths = HashSet::new();
+        for asset in &self.assets {
+            if asset.id.is_empty() || !ids.insert(asset.id.as_str()) {
+                return Err("Asset IDs must be present and unique.".into());
+            }
+            if !safe_archive_path(&asset.path) || !paths.insert(asset.path.as_str()) {
+                return Err("Asset paths must be unique safe relative paths.".into());
+            }
+            if asset.size == 0
+                || asset.sha256.len() != 64
+                || !asset.sha256.bytes().all(|x| x.is_ascii_hexdigit())
+            {
+                return Err(format!("Asset {} has invalid size or SHA-256.", asset.id));
+            }
+        }
+        let assets: std::collections::HashMap<_, _> = self
+            .assets
+            .iter()
+            .map(|a| (a.id.as_str(), a.duration_ms))
+            .collect();
+        let mut clip_ids = HashSet::new();
+        for clip in &self.clips {
+            if clip.id.is_empty() || !clip_ids.insert(clip.id.as_str()) {
+                return Err("Clip IDs must be present and unique.".into());
+            }
+            let duration = assets
+                .get(clip.asset_id.as_str())
+                .ok_or_else(|| format!("Clip {} refers to a missing asset.", clip.id))?;
+            if clip.out_ms <= clip.in_ms || clip.out_ms > *duration {
+                return Err(format!("Clip {} has an invalid source range.", clip.id));
+            }
+        }
+        if !self.plugins.is_object() {
+            return Err("Plugin data must be a JSON object.".into());
+        }
+        Ok(())
+    }
+
+    pub fn asset(&self, id: &str) -> Option<&Asset> {
+        self.assets.iter().find(|a| a.id == id)
+    }
+}
+
+pub fn safe_archive_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1024
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != "..")
+}
+
+pub fn fresh_id(prefix: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!(
+        "{}-{:032x}-{:016x}",
+        prefix,
+        t,
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn demo() -> Project {
+        let mut p = Project::new("Demo");
+        p.assets.push(Asset {
+            id: "asset-1".into(),
+            name: "clip.mp4".into(),
+            path: "media/asset-1.mp4".into(),
+            size: 1,
+            sha256: "a".repeat(64),
+            duration_ms: 6000,
+        });
+        p.clips.push(Clip {
+            id: "clip-1".into(),
+            asset_id: "asset-1".into(),
+            in_ms: 1000,
+            out_ms: 5000,
+            muted: false,
+        });
+        p
+    }
+    #[test]
+    fn validates_roundtrip_and_duration() {
+        let p = demo();
+        assert_eq!(p.duration_ms(), 4000);
+        let q: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(q, p);
+        assert!(q.validate().is_ok());
+    }
+    #[test]
+    fn rejects_paths_and_dangling_ranges() {
+        assert!(!safe_archive_path("../media/a.mp4"));
+        assert!(!safe_archive_path("/media/a.mp4"));
+        assert!(!safe_archive_path("media\\a.mp4"));
+        let mut p = demo();
+        p.clips[0].out_ms = 7000;
+        assert!(p.validate().is_err());
+        p = demo();
+        p.clips[0].asset_id = "missing".into();
+        assert!(p.validate().is_err());
+    }
+    #[test]
+    fn rejects_duplicate_ids_and_future_schema() {
+        let mut p = demo();
+        p.clips.push(p.clips[0].clone());
+        assert!(p.validate().is_err());
+        p = demo();
+        p.schema_version = 99;
+        assert!(p.validate().is_err());
+    }
+}
