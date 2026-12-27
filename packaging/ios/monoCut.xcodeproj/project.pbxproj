@@ -1,0 +1,151 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+
+/* Begin PBXBuildFile section */
+        AA0000000000000000000001 /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000001 /* Editor.swift */; };
+        AA0000000000000000000002 /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000002 /* index.html */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+        BB0000000000000000000001 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
+        BB0000000000000000000002 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = index.html; sourceTree = "<group>"; };
+        BB0000000000000000000003 /* monoCut.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = monoCut.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+        CC0000000000000000000001 = {
+            isa = PBXGroup;
+            children = (
+                BB0000000000000000000001 /* Editor.swift */,
+                BB0000000000000000000002 /* index.html */,
+                CC0000000000000000000002 /* Products */,
+            );
+            sourceTree = "<group>";
+        };
+        CC0000000000000000000002 /* Products */ = {
+            isa = PBXGroup;
+            children = (BB0000000000000000000003 /* monoCut.app */,);
+            name = Products;
+            sourceTree = "<group>";
+        };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+        DD0000000000000000000001 /* monoCut */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = FF0000000000000000000002 /* Target configurations */;
+            buildPhases = (
+                EE0000000000000000000001 /* Sources */,
+                EE0000000000000000000002 /* Resources */,
+            );
+            buildRules = ();
+            dependencies = ();
+            name = monoCut;
+            productName = monoCut;
+            productReference = BB0000000000000000000003 /* monoCut.app */;
+            productType = "com.apple.product-type.application";
+        };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+        DD0000000000000000000002 /* Project object */ = {
+            isa = PBXProject;
+            buildConfigurationList = FF0000000000000000000001 /* Project configurations */;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base,);
+            mainGroup = CC0000000000000000000001;
+            productRefGroup = CC0000000000000000000002 /* Products */;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (DD0000000000000000000001 /* monoCut */,);
+        };
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+        EE0000000000000000000001 /* Sources */ = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (AA0000000000000000000001 /* Editor.swift in Sources */,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+        EE0000000000000000000002 /* Resources */ = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (AA0000000000000000000002 /* index.html in Resources */,);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+        AB0000000000000000000001 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; };
+            name = Debug;
+        };
+        AB0000000000000000000002 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; };
+            name = Release;
+        };
+        AB0000000000000000000003 /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a video you export.";
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = io.github.milfyfk.monocut;
+                PRODUCT_NAME = monoCut;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Debug;
+        };
+        AB0000000000000000000004 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                GENERATE_INFOPLIST_FILE = YES;
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+                INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a video you export.";
+                MARKETING_VERSION = 0.1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = io.github.milfyfk.monocut;
+                PRODUCT_NAME = monoCut;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Release;
+        };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+        FF0000000000000000000001 /* Project configurations */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AB0000000000000000000001 /* Debug */, AB0000000000000000000002 /* Release */,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        FF0000000000000000000002 /* Target configurations */ = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AB0000000000000000000003 /* Debug */, AB0000000000000000000004 /* Release */,);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+/* End XCConfigurationList section */
+    };
+    rootObject = DD0000000000000000000002 /* Project object */;
+}

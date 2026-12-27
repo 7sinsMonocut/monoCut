@@ -17,7 +17,7 @@ A small, single-track editor for short videos. Rust handles the timeline, edit h
 | iPhone and iPad | [Home Screen app](https://milfyfk.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
-The installers use an existing browser engine to keep download size and memory costs down. The Windows and macOS launchers have no publisher signature. The Android build uses a local signing key. The iOS edition is a progressive web app. There is no App Store or IPA distribution.
+The installers use an existing browser engine to keep download size and memory costs down. The Windows and macOS launchers have no publisher signature. The Android build uses a local signing key. The iOS edition is a progressive web app. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers a second route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
 
 ## First cut
 
