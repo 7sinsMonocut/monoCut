@@ -60,7 +60,7 @@ impl App {
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
                     file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
                 })}/>
-            <input type="file" hidden=true accept=".srt,.vtt,text/vtt,application/x-subrip" ref={self.text_picker.clone()}
+            <input type="file" hidden=true accept=".srt,.vtt,.txt,text/vtt,application/x-subrip,text/plain" ref={self.text_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
@@ -129,7 +129,7 @@ impl App {
                                 <span>{icon("play")}{"Try sample"}</span>
                             </button>
                         }
-                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("font-size:{}px;font-family:{}",cue.font_size,cue.font_family)}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
+                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("left:{}%;top:{}%;width:{}%;height:auto;transform:translate(-50%,-50%);font-size:{}px;font-family:{};text-align:{};color:{};text-shadow:{};background:{};padding:{}",cue.position_x,cue.position_y,cue.max_width,cue.font_size,cue.font_family,cue.alignment,cue.color,if cue.outline{"0 2px 5px #000,1px 1px #000"}else{"none"},if cue.background{"#000b"}else{"transparent"},if cue.background{".12em .22em"}else{"0"})}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
                     </div>
                     <div class="transport">
                         <div class="clock">{time(track.position)}<span>{format!(" / {}",time(track.duration()))}</span></div>
@@ -302,7 +302,7 @@ impl App {
                 <p>{"Settings stay on this device. Closing the tab clears the project."}</p>
                 <button class="primary" onclick={link.callback(|_|Msg::Panel(None))}>{"Done"}</button>
             } else if panel==Panel::Text {
-                <p>{"Add a title or subtitle at the playhead, or import timed cues from SRT or WebVTT. Text is stored in the project and burned into video export."}</p>
+                <p>{"Add a title or subtitle at the playhead. Import timed SRT/WebVTT, or import a TXT script as three-second draft cues and adjust the timing."}</p>
                 <label>{"Type"}<select value={self.draft_kind.clone()} onchange={link.callback(|e:Event|Msg::DraftKind(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
                     <option value="subtitle">{"Subtitle"}</option><option value="title">{"Title"}</option>
                 </select></label>
@@ -311,11 +311,40 @@ impl App {
                 </select></label>
                 <textarea class="agent-json" aria-label="Text content" value={self.draft_text.clone()} oninput={link.callback(|e:InputEvent|Msg::DraftText(e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))} placeholder="Write a title or subtitle"/>
                 <button class="primary" onclick={link.callback(|_|Msg::AddTextCue)}>{"Add 4 second cue at playhead"}</button>
-                <button class="subtle" onclick={{let picker=self.text_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import SRT or WebVTT"}</button>
+                <button class="subtle" onclick={{let picker=self.text_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import SRT, WebVTT or TXT"}</button>
+                <div class="text-batch">
+                    <input aria-label="Find text" value={self.text_search.clone()} oninput={link.callback(|e:InputEvent|Msg::TextSearch(e.target_unchecked_into::<HtmlInputElement>().value()))} placeholder="Find text"/>
+                    <input aria-label="Replace text" value={self.text_replace.clone()} oninput={link.callback(|e:InputEvent|Msg::TextReplace(e.target_unchecked_into::<HtmlInputElement>().value()))} placeholder="Replace with"/>
+                    <button class="subtle" disabled={self.text_search.is_empty()} onclick={link.callback(|_|Msg::ReplaceTextAll)}>{"Replace all"}</button>
+                    <input aria-label="Shift cue timings in milliseconds" value={self.text_shift.clone()} oninput={link.callback(|e:InputEvent|Msg::TextShift(e.target_unchecked_into::<HtmlInputElement>().value()))} placeholder="Shift ms"/>
+                    <button class="subtle" disabled={self.text_cues.is_empty()} onclick={link.callback(|_|Msg::ShiftTextCues)}>{"Shift cues"}</button>
+                </div>
                 <div class="text-cues">{for self.text_cues.iter().map(|cue| {
                     let id=cue.id.clone();
-                    html!{<div class="text-cue"><span><b>{cue.kind.to_uppercase()}</b>{format!("  {}–{}",time(cue.start_ms),time(cue.end_ms))}<small>{&cue.text}</small></span>
-                        {tool("Remove text cue","delete",false,link.callback(move |_|Msg::RemoveTextCue(id.clone())))}</div>}
+                    let split=cue.id.clone();let merge=cue.id.clone();let remove=cue.id.clone();let start=cue.id.clone();let end=cue.id.clone();let font=cue.id.clone();let align=cue.id.clone();let size=cue.id.clone();let x=cue.id.clone();let y=cue.id.clone();let width=cue.id.clone();let color=cue.id.clone();let outline=cue.id.clone();let background=cue.id.clone();
+                    let warnings=if cue.end_ms.saturating_sub(cue.start_ms)<500{" · very short"}else{""};
+                    let overlaps=self.text_cues.iter().any(|other|other.id!=cue.id&&other.start_ms<cue.end_ms&&other.end_ms>cue.start_ms);
+                    let warning=if overlaps{" · overlaps"}else{warnings};
+                    html!{<div class="text-cue"><div class="text-cue-edit"><b>{format!("{}  {}–{}{}",cue.kind.to_uppercase(),time(cue.start_ms),time(cue.end_ms),warning)}</b>
+                        <textarea aria-label="Subtitle text" value={cue.text.clone()} oninput={link.callback(move |e:InputEvent|Msg::EditTextCue(id.clone(),"text".into(),e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))}/>
+                        <div class="cue-layout">
+                            <label>{"In ms"}<input type="number" min="0" step="100" value={cue.start_ms.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(start.clone(),"start".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Out ms"}<input type="number" min="1" step="100" value={cue.end_ms.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(end.clone(),"end".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Font"}<select value={cue.font_family.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(font.clone(),"fontFamily".into(),e.target_unchecked_into::<HtmlSelectElement>().value()))}><option value="sans-serif">{"Sans"}</option><option value="serif">{"Serif"}</option><option value="monospace">{"Mono"}</option><option value="system-ui">{"System"}</option></select></label>
+                            <label>{"Align"}<select value={cue.alignment.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(align.clone(),"alignment".into(),e.target_unchecked_into::<HtmlSelectElement>().value()))}><option value="left">{"Left"}</option><option value="center">{"Center"}</option><option value="right">{"Right"}</option></select></label>
+                            <label>{"Size"}<input type="number" min="8" max="512" value={cue.font_size.to_string()} onchange={link.callback(move |e:Event|Msg::EditTextCue(size.clone(),"size".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Color"}<input type="color" value={cue.color.clone()} onchange={link.callback(move |e:Event|Msg::EditTextCue(color.clone(),"color".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"X"}<input type="range" min="0" max="100" value={cue.position_x.to_string()} oninput={link.callback(move |e:InputEvent|Msg::EditTextCue(x.clone(),"x".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Y"}<input type="range" min="0" max="100" value={cue.position_y.to_string()} oninput={link.callback(move |e:InputEvent|Msg::EditTextCue(y.clone(),"y".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Width"}<input type="range" min="10" max="100" value={cue.max_width.to_string()} oninput={link.callback(move |e:InputEvent|Msg::EditTextCue(width.clone(),"width".into(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                            <label>{"Outline"}<input type="checkbox" checked={cue.outline} onchange={link.callback(move |e:Event|Msg::EditTextCue(outline.clone(),"outline".into(),e.target_unchecked_into::<HtmlInputElement>().checked().to_string()))}/></label>
+                            <label>{"Box"}<input type="checkbox" checked={cue.background} onchange={link.callback(move |e:Event|Msg::EditTextCue(background.clone(),"background".into(),e.target_unchecked_into::<HtmlInputElement>().checked().to_string()))}/></label>
+                        </div>
+                    </div><div class="cue-actions">
+                        {tool("Split cue","cut",cue.text.split_whitespace().count()<2,link.callback(move |_|Msg::SplitTextCue(split.clone())))}
+                        {tool("Merge with next cue","copy",false,link.callback(move |_|Msg::MergeTextCue(merge.clone())))}
+                        {tool("Remove text cue","delete",false,link.callback(move |_|Msg::RemoveTextCue(remove.clone())))}
+                    </div></div>}
                 })}</div>
                 <div class="text-actions">
                     <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("srt".into()))}>{"Export SRT"}</button>

@@ -2,7 +2,7 @@
 
 [Back to the release plan](../roadmap.md) · Basic timed cues are in the current development update; advanced editing follows later.
 
-The first pass adds project-backed title and subtitle cues, system font family choices, SRT/WebVTT import and export, preview rendering, and burned-in export. The remaining design below covers local font files, named styles, direct cue timing edits and accessibility review.
+The editor now saves per-cue font family, screen position, width, alignment, color, outline and background box. It can import timed SRT/WebVTT and untimed TXT draft cues, edit timings and text, split or merge cues, shift all cues, find/replace, and flag overlaps and very short cues. Local font import and a reusable named-style library remain future work.
 
 One text renderer should serve titles, captions and Manga Recap. A title has its own position and duration. A subtitle follows a timed dialogue cue. Both can use the same saved style. Keep typing, font selection and subtitle editing usable offline without installing speech or OCR modules.
 
@@ -15,6 +15,8 @@ One text renderer should serve titles, captions and Manga Recap. A title has its
 - **Manga workflow.** Add a label to a panel or keep a title fixed on the canvas as panels move. A panel-attached label follows its crop and transform. A screen caption stays in the safe area.
 
 ## v0.3.2 — Subtitles
+
+**Partially implemented:** the current cue editor includes the basic text, timing, split, merge, shift, replace and per-cue presentation controls below. More focused multi-select and locked-track workflows remain.
 
 1. Add an editable subtitle track. Type text directly, paste a script one line at a time or import a UTF-8 SRT or WebVTT file. A plain TXT script starts untimed. Tap while playing to set cue boundaries.
 2. Show a transcript list next to the timeline. Drag cue edges, split, merge, shift all timings, search and replace, adjust line breaks and lock reviewed cues. Flag overlaps, very short durations and off-screen text without dropping any lines.

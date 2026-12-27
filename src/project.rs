@@ -54,6 +54,20 @@ pub struct TextCue {
     pub font_size: u16,
     #[serde(default)]
     pub font_family: String,
+    #[serde(default = "default_position_x")]
+    pub position_x: u8,
+    #[serde(default = "default_position_y")]
+    pub position_y: u8,
+    #[serde(default = "default_width")]
+    pub max_width: u8,
+    #[serde(default = "default_alignment")]
+    pub alignment: String,
+    #[serde(default = "default_text_color")]
+    pub color: String,
+    #[serde(default = "default_true")]
+    pub outline: bool,
+    #[serde(default)]
+    pub background: bool,
 }
 
 fn default_cue_kind() -> String {
@@ -62,6 +76,12 @@ fn default_cue_kind() -> String {
 fn default_font_size() -> u16 {
     32
 }
+fn default_position_x() -> u8 { 50 }
+fn default_position_y() -> u8 { 84 }
+fn default_width() -> u8 { 90 }
+fn default_alignment() -> String { "center".into() }
+fn default_text_color() -> String { "#ffffff".into() }
+fn default_true() -> bool { true }
 
 impl Clip {
     pub fn duration_ms(&self) -> u64 {
@@ -192,6 +212,11 @@ impl Project {
                     "Text cue {} has an unsupported font family.",
                     cue.id
                 ));
+            }
+            if cue.position_x>100||cue.position_y>100||!(10..=100).contains(&cue.max_width)
+                ||!matches!(cue.alignment.as_str(),"left"|"center"|"right")
+                ||cue.color.len()!=7||!cue.color.starts_with('#')||!cue.color[1..].bytes().all(|b|b.is_ascii_hexdigit()) {
+                return Err(format!("Text cue {} has invalid layout or color settings.",cue.id));
             }
         }
         if !self.plugins.is_object() {

@@ -42,12 +42,31 @@ pub fn parse(input: &str) -> Result<Vec<TextCue>, String> {
             kind: "subtitle".into(),
             font_size: 32,
             font_family: "sans-serif".into(),
+            position_x: 50,
+            position_y: 84,
+            max_width: 90,
+            alignment: "center".into(),
+            color: "#ffffff".into(),
+            outline: true,
+            background: false,
         });
     }
     if cues.is_empty() {
         return Err("No timed subtitle cues were found.".into());
     }
     Ok(cues)
+}
+
+/// Convert a plain UTF-8 script to untimed cues, three seconds per nonempty line.
+pub fn parse_plain_text(input: &str) -> Result<Vec<TextCue>, String> {
+    let lines:Vec<_>=input.lines().map(str::trim).filter(|line|!line.is_empty()).collect();
+    if lines.is_empty(){return Err("The text file has no nonempty lines.".into());}
+    if lines.len()>100_000{return Err("The text file contains too many lines.".into());}
+    Ok(lines.into_iter().enumerate().map(|(index,line)|TextCue{
+        id:crate::project::fresh_id(&format!("txt-{index}")),text:line.chars().take(10_000).collect(),start_ms:index as u64*3000,end_ms:(index as u64+1)*3000,
+        kind:"subtitle".into(),font_size:32,font_family:"sans-serif".into(),position_x:50,position_y:84,max_width:90,
+        alignment:"center".into(),color:"#ffffff".into(),outline:true,background:false,
+    }).collect())
 }
 
 fn parse_time(value: &str) -> Result<u64, String> {

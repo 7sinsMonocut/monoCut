@@ -112,6 +112,14 @@ pub enum Msg {
     DraftFont(String),
     AddTextCue,
     RemoveTextCue(String),
+    EditTextCue(String,String,String),
+    SplitTextCue(String),
+    MergeTextCue(String),
+    TextSearch(String),
+    TextReplace(String),
+    TextShift(String),
+    ShiftTextCues,
+    ReplaceTextAll,
     ExportSubtitles(String),
     TrimStart(usize, TrimEdge, f64, f64),
     TrimMove(f64),
@@ -144,6 +152,9 @@ pub struct App {
     pub draft_text: String,
     pub draft_kind: String,
     pub draft_font: String,
+    pub text_search: String,
+    pub text_replace: String,
+    pub text_shift: String,
     pub subtitle_download: bool,
     pub subtitle_format: String,
     pub manga: MangaProject,
@@ -404,6 +415,8 @@ impl Component for App {
             draft_text: String::new(),
             draft_kind: "subtitle".into(),
             draft_font: "sans-serif".into(),
+            text_search:String::new(),text_replace:String::new(),
+            text_shift:String::new(),
             subtitle_download: false,
             subtitle_format: "srt".into(),
             manga: MangaProject::default(),
@@ -466,6 +479,14 @@ impl Component for App {
                     | MangaPageWindow(_)
                     | AddTextCue
                     | RemoveTextCue(_)
+                    | EditTextCue(_, _, _)
+                    | SplitTextCue(_)
+                    | MergeTextCue(_)
+                    | TextSearch(_)
+                    | TextReplace(_)
+                    | TextShift(_)
+                    | ShiftTextCues
+                    | ReplaceTextAll
                     | ImportSubtitles(_)
                     | SubtitlesOpened(_)
                     | ExportSubtitles(_)
@@ -600,6 +621,8 @@ impl Component for App {
                     kind: self.draft_kind.clone(),
                     font_size: if self.draft_kind == "title" { 48 } else { 32 },
                     font_family: self.draft_font.clone(),
+                    position_x:50,position_y:if self.draft_kind=="title"{35}else{84},max_width:90,
+                    alignment:"center".into(),color:"#ffffff".into(),outline:true,background:false,
                 });
                 self.project_revision = self.project_revision.saturating_add(1);
                 self.agent_host = AgentControl::default();
@@ -613,19 +636,71 @@ impl Component for App {
                 }
                 return true;
             }
+            EditTextCue(id,field,value)=>{
+                if let Some(cue)=self.text_cues.iter_mut().find(|cue|cue.id==id){
+                    match field.as_str(){
+                        "text"=>cue.text=value.chars().take(10_000).collect(),
+                        "start"|"end"=>if let Ok(time)=value.parse::<u64>(){if field=="start"{cue.start_ms=time.min(cue.end_ms.saturating_sub(1));}else{cue.end_ms=time.max(cue.start_ms.saturating_add(1));}},
+                        "fontFamily"=>if matches!(value.as_str(),"sans-serif"|"serif"|"monospace"|"system-ui"){cue.font_family=value},
+                        "alignment"=>if matches!(value.as_str(),"left"|"center"|"right"){cue.alignment=value},
+                        "size"=>if let Ok(size)=value.parse::<u16>(){if (1..=512).contains(&size){cue.font_size=size}},
+                        "x"=>if let Ok(position)=value.parse::<u8>(){cue.position_x=position.min(100)},
+                        "y"=>if let Ok(position)=value.parse::<u8>(){cue.position_y=position.min(100)},
+                        "width"=>if let Ok(width)=value.parse::<u8>(){cue.max_width=width.clamp(10,100)},
+                        "color"=>if value.len()==7&&value.starts_with('#')&&value[1..].bytes().all(|b|b.is_ascii_hexdigit()){cue.color=value},
+                        "outline"=>cue.outline=value=="true",
+                        "background"=>cue.background=value=="true",
+                        _=>return false,
+                    }
+                    self.project_revision=self.project_revision.saturating_add(1);
+                }return true;
+            }
+            SplitTextCue(id)=>{
+                if let Some(index)=self.text_cues.iter().position(|cue|cue.id==id){
+                    let cue=self.text_cues[index].clone();let words:Vec<String>=cue.text.split_whitespace().map(str::to_string).collect();let midpoint=cue.start_ms+(cue.end_ms-cue.start_ms)/2;
+                    if words.len()>=2&&midpoint>cue.start_ms&&midpoint<cue.end_ms{
+                        let split=words.len()/2;self.text_cues[index].text=words[..split].join(" ");self.text_cues[index].end_ms=midpoint;
+                        let mut second=cue;second.id=crate::project::fresh_id("text");second.text=words[split..].join(" ");second.start_ms=midpoint;self.text_cues.push(second);
+                        self.project_revision=self.project_revision.saturating_add(1);
+                    }
+                }return true;
+            }
+            MergeTextCue(id)=>{
+                let mut order:Vec<_>=self.text_cues.iter().enumerate().collect();order.sort_by_key(|(_,cue)|cue.start_ms);
+                if let Some(pos)=order.iter().position(|(_,cue)|cue.id==id){if pos+1<order.len(){let first=order[pos].0;let second=order[pos+1].0;
+                    if self.text_cues[first].kind==self.text_cues[second].kind{
+                        let next=self.text_cues[second].clone();let current=&mut self.text_cues[first];
+                        current.text=format!("{} {}",current.text.trim(),next.text.trim());current.end_ms=current.end_ms.max(next.end_ms);
+                        self.text_cues.remove(second);self.project_revision=self.project_revision.saturating_add(1);
+                    }
+                }}return true;
+            }
+            TextSearch(value)=>{self.text_search=value;return true;}
+            TextReplace(value)=>{self.text_replace=value;return true;}
+            TextShift(value)=>{self.text_shift=value;return true;}
+            ReplaceTextAll=>{
+                if !self.text_search.is_empty(){for cue in &mut self.text_cues{if cue.text.contains(&self.text_search){cue.text=cue.text.replace(&self.text_search,&self.text_replace);}}
+                    self.project_revision=self.project_revision.saturating_add(1);
+                }return true;
+            }
+            ShiftTextCues=>{
+                if let Ok(delta)=self.text_shift.parse::<i64>(){for cue in &mut self.text_cues{
+                    cue.start_ms=cue.start_ms.saturating_add_signed(delta);
+                    cue.end_ms=cue.end_ms.saturating_add_signed(delta).max(cue.start_ms.saturating_add(1));
+                }self.project_revision=self.project_revision.saturating_add(1);}return true;
+            }
             ImportSubtitles(file) => {
                 if file.size() > 16.0 * 1024.0 * 1024.0 {
                     self.error = "Subtitle files are limited to 16 MB.".into();
                     return true;
                 }
+                let plain_text=file.name().to_lowercase().ends_with(".txt");
                 let link = ctx.link().clone();
                 spawn_local(async move {
                     let result = JsFuture::from(file.text())
                         .await
                         .map_err(|_| "Could not read subtitle file.".to_string())
-                        .and_then(|value| {
-                            crate::subtitle::parse(&value.as_string().unwrap_or_default())
-                        });
+                        .and_then(|value| {let text=value.as_string().unwrap_or_default();if plain_text{crate::subtitle::parse_plain_text(&text)}else{crate::subtitle::parse(&text)}});
                     link.send_message(SubtitlesOpened(result));
                 });
                 return true;

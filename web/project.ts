@@ -25,6 +25,13 @@ export interface TextCue {
   kind: 'title' | 'subtitle'
   fontSize: number
   fontFamily: string
+  positionX:number
+  positionY:number
+  maxWidth:number
+  alignment:'left'|'center'|'right'
+  color:string
+  outline:boolean
+  background:boolean
 }
 export interface Project {
   schemaVersion: number
@@ -56,6 +63,10 @@ export function validateProject(value: unknown): asserts value is Project {
     throw Error('Unsupported or invalid monoCut project.')
   }
   p.textCues ??= []
+  for(const cue of p.textCues) {
+    cue.positionX ??= 50;cue.positionY ??= cue.kind==='title'?35:84;cue.maxWidth ??= 90
+    cue.alignment ??= 'center';cue.color ??= '#ffffff';cue.outline ??= true;cue.background ??= false
+  }
   const ids = new Set<string>(), paths = new Set<string>()
   for (const a of p.assets) {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
@@ -83,7 +94,9 @@ export function validateProject(value: unknown): asserts value is Project {
         typeof c.text !== 'string' || !c.text.trim() || c.text.length > 40_000 ||
         !Number.isSafeInteger(c.startMs) || !Number.isSafeInteger(c.endMs) || c.startMs < 0 || c.endMs <= c.startMs ||
         !['title','subtitle'].includes(c.kind) || !Number.isInteger(c.fontSize) || c.fontSize < 1 || c.fontSize > 512 ||
-        !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily)) throw Error('Invalid text cue.')
+        !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily) || !Number.isInteger(c.positionX)||c.positionX<0||c.positionX>100||
+        !Number.isInteger(c.positionY)||c.positionY<0||c.positionY>100||!Number.isInteger(c.maxWidth)||c.maxWidth<10||c.maxWidth>100||
+        !['left','center','right'].includes(c.alignment)||!/^#[a-f\d]{6}$/i.test(c.color)||typeof c.outline!=='boolean'||typeof c.background!=='boolean') throw Error('Invalid text cue.')
     cueIds.add(c.id)
   }
   const manga=p.plugins['manga-recap'] as {
@@ -222,7 +235,8 @@ export async function createProject(payload: {
   const project:Project={
     schemaVersion:1,projectId:metadata?.projectId || crypto.randomUUID(),revision:metadata?.revision || 0,title:payload.title,
     assets,clips:payload.clips.map(c=>({id:c.id,assetId:payload.assets[c.source].id,inMs:c.start,outMs:c.end,muted:c.muted})),
-    textCues:payload.textCues || [],
+    textCues:(payload.textCues || []).map(cue=>({...cue,positionX:cue.positionX??50,positionY:cue.positionY??(cue.kind==='title'?35:84),maxWidth:cue.maxWidth??90,
+      alignment:cue.alignment??'center',color:cue.color??'#ffffff',outline:cue.outline??true,background:cue.background??false})),
     exportSettings:payload.exportSettings,plugins
   }
   validateProject(project)

@@ -6,7 +6,7 @@ import {
 } from 'mediabunny'
 
 interface Cut { source: number; start: number; end: number; muted: boolean }
-interface TextCue { text: string; startMs: number; endMs: number; kind: 'title' | 'subtitle'; fontSize: number; fontFamily: string }
+interface TextCue { text: string; startMs: number; endMs: number; kind: 'title' | 'subtitle'; fontSize: number; fontFamily: string; positionX:number; positionY:number; maxWidth:number; alignment:'left'|'center'|'right'; color:string; outline:boolean; background:boolean }
 interface Plan {
   urls: string[]
   clips: Cut[]
@@ -151,20 +151,23 @@ export async function encode(plan: Plan, files: Map<string, File>, signal: Abort
           for (const cue of activeCues) {
             const size = Math.max(12, Math.min(cue.fontSize * height / 540, height / 5))
             ctx.font = `600 ${size}px ${cue.fontFamily || 'sans-serif'}`
-            ctx.textAlign = 'center'
+            ctx.textAlign = cue.alignment
             ctx.textBaseline = 'middle'
             ctx.lineWidth = Math.max(3, size / 7)
             ctx.strokeStyle = '#000'
-            ctx.fillStyle = '#fff'
+            ctx.fillStyle = cue.color
             ctx.shadowColor = '#000'
             ctx.shadowBlur = size / 5
-            const lines = wrapCue(ctx,cue.text,width*.9)
-            const base = cue.kind === 'title' ? height * .38 : height * .84
+            const maxWidth=width*cue.maxWidth/100
+            const lines = wrapCue(ctx,cue.text,maxWidth)
+            const base = height * cue.positionY/100
             const first = base - (lines.length - 1) * size * .62
             lines.forEach((line,index) => {
               const y = first + index * size * 1.24
-              ctx.strokeText(line,width/2,y,width*.9)
-              ctx.fillText(line,width/2,y,width*.9)
+              const x=width*cue.positionX/100
+              if(cue.background){const measured=ctx.measureText(line).width;ctx.fillStyle='rgba(0,0,0,.68)';ctx.fillRect(cue.alignment==='left'?x:cue.alignment==='right'?x-measured:x-measured/2,y-size*.62,measured,size*1.24);ctx.fillStyle=cue.color}
+              if(cue.outline)ctx.strokeText(line,x,y,maxWidth)
+              ctx.fillText(line,x,y,maxWidth)
             })
             ctx.shadowBlur = 0
           }

@@ -41,8 +41,8 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 | --- | --- | --- |
 | v0.3 | **Plugin 2 — Manga Recap core** | **In progress:** local image-page import, project-contained page bytes, bounded source views, editable gutter suggestions, narration cues, and saved composition/focus-keyframe data. Remaining: compose still panels in preview/export and complete layout controls. |
 | v0.3.1 | Manga provider adapters | **Partial:** MangaDex search links and project chapter bookmarks for MangaDex, Asura Scans and Comix. Keep manual local import available. Inline chapter lists and downloads require an authorized route that works from the app origin. |
-| v0.3.2 | Text and typography | Add named styles, positioning controls and local font import while preserving the timed cue model. |
-| v0.3.3 | Subtitle editing | Edit cue timing, split and merge cues, shift tracks, search and replace, and retain style overrides. |
+| v0.3.2 | Text and typography | **Partial:** per-cue layout, system fonts, alignment, color, outline, box and screen position are saved and exported. Custom named style library and local font imports remain. |
+| v0.3.3 | Subtitle editing | **Partial:** edit cue text/times, split, merge with next, shift all, find/replace, inspect overlap warnings, and retain cue style overrides. Multi-select, track locks and richer timing tools remain. |
 | v0.4 | Narration and audio matching | Import multiple audio files, review suggested cue and panel matches, and place approved segments on a narration track. |
 | v0.5 | OCR and text-to-speech | Extract draft text from a selected panel and generate replaceable speech from reviewed narration. |
 | v0.6 | Speech-to-text and forced alignment | Transcribe existing audio and align a supplied script. Review and lock phrase or word times, then link cues to panels and captions. |
