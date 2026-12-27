@@ -20,6 +20,10 @@ Enable Manga Recap in Settings. Import a chapter in Pages. Set the gutter sensit
 
 Assign a recording to an approved panel using Destination. Its trimmed duration sets the panel length. Multiple voices on one panel start together. Unassigned tracks follow absolute time. Filename suggestions use matching words, falling back to reading order. Review allocations before applying. Deleting a panel detaches and mutes its recording.
 
+## Further tools
+
+On supported browsers, **Export to disk** writes the entire selected timeline or panel sequence to a file in chunks. The time field affects the five-second preview only. The stream is committed after the encoder finishes. For the speech panel, online chapter import, recipes, native command-line export and MCP, see [Local Tools](../companion/README.md). Import CBZ and ZIP files through the Pages picker with or without the companion.
+
 ## Compatibility
 
 New media kinds require the Studio build to reopen. Keep a copy before editing older projects. Output and archive size are limited by device memory. Decoders, installed fonts and available encoders differ by platform.

@@ -45,7 +45,7 @@ struct TrimDrag {
 
 pub enum Msg {
     Studio,
-    StudioDone(Result<String,String>),
+    StudioDone(Result<String, String>),
     Import(Vec<File>),
     Sample,
     Loaded(Result<Source, String>, bool),
@@ -74,20 +74,24 @@ pub enum Msg {
     Zoom(u32),
     AgentText(String),
     AgentContext,
+    AgentLink(&'static str),
+    AgentResult(&'static str, Result<String, String>),
     AgentPreview,
     AgentApply,
     AgentUndo,
     ImportSubtitles(File),
     ImportManga(Vec<File>),
     MangaChapterPicker,
-    MangaImported(Result<String,String>),
+    MangaImported(Result<String, String>),
     MangaSearchText(String),
     MangaProviderSearch,
-    MangaProviderSearched(Result<String,String>),
-    MangaSelectChapter(String,String,String,String,String),
+    BrowseSeries(String),
+    DownloadChapter(String, String, String),
+    MangaProviderSearched(Result<String, String>),
+    MangaSelectChapter(String, String, String, String, String),
     MangaActivateChapter(String),
     MangaDetect(String),
-    MangaDetected(String, Result<Vec<MangaPanel>,String>),
+    MangaDetected(String, Result<Vec<MangaPanel>, String>),
     MangaView(String),
     MangaVisibility(bool),
     MangaLayout(String),
@@ -95,13 +99,13 @@ pub enum Msg {
     MangaExport,
     MangaBlur(bool),
     MangaBlurRadius(String),
-    MangaNarration(String,String),
+    MangaNarration(String, String),
     MangaApprove(String),
-    MangaPanelTop(String,String),
-    MangaPanelBottom(String,String),
-    MangaPanelLeft(String,String),
-    MangaPanelRight(String,String),
-    MangaCrop(String,String),
+    MangaPanelTop(String, String),
+    MangaPanelBottom(String, String),
+    MangaPanelLeft(String, String),
+    MangaPanelRight(String, String),
+    MangaCrop(String, String),
     MangaRemovePanel(String),
     MangaAddFocus(String),
     MangaAddPanel(String),
@@ -114,7 +118,7 @@ pub enum Msg {
     DraftFont(String),
     AddTextCue,
     RemoveTextCue(String),
-    EditTextCue(String,String,String),
+    EditTextCue(String, String, String),
     SplitTextCue(String),
     MergeTextCue(String),
     TextSearch(String),
@@ -190,9 +194,14 @@ pub struct MangaPageView {
     pub thumb: String,
 }
 
-#[derive(Clone,Debug,serde::Deserialize)]
-#[serde(rename_all="camelCase")]
-pub struct MangaSeriesView {pub id:String,pub title:String,pub url:String,pub provider:String}
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MangaSeriesView {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub provider: String,
+}
 
 const KEY: &str = "monocut.settings.v1";
 
@@ -271,7 +280,9 @@ impl App {
 
     pub fn active_text(&self) -> impl Iterator<Item = &crate::project::TextCue> {
         self.text_cues.iter().filter(|cue| {
-            !crate::browser::cue_hidden(&cue.id) && cue.start_ms <= self.editor.track.position && self.editor.track.position < cue.end_ms
+            !crate::browser::cue_hidden(&cue.id)
+                && cue.start_ms <= self.editor.track.position
+                && self.editor.track.position < cue.end_ms
         })
     }
 
@@ -297,6 +308,7 @@ impl App {
             .track
             .selected
             .min(track.clips.len().saturating_sub(1));
+        track.select(track.selected);
         self.editor.replace_track(track);
         self.project_revision = project.revision;
         self.sync();
@@ -322,10 +334,13 @@ impl App {
     }
 
     pub fn size(&self) -> (u32, u32) {
-        self.editor.track.clips.first().map_or_else(||self.settings.dimensions(1920,1080), |c| {
-            let s = &self.sources[c.source];
-            self.settings.dimensions(s.width, s.height)
-        })
+        self.editor.track.clips.first().map_or_else(
+            || self.settings.dimensions(1920, 1080),
+            |c| {
+                let s = &self.sources[c.source];
+                self.settings.dimensions(s.width, s.height)
+            },
+        )
     }
 
     fn load(&mut self, ctx: &Context<Self>, files: Vec<Option<File>>, sample: bool) {
@@ -418,8 +433,9 @@ impl Component for App {
             draft_text: String::new(),
             draft_kind: "subtitle".into(),
             draft_font: "sans-serif".into(),
-            text_search:String::new(),text_replace:String::new(),
-            text_shift:String::new(),
+            text_search: String::new(),
+            text_replace: String::new(),
+            text_shift: String::new(),
             subtitle_download: false,
             subtitle_format: "srt".into(),
             manga: MangaProject::default(),
@@ -428,7 +444,10 @@ impl Component for App {
             manga_page_start: 0,
             new_manga_chapter: false,
             active_chapter: String::new(),
-            manga_search:String::new(),manga_series:vec![],manga_provider:String::new(),manga_provider_busy:false,
+            manga_search: String::new(),
+            manga_series: vec![],
+            manga_provider: String::new(),
+            manga_provider_busy: false,
             timeline_track: NodeRef::default(),
             trim_drag: None,
             _keys: keys,
@@ -442,8 +461,12 @@ impl Component for App {
         if self.panel.is_some()
             && !matches!(
                 msg,
-                Studio | StudioDone(_) | Panel(_)
+                Studio
+                    | StudioDone(_)
+                    | Panel(_)
                     | AgentText(_)
+                    | AgentLink(_)
+                    | AgentResult(_, _)
                     | AgentContext
                     | AgentPreview
                     | AgentApply
@@ -455,6 +478,8 @@ impl Component for App {
                     | MangaChapterPicker
                     | MangaSearchText(_)
                     | MangaProviderSearch
+                    | BrowseSeries(_)
+                    | DownloadChapter(_, _, _)
                     | MangaProviderSearched(_)
                     | MangaSelectChapter(_, _, _, _, _)
                     | MangaActivateChapter(_)
@@ -512,23 +537,42 @@ impl Component for App {
         {
             return false;
         }
-        if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {return false;}
+        if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {
+            return false;
+        }
         let track = &mut self.editor.track;
         match &msg {
-            EditTextCue(id,_,_) | RemoveTextCue(id) | SplitTextCue(id) if crate::browser::cue_locked(id)=>return false,
-            MergeTextCue(_) | ShiftTextCues | ReplaceTextAll if self.text_cues.iter().any(|c|crate::browser::cue_locked(&c.id))=>{
-                self.error="Unlock captions in Studio before using batch edits.".into();return true;
+            EditTextCue(id, _, _) | RemoveTextCue(id) | SplitTextCue(id)
+                if crate::browser::cue_locked(id) =>
+            {
+                return false
             }
-            _=>{}
+            MergeTextCue(_) | ShiftTextCues | ReplaceTextAll
+                if self
+                    .text_cues
+                    .iter()
+                    .any(|c| crate::browser::cue_locked(&c.id)) =>
+            {
+                self.error = "Unlock captions in Studio before using batch edits.".into();
+                return true;
+            }
+            _ => {}
         }
         match msg {
             Studio => {
-                if self.loading {return false;}
-                self.playing=false;
+                if self.loading {
+                    return false;
+                }
+                self.error.clear();
+                self.playing = false;
                 self.sync();
-                let (width,height)=self.size();
-                let (pw,ph)=match self.manga.composition.aspect_ratio.as_str(){"portrait"=>(1080,1920),"square"=>(1080,1080),_=>(1920,1080)};
-                let data=serde_json::json!({
+                let (width, height) = self.size();
+                let (pw, ph) = match self.manga.composition.aspect_ratio.as_str() {
+                    "portrait" => (1080, 1920),
+                    "square" => (1080, 1080),
+                    _ => (1920, 1080),
+                };
+                let data = serde_json::json!({
                     "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips,"textCues":self.text_cues,
                     "width":width,"height":height,"settings":self.settings.effective(),
@@ -537,34 +581,55 @@ impl Component for App {
                     "usePages":self.panel==Some(crate::app::Panel::Manga),
                     "useText":self.panel==Some(crate::app::Panel::Text)
                 });
-                self.loading=true;
-                let link=ctx.link().clone();
-                spawn_local(async move{
-                    let result=crate::browser::studio(data.to_string()).await
-                        .map(|v|v.as_string().unwrap_or_default())
-                        .map_err(|e|e.as_string().unwrap_or_else(||"Could not open the studio.".into()));
+                self.loading = true;
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = crate::browser::studio(data.to_string())
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|e| {
+                            e.as_string()
+                                .unwrap_or_else(|| "Could not open the studio.".into())
+                        });
                     link.send_message(StudioDone(result));
                 });
                 return true;
             }
-            StudioDone(result)=>{
-                self.loading=false;
+            StudioDone(result) => {
+                self.loading = false;
                 #[derive(serde::Deserialize)]
-                struct Change { cues:Vec<crate::project::TextCue>, pages:MangaProject }
+                struct Change {
+                    cues: Vec<crate::project::TextCue>,
+                    pages: MangaProject,
+                }
                 match result {
-                    Ok(json) if json.is_empty()=>{},
-                    Ok(json)=>match serde_json::from_str::<Change>(&json){
-                        Ok(data)=>{
-                            self.manga=data.pages;
-                            for view in &mut self.manga_pages{if let Some(page)=self.manga.pages.iter().find(|p|p.id==view.id){view.order=page.order;}}
-                            self.manga_pages.sort_by_key(|view|(self.manga.chapters.iter().position(|c|c.id==view.chapter_id),view.order));
-                            self.text_cues=data.cues;
-                            self.project_revision+=1;
-                            self.agent_host=AgentControl::default();
+                    Ok(json) if json.is_empty() => {}
+                    Ok(json) => match serde_json::from_str::<Change>(&json) {
+                        Ok(data) => {
+                            self.manga = data.pages;
+                            for view in &mut self.manga_pages {
+                                if let Some(page) =
+                                    self.manga.pages.iter().find(|p| p.id == view.id)
+                                {
+                                    view.order = page.order;
+                                }
+                            }
+                            self.manga_pages.sort_by_key(|view| {
+                                (
+                                    self.manga
+                                        .chapters
+                                        .iter()
+                                        .position(|c| c.id == view.chapter_id),
+                                    view.order,
+                                )
+                            });
+                            self.text_cues = data.cues;
+                            self.project_revision += 1;
+                            self.agent_host = AgentControl::default();
                         }
-                        Err(err)=>self.error=err.to_string()
+                        Err(err) => self.error = err.to_string(),
                     },
-                    Err(err)=>self.error=err
+                    Err(err) => self.error = err,
                 }
                 return true;
             }
@@ -603,7 +668,54 @@ impl Component for App {
                 self.agent_input = text;
                 return true;
             }
+            AgentLink(task) => {
+                if !self.agent_control_available() {
+                    return false;
+                }
+                let context = self
+                    .agent_host
+                    .inspect(&self.agent_project())
+                    .unwrap_or_default();
+                self.agent_context = context.clone();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result =
+                        crate::browser::agent(task, if task == "open" { &context } else { "{}" })
+                            .await
+                            .map(|v| v.as_string().unwrap_or_default())
+                            .map_err(|e| {
+                                e.as_string()
+                                    .unwrap_or_else(|| "Local tools unavailable.".into())
+                            });
+                    link.send_message(AgentResult(task, result));
+                });
+                return true;
+            }
+            AgentResult(task, result) => {
+                if !self.agent_control_available() || self.panel != Some(crate::app::Panel::Agent) {
+                    return false;
+                }
+                self.agent_output = match result {
+                    Err(err) => err,
+                    Ok(data) if task == "take" && data != "null" => {
+                        self.agent_input = data;
+                        ctx.link().send_message(AgentPreview);
+                        "Review this proposal before applying.".into()
+                    }
+                    Ok(_) if task == "open" => {
+                        "Timeline shared with the local bridge until this window closes.".into()
+                    }
+                    Ok(_) if task == "take" => {
+                        "No proposal yet. Share again to start a new session.".into()
+                    }
+                    _ => "Sharing stopped.".into(),
+                };
+                return true;
+            }
             AgentContext => {
+                if !self.agent_control_available() {
+                    return false;
+                }
                 self.agent_context = self
                     .agent_host
                     .inspect(&self.agent_project())
@@ -679,8 +791,13 @@ impl Component for App {
                     kind: self.draft_kind.clone(),
                     font_size: if self.draft_kind == "title" { 48 } else { 32 },
                     font_family: self.draft_font.clone(),
-                    position_x:50,position_y:if self.draft_kind=="title"{35}else{84},max_width:90,
-                    alignment:"center".into(),color:"#ffffff".into(),outline:true,background:false,
+                    position_x: 50,
+                    position_y: if self.draft_kind == "title" { 35 } else { 84 },
+                    max_width: 90,
+                    alignment: "center".into(),
+                    color: "#ffffff".into(),
+                    outline: true,
+                    background: false,
                 });
                 self.project_revision = self.project_revision.saturating_add(1);
                 self.agent_host = AgentControl::default();
@@ -694,71 +811,164 @@ impl Component for App {
                 }
                 return true;
             }
-            EditTextCue(id,field,value)=>{
-                if let Some(cue)=self.text_cues.iter_mut().find(|cue|cue.id==id){
-                    match field.as_str(){
-                        "text"=>cue.text=value.chars().take(10_000).collect(),
-                        "start"|"end"=>if let Ok(time)=value.parse::<u64>(){if field=="start"{cue.start_ms=time.min(cue.end_ms.saturating_sub(1));}else{cue.end_ms=time.max(cue.start_ms.saturating_add(1));}},
-                        "fontFamily"=>if matches!(value.as_str(),"sans-serif"|"serif"|"monospace"|"system-ui"){cue.font_family=value},
-                        "alignment"=>if matches!(value.as_str(),"left"|"center"|"right"){cue.alignment=value},
-                        "size"=>if let Ok(size)=value.parse::<u16>(){if (1..=512).contains(&size){cue.font_size=size}},
-                        "x"=>if let Ok(position)=value.parse::<u8>(){cue.position_x=position.min(100)},
-                        "y"=>if let Ok(position)=value.parse::<u8>(){cue.position_y=position.min(100)},
-                        "width"=>if let Ok(width)=value.parse::<u8>(){cue.max_width=width.clamp(10,100)},
-                        "color"=>if value.len()==7&&value.starts_with('#')&&value[1..].bytes().all(|b|b.is_ascii_hexdigit()){cue.color=value},
-                        "outline"=>cue.outline=value=="true",
-                        "background"=>cue.background=value=="true",
-                        _=>return false,
+            EditTextCue(id, field, value) => {
+                if let Some(cue) = self.text_cues.iter_mut().find(|cue| cue.id == id) {
+                    match field.as_str() {
+                        "text" => cue.text = value.chars().take(10_000).collect(),
+                        "start" | "end" => {
+                            if let Ok(time) = value.parse::<u64>() {
+                                if field == "start" {
+                                    cue.start_ms = time.min(cue.end_ms.saturating_sub(1));
+                                } else {
+                                    cue.end_ms = time.max(cue.start_ms.saturating_add(1));
+                                }
+                            }
+                        }
+                        "fontFamily" => {
+                            if matches!(
+                                value.as_str(),
+                                "sans-serif" | "serif" | "monospace" | "system-ui"
+                            ) {
+                                cue.font_family = value
+                            }
+                        }
+                        "alignment" => {
+                            if matches!(value.as_str(), "left" | "center" | "right") {
+                                cue.alignment = value
+                            }
+                        }
+                        "size" => {
+                            if let Ok(size) = value.parse::<u16>() {
+                                if (1..=512).contains(&size) {
+                                    cue.font_size = size
+                                }
+                            }
+                        }
+                        "x" => {
+                            if let Ok(position) = value.parse::<u8>() {
+                                cue.position_x = position.min(100)
+                            }
+                        }
+                        "y" => {
+                            if let Ok(position) = value.parse::<u8>() {
+                                cue.position_y = position.min(100)
+                            }
+                        }
+                        "width" => {
+                            if let Ok(width) = value.parse::<u8>() {
+                                cue.max_width = width.clamp(10, 100)
+                            }
+                        }
+                        "color" => {
+                            if value.len() == 7
+                                && value.starts_with('#')
+                                && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                            {
+                                cue.color = value
+                            }
+                        }
+                        "outline" => cue.outline = value == "true",
+                        "background" => cue.background = value == "true",
+                        _ => return false,
                     }
-                    self.project_revision=self.project_revision.saturating_add(1);
-                }return true;
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
             }
-            SplitTextCue(id)=>{
-                if let Some(index)=self.text_cues.iter().position(|cue|cue.id==id){
-                    let cue=self.text_cues[index].clone();let words:Vec<String>=cue.text.split_whitespace().map(str::to_string).collect();let midpoint=cue.start_ms+(cue.end_ms-cue.start_ms)/2;
-                    if words.len()>=2&&midpoint>cue.start_ms&&midpoint<cue.end_ms{
-                        let split=words.len()/2;self.text_cues[index].text=words[..split].join(" ");self.text_cues[index].end_ms=midpoint;
-                        let mut second=cue;second.id=crate::project::fresh_id("text");second.text=words[split..].join(" ");second.start_ms=midpoint;self.text_cues.push(second);
-                        self.project_revision=self.project_revision.saturating_add(1);
+            SplitTextCue(id) => {
+                if let Some(index) = self.text_cues.iter().position(|cue| cue.id == id) {
+                    let cue = self.text_cues[index].clone();
+                    let words: Vec<String> =
+                        cue.text.split_whitespace().map(str::to_string).collect();
+                    let midpoint = cue.start_ms + (cue.end_ms - cue.start_ms) / 2;
+                    if words.len() >= 2 && midpoint > cue.start_ms && midpoint < cue.end_ms {
+                        let split = words.len() / 2;
+                        self.text_cues[index].text = words[..split].join(" ");
+                        self.text_cues[index].end_ms = midpoint;
+                        let mut second = cue;
+                        second.id = crate::project::fresh_id("text");
+                        second.text = words[split..].join(" ");
+                        second.start_ms = midpoint;
+                        self.text_cues.push(second);
+                        self.project_revision = self.project_revision.saturating_add(1);
                     }
-                }return true;
+                }
+                return true;
             }
-            MergeTextCue(id)=>{
-                let mut order:Vec<_>=self.text_cues.iter().enumerate().collect();order.sort_by_key(|(_,cue)|cue.start_ms);
-                if let Some(pos)=order.iter().position(|(_,cue)|cue.id==id){if pos+1<order.len(){let first=order[pos].0;let second=order[pos+1].0;
-                    if self.text_cues[first].kind==self.text_cues[second].kind{
-                        let next=self.text_cues[second].clone();let current=&mut self.text_cues[first];
-                        current.text=format!("{} {}",current.text.trim(),next.text.trim());current.end_ms=current.end_ms.max(next.end_ms);
-                        self.text_cues.remove(second);self.project_revision=self.project_revision.saturating_add(1);
+            MergeTextCue(id) => {
+                let mut order: Vec<_> = self.text_cues.iter().enumerate().collect();
+                order.sort_by_key(|(_, cue)| cue.start_ms);
+                if let Some(pos) = order.iter().position(|(_, cue)| cue.id == id) {
+                    if pos + 1 < order.len() {
+                        let first = order[pos].0;
+                        let second = order[pos + 1].0;
+                        if self.text_cues[first].kind == self.text_cues[second].kind {
+                            let next = self.text_cues[second].clone();
+                            let current = &mut self.text_cues[first];
+                            current.text = format!("{} {}", current.text.trim(), next.text.trim());
+                            current.end_ms = current.end_ms.max(next.end_ms);
+                            self.text_cues.remove(second);
+                            self.project_revision = self.project_revision.saturating_add(1);
+                        }
                     }
-                }}return true;
+                }
+                return true;
             }
-            TextSearch(value)=>{self.text_search=value;return true;}
-            TextReplace(value)=>{self.text_replace=value;return true;}
-            TextShift(value)=>{self.text_shift=value;return true;}
-            ReplaceTextAll=>{
-                if !self.text_search.is_empty(){for cue in &mut self.text_cues{if cue.text.contains(&self.text_search){cue.text=cue.text.replace(&self.text_search,&self.text_replace);}}
-                    self.project_revision=self.project_revision.saturating_add(1);
-                }return true;
+            TextSearch(value) => {
+                self.text_search = value;
+                return true;
             }
-            ShiftTextCues=>{
-                if let Ok(delta)=self.text_shift.parse::<i64>(){for cue in &mut self.text_cues{
-                    cue.start_ms=cue.start_ms.saturating_add_signed(delta);
-                    cue.end_ms=cue.end_ms.saturating_add_signed(delta).max(cue.start_ms.saturating_add(1));
-                }self.project_revision=self.project_revision.saturating_add(1);}return true;
+            TextReplace(value) => {
+                self.text_replace = value;
+                return true;
+            }
+            TextShift(value) => {
+                self.text_shift = value;
+                return true;
+            }
+            ReplaceTextAll => {
+                if !self.text_search.is_empty() {
+                    for cue in &mut self.text_cues {
+                        if cue.text.contains(&self.text_search) {
+                            cue.text = cue.text.replace(&self.text_search, &self.text_replace);
+                        }
+                    }
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
+            }
+            ShiftTextCues => {
+                if let Ok(delta) = self.text_shift.parse::<i64>() {
+                    for cue in &mut self.text_cues {
+                        cue.start_ms = cue.start_ms.saturating_add_signed(delta);
+                        cue.end_ms = cue
+                            .end_ms
+                            .saturating_add_signed(delta)
+                            .max(cue.start_ms.saturating_add(1));
+                    }
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
             }
             ImportSubtitles(file) => {
                 if file.size() > 16.0 * 1024.0 * 1024.0 {
                     self.error = "Subtitle files are limited to 16 MB.".into();
                     return true;
                 }
-                let plain_text=file.name().to_lowercase().ends_with(".txt");
+                let plain_text = file.name().to_lowercase().ends_with(".txt");
                 let link = ctx.link().clone();
                 spawn_local(async move {
                     let result = JsFuture::from(file.text())
                         .await
                         .map_err(|_| "Could not read subtitle file.".to_string())
-                        .and_then(|value| {let text=value.as_string().unwrap_or_default();if plain_text{crate::subtitle::parse_plain_text(&text)}else{crate::subtitle::parse(&text)}});
+                        .and_then(|value| {
+                            let text = value.as_string().unwrap_or_default();
+                            if plain_text {
+                                crate::subtitle::parse_plain_text(&text)
+                            } else {
+                                crate::subtitle::parse(&text)
+                            }
+                        });
                     link.send_message(SubtitlesOpened(result));
                 });
                 return true;
@@ -830,7 +1040,10 @@ impl Component for App {
                     }
                     TrimEdge::Out => {
                         let source_end = self.sources[clip.source].duration;
-                        let min_end = drag.start.saturating_add(crate::timeline::MIN_CLIP);
+                        let min_end = drag
+                            .start
+                            .saturating_add(crate::timeline::MIN_CLIP)
+                            .min(source_end);
                         clip.end = (drag.end as f64 + delta)
                             .round()
                             .clamp(min_end as f64, source_end as f64)
@@ -868,171 +1081,595 @@ impl Component for App {
                 self.load(ctx, vec![None], true);
             }
             ImportManga(files) => {
-                if !self.settings.plugin_enabled("manga-recap") || files.is_empty() { return false; }
+                if !self.settings.plugin_enabled("manga-recap") || files.is_empty() {
+                    return false;
+                }
                 self.loading = true;
-                let link=ctx.link().clone();
+                let link = ctx.link().clone();
                 spawn_local(async move {
-                    let result=crate::browser::import_manga(files).await
-                        .map(|v|v.as_string().unwrap_or_default())
-                        .map_err(|e|e.as_string().unwrap_or_else(||"Could not import manga pages.".into()));
+                    let result = crate::browser::import_manga(files)
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|e| {
+                            e.as_string()
+                                .unwrap_or_else(|| "Could not import manga pages.".into())
+                        });
                     link.send_message(MangaImported(result));
                 });
                 return true;
             }
-            MangaChapterPicker=>{
-                if self.settings.plugin_enabled("manga-recap"){
-                    self.new_manga_chapter=true;
-                    if let Some(input)=self.manga_picker.cast::<HtmlInputElement>(){input.click();}
-                }return true;
-            }
-            MangaSearchText(query)=>{self.manga_search=query;return true;}
-            MangaProviderSearch=>{
-                if !self.settings.plugin_enabled("manga-recap")||self.manga_search.trim().is_empty(){return false;}
-                self.manga_provider_busy=true;self.manga_series.clear();self.error.clear();
-                let query=self.manga_search.clone();let link=ctx.link().clone();spawn_local(async move{
-                    let result=crate::browser::search_manga_provider(&query).await.map(|v|v.as_string().unwrap_or_default()).map_err(|e|e.as_string().unwrap_or_else(||"Provider search failed.".into()));
-                    link.send_message(MangaProviderSearched(result));
-                });return true;
-            }
-            MangaProviderSearched(Err(error))=>{self.manga_provider_busy=false;self.error=error;return true;}
-            MangaProviderSearched(Ok(json))=>{
-                #[derive(serde::Deserialize)]#[serde(rename_all="camelCase")]struct Results{provider:String,series:Vec<MangaSeriesView>}
-                match serde_json::from_str::<Results>(&json){Ok(results)=>{self.manga_provider=results.provider;self.manga_series=results.series;self.manga_provider_busy=false;},Err(error)=>{self.error=error.to_string();self.manga_provider_busy=false;}}return true;
-            }
-            MangaSelectChapter(provider,id,title,url,language)=>{
-                let chapter_id=crate::project::fresh_id("chapter");
-                self.manga.chapters.push(Chapter{id:chapter_id.clone(),title,provider,source_url:url,language,reading_order:"top-to-bottom".into(),page_ids:vec![]});
-                self.new_manga_chapter=false;self.active_chapter=chapter_id;self.project_revision=self.project_revision.saturating_add(1);
-                let _=id;self.manga_page_start=self.manga_pages.len();return true;
-            }
-            MangaActivateChapter(id)=>{
-                if self.manga.chapters.iter().any(|chapter|chapter.id==id){self.active_chapter=id.clone();self.manga_page_start=self.manga.pages.iter().take_while(|page|page.chapter_id!=id).count()/30*30;}
+            MangaChapterPicker => {
+                if self.settings.plugin_enabled("manga-recap") {
+                    self.new_manga_chapter = true;
+                    if let Some(input) = self.manga_picker.cast::<HtmlInputElement>() {
+                        input.click();
+                    }
+                }
                 return true;
             }
-            MangaImported(Err(error)) => { self.loading=false;self.error=error;return true; }
+            MangaSearchText(query) => {
+                self.manga_search = query;
+                return true;
+            }
+            BrowseSeries(url) => {
+                self.manga_search = url;
+                ctx.link().send_message(MangaProviderSearch);
+                return true;
+            }
+            DownloadChapter(provider, url, title) => {
+                if self.loading || !self.settings.plugin_enabled("manga-recap") {
+                    return false;
+                }
+                self.loading = true;
+                self.error.clear();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = crate::browser::download_chapter(&provider, &url)
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|e| {
+                            e.as_string().unwrap_or_else(|| {
+                                "Chapter unavailable. Import a local CBZ.".into()
+                            })
+                        });
+                    if result.is_ok() {
+                        link.send_message(MangaSelectChapter(
+                            provider,
+                            String::new(),
+                            title,
+                            url,
+                            String::new(),
+                        ));
+                    }
+                    link.send_message(MangaImported(result));
+                });
+                return true;
+            }
+            MangaProviderSearch => {
+                if !self.settings.plugin_enabled("manga-recap")
+                    || self.manga_search.trim().is_empty()
+                {
+                    return false;
+                }
+                self.manga_provider_busy = true;
+                self.manga_series.clear();
+                self.error.clear();
+                let query = self.manga_search.clone();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = crate::browser::search_manga_provider(&query)
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|e| {
+                            e.as_string()
+                                .unwrap_or_else(|| "Provider search failed.".into())
+                        });
+                    link.send_message(MangaProviderSearched(result));
+                });
+                return true;
+            }
+            MangaProviderSearched(Err(error)) => {
+                self.manga_provider_busy = false;
+                self.error = error;
+                return true;
+            }
+            MangaProviderSearched(Ok(json)) => {
+                #[derive(serde::Deserialize)]
+                #[serde(rename_all = "camelCase")]
+                struct Results {
+                    provider: String,
+                    series: Vec<MangaSeriesView>,
+                }
+                match serde_json::from_str::<Results>(&json) {
+                    Ok(results) => {
+                        self.manga_provider = results.provider;
+                        self.manga_series = results.series;
+                        self.manga_provider_busy = false;
+                    }
+                    Err(error) => {
+                        self.error = error.to_string();
+                        self.manga_provider_busy = false;
+                    }
+                }
+                return true;
+            }
+            MangaSelectChapter(provider, id, title, url, language) => {
+                let chapter_id = crate::project::fresh_id("chapter");
+                self.manga.chapters.push(Chapter {
+                    id: chapter_id.clone(),
+                    title: title.chars().take(256).collect(),
+                    provider,
+                    source_url: url,
+                    language,
+                    reading_order: "top-to-bottom".into(),
+                    page_ids: vec![],
+                });
+                self.new_manga_chapter = false;
+                self.active_chapter = chapter_id;
+                self.project_revision = self.project_revision.saturating_add(1);
+                let _ = id;
+                self.manga_page_start = self.manga_pages.len() / 30 * 30;
+                return true;
+            }
+            MangaActivateChapter(id) => {
+                if self.manga.chapters.iter().any(|chapter| chapter.id == id) {
+                    self.active_chapter = id.clone();
+                    self.manga_page_start = self
+                        .manga
+                        .pages
+                        .iter()
+                        .take_while(|page| page.chapter_id != id)
+                        .count()
+                        / 30
+                        * 30;
+                }
+                return true;
+            }
+            MangaImported(Err(error)) => {
+                self.loading = false;
+                self.error = error;
+                return true;
+            }
             MangaImported(Ok(json)) => {
                 #[derive(serde::Deserialize)]
-                #[serde(rename_all="camelCase")]
-                struct ImportedPage { asset_id:String,name:String,url:String,thumb:String,width:u32,height:u32 }
-                let imported:Vec<ImportedPage>=match serde_json::from_str(&json){Ok(x)=>x,Err(e)=>{self.loading=false;self.error=e.to_string();return true}};
-                if imported.is_empty(){self.loading=false;self.error="Choose PNG, JPEG or WebP page images.".into();return true;}
-                let create_chapter=self.new_manga_chapter||self.manga.chapters.is_empty();self.new_manga_chapter=false;
-                let chapter_id=if create_chapter{crate::project::fresh_id("chapter")}else{self.manga.chapters.iter().find(|c|c.id==self.active_chapter).unwrap_or(&self.manga.chapters[0]).id.clone()};
-                self.active_chapter=chapter_id.clone();
-                if create_chapter{let title=if self.manga.chapters.is_empty(){"Imported pages".into()}else{format!("Chapter {}",self.manga.chapters.len()+1)};self.manga.chapters.push(Chapter{id:chapter_id.clone(),title,provider:"local".into(),source_url:String::new(),language:String::new(),reading_order:"top-to-bottom".into(),page_ids:vec![]});}
-                let chapter=self.manga.chapters.iter_mut().find(|c|c.id==chapter_id).unwrap();
-                let base=self.manga.pages.iter().filter(|p|p.chapter_id==chapter_id).map(|p|p.order).max().map_or(0,|n|n.saturating_add(1));
-                for (i,item) in imported.into_iter().enumerate(){
-                    let id=crate::project::fresh_id("page");let order=base+i as u32;
-                    chapter.page_ids.push(id.clone());
-                    self.manga.pages.push(Page{id:id.clone(),chapter_id:chapter_id.clone(),asset_id:item.asset_id.clone(),order,width:item.width,height:item.height});
-                    self.manga_pages.push(MangaPageView{id,asset_id:item.asset_id,chapter_id:chapter_id.clone(),order,width:item.width,height:item.height,name:item.name,url:item.url,thumb:item.thumb});
+                #[serde(rename_all = "camelCase")]
+                struct ImportedPage {
+                    asset_id: String,
+                    name: String,
+                    url: String,
+                    thumb: String,
+                    width: u32,
+                    height: u32,
                 }
-                self.project_revision=self.project_revision.saturating_add(1);self.loading=false;self.error.clear();return true;
+                let imported: Vec<ImportedPage> = match serde_json::from_str(&json) {
+                    Ok(x) => x,
+                    Err(e) => {
+                        self.loading = false;
+                        self.error = e.to_string();
+                        return true;
+                    }
+                };
+                if imported.is_empty() {
+                    self.loading = false;
+                    self.error = "Choose PNG, JPEG or WebP page images.".into();
+                    return true;
+                }
+                let create_chapter = self.new_manga_chapter || self.manga.chapters.is_empty();
+                self.new_manga_chapter = false;
+                let chapter_id = if create_chapter {
+                    crate::project::fresh_id("chapter")
+                } else {
+                    self.manga
+                        .chapters
+                        .iter()
+                        .find(|c| c.id == self.active_chapter)
+                        .unwrap_or(&self.manga.chapters[0])
+                        .id
+                        .clone()
+                };
+                self.active_chapter = chapter_id.clone();
+                if create_chapter {
+                    let title = if self.manga.chapters.is_empty() {
+                        "Imported pages".into()
+                    } else {
+                        format!("Chapter {}", self.manga.chapters.len() + 1)
+                    };
+                    self.manga.chapters.push(Chapter {
+                        id: chapter_id.clone(),
+                        title,
+                        provider: "local".into(),
+                        source_url: String::new(),
+                        language: String::new(),
+                        reading_order: "top-to-bottom".into(),
+                        page_ids: vec![],
+                    });
+                }
+                let chapter = self
+                    .manga
+                    .chapters
+                    .iter_mut()
+                    .find(|c| c.id == chapter_id)
+                    .unwrap();
+                let base = self
+                    .manga
+                    .pages
+                    .iter()
+                    .filter(|p| p.chapter_id == chapter_id)
+                    .map(|p| p.order)
+                    .max()
+                    .map_or(0, |n| n.saturating_add(1));
+                for (i, item) in imported.into_iter().enumerate() {
+                    let id = crate::project::fresh_id("page");
+                    let order = base + i as u32;
+                    chapter.page_ids.push(id.clone());
+                    self.manga.pages.push(Page {
+                        id: id.clone(),
+                        chapter_id: chapter_id.clone(),
+                        asset_id: item.asset_id.clone(),
+                        order,
+                        width: item.width,
+                        height: item.height,
+                    });
+                    self.manga_pages.push(MangaPageView {
+                        id,
+                        asset_id: item.asset_id,
+                        chapter_id: chapter_id.clone(),
+                        order,
+                        width: item.width,
+                        height: item.height,
+                        name: item.name,
+                        url: item.url,
+                        thumb: item.thumb,
+                    });
+                }
+                self.project_revision = self.project_revision.saturating_add(1);
+                self.loading = false;
+                self.error.clear();
+                return true;
             }
             MangaDetect(page_id) => {
-                let Some(page)=self.manga_pages.iter().find(|p|p.id==page_id) else{return false};
-                let url=page.url.clone();let min=self.manga.detection.minimum_gutter_px;let brightness=self.manga.detection.gutter_brightness;
-                let link=ctx.link().clone();spawn_local(async move{
-                    let result=crate::browser::detect_panels(&page_id,&url,min,brightness).await
-                        .map_err(|e|e.as_string().unwrap_or_else(||"Panel suggestions could not be generated.".into()))
-                        .and_then(|v|serde_json::from_str::<Vec<MangaPanel>>(&v.as_string().unwrap_or_default()).map_err(|e|e.to_string()));
-                    link.send_message(MangaDetected(page_id,result));
-                });return false;
+                let Some(page) = self.manga_pages.iter().find(|p| p.id == page_id) else {
+                    return false;
+                };
+                let url = page.url.clone();
+                let min = self.manga.detection.minimum_gutter_px;
+                let brightness = self.manga.detection.gutter_brightness;
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = crate::browser::detect_panels(&page_id, &url, min, brightness)
+                        .await
+                        .map_err(|e| {
+                            e.as_string().unwrap_or_else(|| {
+                                "Panel suggestions could not be generated.".into()
+                            })
+                        })
+                        .and_then(|v| {
+                            serde_json::from_str::<Vec<MangaPanel>>(
+                                &v.as_string().unwrap_or_default(),
+                            )
+                            .map_err(|e| e.to_string())
+                        });
+                    link.send_message(MangaDetected(page_id, result));
+                });
+                return false;
             }
-            MangaDetected(page_id,Ok(mut panels))=>{
-                if !self.manga.pages.iter().any(|page|page.id==page_id){return false;}
-                self.manga.panels.retain(|p|p.page_id!=page_id||p.state!="suggested"
-                    ||self.manga.narration.iter().any(|cue|cue.panel_ids.contains(&p.id))
-                    ||self.manga.keyframes.iter().any(|key|key.panel_id==p.id));
-                if self.manga.pages.iter().find(|page|page.id==page_id).and_then(|page|self.manga.chapters.iter().find(|c|c.id==page.chapter_id)).is_some_and(|c|c.reading_order=="right-to-left"){
-                    panels.sort_by(|a,b|a.polygon[0].y.total_cmp(&b.polygon[0].y).then_with(||b.polygon[0].x.total_cmp(&a.polygon[0].x)));
+            MangaDetected(page_id, Ok(mut panels)) => {
+                if !self.manga.pages.iter().any(|page| page.id == page_id) {
+                    return false;
                 }
-                for (index,panel) in panels.iter_mut().enumerate(){panel.page_id=page_id.clone();panel.order=index as u32;}
-                self.manga.panels.extend(panels);self.project_revision=self.project_revision.saturating_add(1);return true;
+                self.manga.panels.retain(|p| {
+                    p.page_id != page_id
+                        || p.state != "suggested"
+                        || self
+                            .manga
+                            .narration
+                            .iter()
+                            .any(|cue| cue.panel_ids.contains(&p.id))
+                        || self.manga.keyframes.iter().any(|key| key.panel_id == p.id)
+                });
+                if self
+                    .manga
+                    .pages
+                    .iter()
+                    .find(|page| page.id == page_id)
+                    .and_then(|page| self.manga.chapters.iter().find(|c| c.id == page.chapter_id))
+                    .is_some_and(|c| c.reading_order == "right-to-left")
+                {
+                    panels.sort_by(|a, b| {
+                        a.polygon[0]
+                            .y
+                            .total_cmp(&b.polygon[0].y)
+                            .then_with(|| b.polygon[0].x.total_cmp(&a.polygon[0].x))
+                    });
+                }
+                for (index, panel) in panels.iter_mut().enumerate() {
+                    panel.page_id = page_id.clone();
+                    panel.order = index as u32;
+                }
+                self.manga.panels.extend(panels);
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
             }
-            MangaDetected(_,Err(error))=>{self.error=error;return true;}
-            MangaView(view)=>{if matches!(view.as_str(),"strip"|"pages"|"cards"){self.manga.source_view=view;self.project_revision=self.project_revision.saturating_add(1);}return true;}
-            MangaVisibility(visible)=>{self.manga.source_visible=visible;self.project_revision=self.project_revision.saturating_add(1);return true;}
-            MangaLayout(layout)=>{if matches!(layout.as_str(),"scroll"|"focus-card"|"free"){self.manga.composition.layout=layout;self.project_revision=self.project_revision.saturating_add(1);}return true;}
-            MangaAspect(aspect)=>{if matches!(aspect.as_str(),"landscape"|"portrait"|"square"){self.manga.composition.aspect_ratio=aspect;self.project_revision=self.project_revision.saturating_add(1);}return true;}
-            MangaBlur(enabled)=>{self.manga.composition.blur_background=enabled;self.project_revision=self.project_revision.saturating_add(1);return true;}
-            MangaBlurRadius(value)=>{if let Ok(radius)=value.parse::<f32>(){if radius.is_finite(){self.manga.composition.blur_radius=radius.clamp(0.,128.);self.project_revision=self.project_revision.saturating_add(1);}}return true;}
-            MangaNarration(panel_id,text)=>{
-                let existing=self.manga.narration.iter().position(|cue|cue.panel_ids.iter().any(|id|id==&panel_id));
-                if text.trim().is_empty(){if let Some(i)=existing{self.manga.narration.remove(i);}}
-                else if let Some(i)=existing{self.manga.narration[i].text=text;}
-                else{self.manga.narration.push(crate::manga::NarrationCue{id:crate::project::fresh_id("narration"),panel_ids:vec![panel_id],text,speaker:String::new(),start_ms:None,end_ms:None,locked:false});}
-                self.project_revision=self.project_revision.saturating_add(1);return true;
+            MangaDetected(_, Err(error)) => {
+                self.error = error;
+                return true;
             }
-            MangaApprove(panel_id)=>{if let Some(panel)=self.manga.panels.iter_mut().find(|p|p.id==panel_id){panel.state="approved".into();self.project_revision=self.project_revision.saturating_add(1);}return true;}
-            MangaPanelTop(panel_id,value)=>{
-                if let (Some(panel),Ok(top))=(self.manga.panels.iter_mut().find(|p|p.id==panel_id),value.parse::<f32>()){
-                    if panel.polygon.len()>=4&&top.is_finite(){let bottom=panel.polygon.iter().map(|p|p.y).fold(0.0_f32,f32::max);let y=top.clamp(0.0,(bottom-0.01).max(0.0));panel.polygon[0].y=y;panel.polygon[1].y=y;self.project_revision=self.project_revision.saturating_add(1);}
-                }return true;
+            MangaView(view) => {
+                if matches!(view.as_str(), "strip" | "pages" | "cards") {
+                    self.manga.source_view = view;
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
             }
-            MangaPanelBottom(panel_id,value)=>{
-                if let (Some(panel),Ok(bottom))=(self.manga.panels.iter_mut().find(|p|p.id==panel_id),value.parse::<f32>()){
-                    if panel.polygon.len()>=4&&bottom.is_finite(){let top=panel.polygon.iter().map(|p|p.y).fold(1.0_f32,f32::min);let y=bottom.clamp((top+0.01).min(1.0),1.0);panel.polygon[2].y=y;panel.polygon[3].y=y;self.project_revision=self.project_revision.saturating_add(1);}
-                }return true;
+            MangaVisibility(visible) => {
+                self.manga.source_visible = visible;
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
             }
-            MangaPanelLeft(panel_id,value)=>{
-                if let (Some(panel),Ok(left))=(self.manga.panels.iter_mut().find(|p|p.id==panel_id),value.parse::<f32>()){
-                    if panel.polygon.len()>=4&&left.is_finite(){let right=panel.polygon.iter().map(|p|p.x).fold(0.0_f32,f32::max);let x=left.clamp(0.0,(right-0.01).max(0.0));panel.polygon[0].x=x;panel.polygon[3].x=x;self.project_revision=self.project_revision.saturating_add(1);}
-                }return true;
+            MangaLayout(layout) => {
+                if matches!(layout.as_str(), "scroll" | "focus-card" | "free") {
+                    self.manga.composition.layout = layout;
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
             }
-            MangaPanelRight(panel_id,value)=>{
-                if let (Some(panel),Ok(right))=(self.manga.panels.iter_mut().find(|p|p.id==panel_id),value.parse::<f32>()){
-                    if panel.polygon.len()>=4&&right.is_finite(){let left=panel.polygon.iter().map(|p|p.x).fold(1.0_f32,f32::min);let x=right.clamp((left+0.01).min(1.0),1.0);panel.polygon[1].x=x;panel.polygon[2].x=x;self.project_revision=self.project_revision.saturating_add(1);}
-                }return true;
+            MangaAspect(aspect) => {
+                if matches!(aspect.as_str(), "landscape" | "portrait" | "square") {
+                    self.manga.composition.aspect_ratio = aspect;
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
             }
-            MangaCrop(panel_id,shape)=>{if let Some(panel)=self.manga.panels.iter_mut().find(|p|p.id==panel_id){if matches!(shape.as_str(),"rectangle"|"square"|"circle"|"polygon"){panel.crop_shape=shape;self.project_revision=self.project_revision.saturating_add(1);}}return true;}
-            MangaRemovePanel(panel_id)=>{crate::browser::detach_panel(&panel_id);self.manga.keyframes.retain(|key|key.panel_id!=panel_id);self.manga.panels.retain(|p|p.id!=panel_id);self.manga.narration.retain(|cue|!cue.panel_ids.contains(&panel_id));self.project_revision=self.project_revision.saturating_add(1);return true;}
-            MangaAddFocus(panel_id)=>{
-                if let Some(panel)=self.manga.panels.iter().find(|p|p.id==panel_id){
-                    let center_x=panel.polygon.iter().map(|p|p.x).sum::<f32>()/panel.polygon.len() as f32;
-                    let center_y=panel.polygon.iter().map(|p|p.y).sum::<f32>()/panel.polygon.len() as f32;
-                    self.manga.keyframes.push(crate::manga::FocusKeyframe{id:crate::project::fresh_id("focus"),panel_id,at_ms:self.editor.track.position,center_x,center_y,scale:1.0,hold_ms:1000,easing:"ease-in-out".into()});
-                    self.project_revision=self.project_revision.saturating_add(1);
-                }return true;
+            MangaBlur(enabled) => {
+                self.manga.composition.blur_background = enabled;
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
             }
-            MangaAddPanel(page_id)=>{
-                if self.manga.pages.iter().any(|page|page.id==page_id){
-                    let order=self.manga.panels.iter().filter(|panel|panel.page_id==page_id).map(|panel|panel.order).max().map_or(0,|order|order+1);
-                    self.manga.panels.push(MangaPanel{id:crate::project::fresh_id("panel"),page_id,order,polygon:vec![crate::manga::Point{x:0.,y:0.},crate::manga::Point{x:1.,y:0.},crate::manga::Point{x:1.,y:1.},crate::manga::Point{x:0.,y:1.}],crop_shape:"rectangle".into(),state:"approved".into(),confidence:None});
-                    self.project_revision=self.project_revision.saturating_add(1);
-                }return true;
+            MangaBlurRadius(value) => {
+                if let Ok(radius) = value.parse::<f32>() {
+                    if radius.is_finite() {
+                        self.manga.composition.blur_radius = radius.clamp(0., 128.);
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
             }
-            MangaRemoveKeyframe(id)=>{self.manga.keyframes.retain(|keyframe|keyframe.id!=id);self.project_revision=self.project_revision.saturating_add(1);return true;}
-            MangaExport=>{
-                let (base_width,base_height)=match self.manga.composition.aspect_ratio.as_str(){"portrait"=>(1080,1920),"square"=>(1080,1080),_=>(1920,1080)};
-                let (width,height)=self.settings.dimensions(base_width,base_height);
-                let plan=serde_json::json!({"urls":[],"clips":[],"textCues":self.text_cues,"pages":self.manga,"width":width,"height":height,"settings":self.settings.effective()});
-                self.panel=Some(crate::app::Panel::Busy);self.error.clear();let link=ctx.link().clone();
-                spawn_local(async move{
-                    let result=render(plan.to_string()).await.map(|v|v.as_string().unwrap_or_default())
-                        .map_err(|v|v.as_string().unwrap_or_else(||"Manga export failed.".into()));
+            MangaNarration(panel_id, text) => {
+                let existing = self
+                    .manga
+                    .narration
+                    .iter()
+                    .position(|cue| cue.panel_ids.iter().any(|id| id == &panel_id));
+                if text.trim().is_empty() {
+                    if let Some(i) = existing {
+                        self.manga.narration.remove(i);
+                    }
+                } else if let Some(i) = existing {
+                    self.manga.narration[i].text = text.chars().take(10000).collect();
+                } else {
+                    self.manga.narration.push(crate::manga::NarrationCue {
+                        id: crate::project::fresh_id("narration"),
+                        panel_ids: vec![panel_id],
+                        text: text.chars().take(10000).collect(),
+                        speaker: String::new(),
+                        start_ms: None,
+                        end_ms: None,
+                        locked: false,
+                    });
+                }
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
+            }
+            MangaApprove(panel_id) => {
+                if let Some(panel) = self.manga.panels.iter_mut().find(|p| p.id == panel_id) {
+                    panel.state = "approved".into();
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
+            }
+            MangaPanelTop(panel_id, value) => {
+                if let (Some(panel), Ok(top)) = (
+                    self.manga.panels.iter_mut().find(|p| p.id == panel_id),
+                    value.parse::<f32>(),
+                ) {
+                    if panel.polygon.len() >= 4 && top.is_finite() {
+                        let bottom = panel.polygon.iter().map(|p| p.y).fold(0.0_f32, f32::max);
+                        let y = top.clamp(0.0, (bottom - 0.01).max(0.0));
+                        panel.polygon[0].y = y;
+                        panel.polygon[1].y = y;
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
+            }
+            MangaPanelBottom(panel_id, value) => {
+                if let (Some(panel), Ok(bottom)) = (
+                    self.manga.panels.iter_mut().find(|p| p.id == panel_id),
+                    value.parse::<f32>(),
+                ) {
+                    if panel.polygon.len() >= 4 && bottom.is_finite() {
+                        let top = panel.polygon.iter().map(|p| p.y).fold(1.0_f32, f32::min);
+                        let y = bottom.clamp((top + 0.01).min(1.0), 1.0);
+                        panel.polygon[2].y = y;
+                        panel.polygon[3].y = y;
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
+            }
+            MangaPanelLeft(panel_id, value) => {
+                if let (Some(panel), Ok(left)) = (
+                    self.manga.panels.iter_mut().find(|p| p.id == panel_id),
+                    value.parse::<f32>(),
+                ) {
+                    if panel.polygon.len() >= 4 && left.is_finite() {
+                        let right = panel.polygon.iter().map(|p| p.x).fold(0.0_f32, f32::max);
+                        let x = left.clamp(0.0, (right - 0.01).max(0.0));
+                        panel.polygon[0].x = x;
+                        panel.polygon[3].x = x;
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
+            }
+            MangaPanelRight(panel_id, value) => {
+                if let (Some(panel), Ok(right)) = (
+                    self.manga.panels.iter_mut().find(|p| p.id == panel_id),
+                    value.parse::<f32>(),
+                ) {
+                    if panel.polygon.len() >= 4 && right.is_finite() {
+                        let left = panel.polygon.iter().map(|p| p.x).fold(1.0_f32, f32::min);
+                        let x = right.clamp((left + 0.01).min(1.0), 1.0);
+                        panel.polygon[1].x = x;
+                        panel.polygon[2].x = x;
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
+            }
+            MangaCrop(panel_id, shape) => {
+                if let Some(panel) = self.manga.panels.iter_mut().find(|p| p.id == panel_id) {
+                    if matches!(
+                        shape.as_str(),
+                        "rectangle" | "square" | "circle" | "polygon"
+                    ) {
+                        panel.crop_shape = shape;
+                        self.project_revision = self.project_revision.saturating_add(1);
+                    }
+                }
+                return true;
+            }
+            MangaRemovePanel(panel_id) => {
+                crate::browser::detach_panel(&panel_id);
+                self.manga.keyframes.retain(|key| key.panel_id != panel_id);
+                self.manga.panels.retain(|p| p.id != panel_id);
+                self.manga
+                    .narration
+                    .retain(|cue| !cue.panel_ids.contains(&panel_id));
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
+            }
+            MangaAddFocus(panel_id) => {
+                if let Some(panel) = self.manga.panels.iter().find(|p| p.id == panel_id) {
+                    let center_x =
+                        panel.polygon.iter().map(|p| p.x).sum::<f32>() / panel.polygon.len() as f32;
+                    let center_y =
+                        panel.polygon.iter().map(|p| p.y).sum::<f32>() / panel.polygon.len() as f32;
+                    self.manga.keyframes.push(crate::manga::FocusKeyframe {
+                        id: crate::project::fresh_id("focus"),
+                        panel_id,
+                        at_ms: self.editor.track.position,
+                        center_x,
+                        center_y,
+                        scale: 1.0,
+                        hold_ms: 1000,
+                        easing: "ease-in-out".into(),
+                    });
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
+            }
+            MangaAddPanel(page_id) => {
+                if self.manga.pages.iter().any(|page| page.id == page_id) {
+                    let order = self
+                        .manga
+                        .panels
+                        .iter()
+                        .filter(|panel| panel.page_id == page_id)
+                        .map(|panel| panel.order)
+                        .max()
+                        .map_or(0, |order| order + 1);
+                    self.manga.panels.push(MangaPanel {
+                        id: crate::project::fresh_id("panel"),
+                        page_id,
+                        order,
+                        polygon: vec![
+                            crate::manga::Point { x: 0., y: 0. },
+                            crate::manga::Point { x: 1., y: 0. },
+                            crate::manga::Point { x: 1., y: 1. },
+                            crate::manga::Point { x: 0., y: 1. },
+                        ],
+                        crop_shape: "rectangle".into(),
+                        state: "approved".into(),
+                        confidence: None,
+                    });
+                    self.project_revision = self.project_revision.saturating_add(1);
+                }
+                return true;
+            }
+            MangaRemoveKeyframe(id) => {
+                self.manga.keyframes.retain(|keyframe| keyframe.id != id);
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
+            }
+            MangaExport => {
+                let (base_width, base_height) = match self.manga.composition.aspect_ratio.as_str() {
+                    "portrait" => (1080, 1920),
+                    "square" => (1080, 1080),
+                    _ => (1920, 1080),
+                };
+                let (width, height) = self.settings.dimensions(base_width, base_height);
+                let plan = serde_json::json!({"urls":[],"clips":[],"textCues":self.text_cues,"pages":self.manga,"width":width,"height":height,"settings":self.settings.effective()});
+                self.panel = Some(crate::app::Panel::Busy);
+                self.error.clear();
+                let link = ctx.link().clone();
+                spawn_local(async move {
+                    let result = render(plan.to_string())
+                        .await
+                        .map(|v| v.as_string().unwrap_or_default())
+                        .map_err(|v| {
+                            v.as_string()
+                                .unwrap_or_else(|| "Manga export failed.".into())
+                        });
                     link.send_message(Finished(result));
                 });
                 return true;
             }
-            MangaRemovePage(page_id)=>{
-                let asset=self.manga.pages.iter().find(|p|p.id==page_id).map(|p|p.asset_id.clone());
-                if let Some(asset_id)=asset.as_deref(){crate::browser::release_manga_page(asset_id);}
-                for p in self.manga.panels.iter().filter(|p|p.page_id==page_id){crate::browser::detach_panel(&p.id);}
-                self.manga.pages.retain(|p|p.id!=page_id);self.manga.panels.retain(|p|p.page_id!=page_id);
-                let panel_ids:std::collections::HashSet<_>=self.manga.panels.iter().map(|p|p.id.as_str()).collect();
-                self.manga.keyframes.retain(|key|panel_ids.contains(key.panel_id.as_str()));
-                self.manga.narration.retain(|cue|!cue.panel_ids.iter().any(|id|!panel_ids.contains(id.as_str())));
-                for chapter in &mut self.manga.chapters{chapter.page_ids.retain(|id|id!=&page_id);}
-                if let Some(asset)=asset{self.manga_pages.retain(|p|p.id!=page_id&&p.asset_id!=asset);}
-                self.manga_page_start=self.manga_page_start.min(self.manga_pages.len().saturating_sub(1)/30*30);
-                self.project_revision+=1;
+            MangaRemovePage(page_id) => {
+                let asset = self
+                    .manga
+                    .pages
+                    .iter()
+                    .find(|p| p.id == page_id)
+                    .map(|p| p.asset_id.clone());
+                if let Some(asset_id) = asset.as_deref() {
+                    crate::browser::release_manga_page(asset_id);
+                }
+                for p in self.manga.panels.iter().filter(|p| p.page_id == page_id) {
+                    crate::browser::detach_panel(&p.id);
+                }
+                self.manga.pages.retain(|p| p.id != page_id);
+                self.manga.panels.retain(|p| p.page_id != page_id);
+                let panel_ids: std::collections::HashSet<_> =
+                    self.manga.panels.iter().map(|p| p.id.as_str()).collect();
+                self.manga
+                    .keyframes
+                    .retain(|key| panel_ids.contains(key.panel_id.as_str()));
+                self.manga.narration.retain(|cue| {
+                    !cue.panel_ids
+                        .iter()
+                        .any(|id| !panel_ids.contains(id.as_str()))
+                });
+                for chapter in &mut self.manga.chapters {
+                    chapter.page_ids.retain(|id| id != &page_id);
+                }
+                if let Some(asset) = asset {
+                    self.manga_pages
+                        .retain(|p| p.id != page_id && p.asset_id != asset);
+                }
+                self.manga_page_start = self
+                    .manga_page_start
+                    .min(self.manga_pages.len().saturating_sub(1) / 30 * 30);
+                self.project_revision += 1;
                 return true;
             }
-            MangaPageWindow(delta)=>{
-                let max=self.manga_pages.len().saturating_sub(30);
-                self.manga_page_start=if delta<0{self.manga_page_start.saturating_sub(30)}else{(self.manga_page_start+30).min(max)};
+            MangaPageWindow(delta) => {
+                let max = self.manga_pages.len().saturating_sub(1) / 30 * 30;
+                self.manga_page_start = if delta < 0 {
+                    self.manga_page_start.saturating_sub(30)
+                } else {
+                    (self.manga_page_start + 30).min(max)
+                };
                 return true;
             }
             Import(_) | Sample => return false,
@@ -1133,13 +1770,22 @@ impl Component for App {
                     return false;
                 }
                 self.error.clear();
+                if self.panel == Some(crate::app::Panel::Agent) && p.is_none() {
+                    spawn_local(async {
+                        let _ = crate::browser::agent("close", "{}").await;
+                    });
+                }
                 self.panel = p;
                 if p.is_none() {
                     self.release_output();
                 }
             }
             SaveProject => {
-                if self.sources.is_empty() && self.manga.chapters.is_empty() && self.text_cues.is_empty() && !crate::browser::has_layers() {
+                if self.sources.is_empty()
+                    && self.manga.chapters.is_empty()
+                    && self.text_cues.is_empty()
+                    && !crate::browser::has_layers()
+                {
                     return false;
                 }
                 let project_metadata = serde_json::json!({
@@ -1211,7 +1857,9 @@ impl Component for App {
             ProjectOpened(Ok(json)) => {
                 struct PendingOpen;
                 impl Drop for PendingOpen {
-                    fn drop(&mut self) { crate::browser::finish_open(false); }
+                    fn drop(&mut self) {
+                        crate::browser::finish_open(false);
+                    }
                 }
                 let _pending = PendingOpen;
                 #[derive(serde::Deserialize)]
@@ -1235,13 +1883,21 @@ impl Component for App {
                     self.error = e;
                     return true;
                 }
-                let video_assets:Vec<_>=opened.project.assets.iter().filter(|a|a.kind=="video").collect();
+                let video_assets: Vec<_> = opened
+                    .project
+                    .assets
+                    .iter()
+                    .filter(|a| a.kind == "video")
+                    .collect();
                 if opened.sources.len() != video_assets.len()
                     || opened
                         .sources
                         .iter()
                         .zip(&video_assets)
-                        .any(|(source, asset)| source.id != asset.id || source.duration.abs_diff(asset.duration_ms)>100)
+                        .any(|(source, asset)| {
+                            source.id != asset.id
+                                || source.duration.abs_diff(asset.duration_ms) > 100
+                        })
                 {
                     self.loading = false;
                     self.error = "Project media does not match its manifest.".into();
@@ -1252,15 +1908,13 @@ impl Component for App {
                 self.agent_context.clear();
                 self.agent_input.clear();
                 self.agent_output.clear();
-                self.playing=false;
+                self.playing = false;
                 for source in &self.sources {
                     crate::browser::release_source(&source.url, &source.thumb);
                 }
                 let mut track = crate::timeline::Track::default();
                 for clip in &opened.project.clips {
-                    let Some(source) = video_assets
-                        .iter()
-                        .position(|a| a.id == clip.asset_id)
+                    let Some(source) = video_assets.iter().position(|a| a.id == clip.asset_id)
                     else {
                         self.loading = false;
                         self.error = "Missing project source.".into();
@@ -1278,10 +1932,19 @@ impl Component for App {
                 self.project_id = opened.project.project_id.clone();
                 self.project_revision = opened.project.revision;
                 self.sources = opened.sources;
-                self.manga=opened.manga.unwrap_or_default();self.active_chapter=self.manga.chapters.first().map(|c|c.id.clone()).unwrap_or_default();
-                self.manga_pages=opened.pages;
-                self.manga_page_start=0;
-                self.new_manga_chapter=false;
+                self.manga = opened.manga.unwrap_or_default();
+                self.active_chapter = self
+                    .manga
+                    .chapters
+                    .first()
+                    .map(|c| c.id.clone())
+                    .unwrap_or_default();
+                self.manga_pages = opened.pages;
+                self.manga_series.clear();
+                self.manga_search.clear();
+                self.manga_provider_busy = false;
+                self.manga_page_start = 0;
+                self.new_manga_chapter = false;
                 self.title = opened.project.title;
                 self.text_cues = opened.project.text_cues;
                 if let Ok(mut s) =
@@ -1307,10 +1970,14 @@ impl Component for App {
                 self.agent_output.clear();
                 self.editor = Editor::default();
                 self.sources.clear();
-                self.manga=MangaProject::default();self.active_chapter.clear();
-                self.manga_series.clear();self.manga_search.clear();self.new_manga_chapter=false;
+                self.manga = MangaProject::default();
+                self.active_chapter.clear();
+                self.manga_series.clear();
+                self.manga_search.clear();
+                self.new_manga_chapter = false;
                 self.manga_pages.clear();
-                self.manga_page_start=0;
+                self.manga_page_start = 0;
+                self.manga_provider_busy = false;
                 self.text_cues.clear();
                 self.title = "Untitled project".into();
                 self.project_id = crate::project::fresh_id("project");

@@ -2,7 +2,7 @@
 
 A local video editor with a primary timeline, video overlays, narration and caption tracks. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
 
-[Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.0-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut with the built-in Stillwater sample](docs/editor.png)
 
@@ -17,9 +17,11 @@ A local video editor with a primary timeline, video overlays, narration and capt
 | iPhone and iPad | [Home Screen app](https://milfyfk.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
-The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad edition is a progressive web app. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
+The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad web app depends on GitHub Pages, which is currently unavailable. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
 
 For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
+
+The **Studio preview** adds video layers, multitrack sound, keyframed panel compositions, caption styles, embedded fonts and visualizers. For desktop OCR, speech, online chapter import and the review-only MCP bridge, download `monoCut-Local-Tools.zip` and follow the [Local Tools guide](companion/README.md). Speech models are optional and installed separately. The mobile and HTML editions support local CBZ/ZIP chapter imports and work without a helper.
 
 ## First cut
 
@@ -34,7 +36,7 @@ Use **Save project** to package the timeline and imported media into one portabl
 
 Turn on **Low power** in Settings or Export. It reduces playhead updates, prefers VP8 for WebM and limits encoding to 854 pixels on the long side, 24 fps and 1 Mbps. A 16∶9 export then processes about 9.8 million output pixels per second, compared with 27.6 million at the normal 720p30 limit. These are pixel counts, not measured speedups.
 
-Preview uses one native video element. Exports decode selected ranges, reuse canvases and process audio in quarter-second blocks. The compressed output still has to fit in memory. Use short clips and lower-resolution sources on older phones. A browser or WebView makes one editor build portable across these systems, while actual speed depends on the device’s codecs, thermal limits and memory. A native wrapper alone would not reduce that work.
+Preview uses one native video element. Exports decode selected ranges, reuse canvases and process audio in quarter-second blocks. Regular downloads keep compressed output in memory. **Studio → Export to disk** streams it directly to a file in browsers with a save picker. Use short clips and lower-resolution sources on older phones. A browser or WebView makes one editor build portable across these systems, while actual speed depends on the device’s codecs, thermal limits and memory. A native wrapper alone would not reduce that work.
 
 ## Compatibility and scope
 

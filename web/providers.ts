@@ -1,6 +1,4 @@
-// Provider adapters expose their own browse pages. MangaDex's public API does
-// not allow this site's origin through CORS, so don't proxy it or fetch reader
-// content. Users select a chapter on the provider and paste its public URL.
+// Offline provider links. The optional desktop catalogue is in chapters.ts.
 export interface MangaSeries { id:string; title:string; url:string; provider:string }
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i

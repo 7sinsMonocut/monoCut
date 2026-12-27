@@ -1,0 +1,33 @@
+# monoCut Local Tools
+
+The normal monoCut editor is self-contained. The desktop companion adds optional processing on your computer and online catalogue access. Extract the entire Local Tools zip, then run `python3 start.py` (Windows `py start.py`). On Linux a source install adds **monoCut Local Tools** to Applications. Keep its terminal open while working. Save the project before stopping the server with Ctrl+C. Use the browser window the command opens.
+
+The server binds only to 127.0.0.1 on a temporary port. The editor passes a session token on each job. Settings and installed recipes belong to that browser origin, so re-enable plugins when you start a fresh session. Imported projects never turn on an agent connection. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
+
+## Desktop dependencies
+
+- Install Python 3.11 or newer and put FFmpeg and ffprobe on PATH. Use an FFmpeg build with Flite for English speech synthesis. Native rendering requires libx264.
+- OCR uses Tesseract. Install language packs separately. Use `eng`, `jpn` or another installed Tesseract code.
+- For local speech, install `faster-whisper==1.2.1` in the Python environment used to start the app. Set `MONOCUT_WHISPER` to a local CTranslate2 Whisper model directory or populate the faster-whisper small cache first. For example, provision the model once using `python3 -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"`. This step downloads roughly 0.5 GB. The editor itself loads only cached files. CPU inference uses INT8 and up to four threads.
+- Stereo mid/side splitting uses FFmpeg. Neural stems require a separate Demucs install and `MONOCUT_STEMS` pointing to a local Demucs repository with htdemucs weights and configuration. It can require several GB of memory.
+
+## Speech and narration
+
+1. In Studio, add recordings to Tracks. In Pages, approve panels before using them for speech.
+2. In Speech choose a panel. OCR reads its bounding box. Review and edit the draft. Save narration or generate an English voice. Review new tracks before applying.
+3. Select a recording. Transcribe for a draft transcript, or provide an exact script and align up to 30 seconds of trimmed audio. Use a two-letter Whisper language code or leave the field empty for detection. The word option produces one editable cue per word. For longer scripts trim separate copies of the same track to the relevant passages.
+4. Match voices to panels compares recognized words with written panel narration. It skips locked tracks and ambiguous best scores. Review each suggestion. Captions use the approved panel offsets at generation time. Regenerate or shift them if you change the arrangement.
+
+## Online catalogues
+
+Enable Manga Recap and use Pages. A title search goes to MangaDex. Open a title to list its English chapters. Paste a series or chapter URL for MangaDex, Asura Scans or Comix. Online jobs send the search or selected link to the provider and retrieve public results. Imported pages are stored when you save. Provider availability, access rules and page markup vary. The HTML adapters read only directly available links and images on the provider domain. They cannot use login sessions, scripts, external CDNs or blocked pages. Import a CBZ, ZIP or individual images when needed.
+
+## Agent and recipes
+
+Use a local MCP client with command `python3` and the absolute path to `agent.py` as its argument. Enable Agent Control in Settings. Choose **Share with local agent** to expose a snapshot including media names, clip IDs, timings and project title. The bridge offers `inspect_edit` and `propose_edit`. Choose **Review proposal** to collect a batch, then review the preview and apply or dismiss it. Collecting or closing ends sharing. Closing a browser unexpectedly may leave a snapshot until the local server exits. Only share with clients you trust. The agent client may send the shared context to its configured model.
+
+Studio → Recipes accepts local JSON files with API 1. Try the included clean-captions.json. Each file declares a unique id, name, semantic version and up to 32 operations. Supported values are visual (off, wave, spectrum, pulse), blur (0–64), karaoke (boolean), panelLayout (scroll, focus-card, free), panelShadow (boolean), captionSize (1–512), captionColor (#rrggbb) and volume (0–2). Recipes can change unlocked caption and audio data. They contain no executable code.
+
+## Experimental desktop render
+
+Run `python3 native.py edit.monocut movie.mp4` to render a primary video timeline using FFmpeg. The destination must be new, on a drive with hard-link support. Allow temporary space for source files, intermediate clips and the final movie. The renderer respects cuts and mute states. It always exports H.264/AAC MP4 and ignores separate panel compositions. For overlays, captions, visualization and panel sequences use the browser exporter. The command prints elapsed seconds and output size. No speed advantage is established.

@@ -9,3 +9,5 @@ pkg/
 *.p12
 *.jks
 *.keystore
+companion/.session
+__pycache__/

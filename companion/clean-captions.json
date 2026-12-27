@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "id": "monocut.clean-captions",
+  "version": "1.0.0",
+  "name": "Clean captions",
+  "steps": [
+    {"op":"captionSize","value":32},
+    {"op":"captionColor","value":"#ffffff"},
+    {"op":"karaoke","value":false}
+  ]
+}

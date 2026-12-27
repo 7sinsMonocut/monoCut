@@ -52,7 +52,7 @@ impl App {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
                 })}/>
-            <input type="file" hidden=true multiple=true accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" ref={self.manga_picker.clone()}
+            <input type="file" hidden=true multiple=true accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.cbz,.zip" ref={self.manga_picker.clone()}
                 onchange={link.callback(|e:Event|{let node=e.target_unchecked_into::<HtmlInputElement>();let msg=image_files(node.files());node.set_value("");msg})}/>
             <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
                 onchange={link.callback(|e:Event| {
@@ -373,8 +373,14 @@ impl App {
                     {for self.manga_series.iter().map(|series|{
                         let id=series.id.clone();let title=series.title.clone();let url=series.url.clone();let provider=series.provider.clone();
                         let can_use=series.id!="mangadex-search";
+                        let (source,href,name)=(provider.clone(),url.clone(),title.clone());
                         html!{<div class="manga-provider-row"><span><b>{&series.title}</b><small>{&series.provider}</small></span>
                             <a class="subtle" href={series.url.clone()} target="_blank" rel="noopener noreferrer">{"Open provider"}</a>
+                            if series.id=="browse" {
+                                <button class="subtle" disabled={self.loading} onclick={link.callback(move |_|Msg::BrowseSeries(href.clone()))}>{"Chapters"}</button>
+                            } else if series.id=="download" {
+                                <button class="primary" disabled={self.loading} onclick={link.callback(move |_|Msg::DownloadChapter(source.clone(),href.clone(),name.clone()))}>{"Import chapter"}</button>
+                            }
                             if can_use {
                                 <button class="subtle" onclick={link.callback(move |_|Msg::MangaSelectChapter(provider.clone(),id.clone(),title.clone(),url.clone(),String::new()))}>{"Use link"}</button>
                             }
@@ -382,8 +388,9 @@ impl App {
                     })}
                     </div>
                 }
+                if self.loading {<button class="subtle" onclick={Callback::from(|_|crate::browser::cancel_chapter())}>{"Cancel download"}</button>}
                 if self.manga_provider_busy {<p role="status">{"Preparing provider link…"}</p>}
-                if !self.manga_series.is_empty() {<p class="manga-note">{"Open the provider to choose a chapter. Paste its chapter URL above and search again to save that reference; import permitted page files separately."}</p>}
+                if !self.manga_series.is_empty() {<p class="manga-note">{"Save a provider link or import images and CBZ archives. Local Tools can retrieve public chapters where available."}</p>}
                 if !self.manga.chapters.is_empty() {
                     <div class="manga-chapter-list">{for self.manga.chapters.iter().map(|chapter|{
                         let id=chapter.id.clone();let active=self.active_chapter==chapter.id;
@@ -461,6 +468,11 @@ impl App {
             } else if panel==Panel::Agent {
                 <p>{"Copy the edit context for your agent. Paste its JSON batch below, preview the complete change, then apply or undo it as one operation."}</p>
                 <button class="subtle" onclick={link.callback(|_|Msg::AgentContext)}>{"Refresh edit context"}</button>
+                <div class="agent-actions">
+                    <button class="subtle" onclick={link.callback(|_|Msg::AgentLink("open"))}>{"Share with local agent"}</button>
+                    <button class="subtle" onclick={link.callback(|_|Msg::AgentLink("take"))}>{"Review proposal"}</button>
+                    <button class="subtle" onclick={link.callback(|_|Msg::AgentLink("close"))}>{"Stop sharing"}</button>
+                </div>
                 <textarea class="agent-json" aria-label="Edit context" readonly=true value={self.agent_context.clone()} placeholder="Refresh edit context to create a compact timeline snapshot."/>
                 <textarea class="agent-json" aria-label="Agent edit batch" value={self.agent_input.clone()} oninput={link.callback(|e:InputEvent|Msg::AgentText(e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))} placeholder="Paste a version 1 edit batch JSON here."/>
                 <div class="agent-actions">

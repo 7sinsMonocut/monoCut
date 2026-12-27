@@ -4,6 +4,8 @@ OutFile "monoCut-Setup.exe"
 !ifndef APP_VERSION
   !define APP_VERSION "0.1.0"
 !endif
+Icon "icon.ico"
+UninstallIcon "icon.ico"
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "monoCut Video Editor"
 VIAddVersionKey "FileDescription" "monoCut Video Editor Setup"
@@ -13,6 +15,7 @@ VIAddVersionKey "FileVersion" "${APP_VERSION}"
 InstallDir "$LOCALAPPDATA\Programs\monoCut"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles

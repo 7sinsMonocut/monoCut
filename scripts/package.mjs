@@ -25,6 +25,7 @@ for (const pkg of meta.packages) {
 const version = JSON.parse(read('node_modules/mediabunny/package.json')).version
 notices.add('Mediabunny ' + version + ' (MPL-2.0). Source available at https://registry.npmjs.org/mediabunny/-/mediabunny-' + version + '.tgz')
 notices.add(read('node_modules/mediabunny/LICENSE'))
+for(const name of ['@noble/hashes','@zip.js/zip.js']) notices.add(name+'\n'+read('node_modules/'+name+'/LICENSE'))
 notices.add(packages.join('\n'))
 const licenses = [...notices].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')
 const offline = read('dist/index.html').replace('</body>', () => '<template id="licenses">'+licenses+'</template></body>')

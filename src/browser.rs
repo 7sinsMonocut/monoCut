@@ -11,8 +11,17 @@ extern "C" {
     pub async fn import_manga(files: Vec<File>) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, catch, js_name = searchMangaProvider)]
     pub async fn search_manga_provider(query: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch, js_name = downloadChapter)]
+    pub async fn download_chapter(provider: &str, url: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, js_name = cancelChapter)]
+    pub fn cancel_chapter();
     #[wasm_bindgen(js_namespace = media, catch, js_name = detectPanels)]
-    pub async fn detect_panels(page_id: &str,url: &str, minimum_gutter_px: u32, brightness: f32) -> Result<JsValue, JsValue>;
+    pub async fn detect_panels(
+        page_id: &str,
+        url: &str,
+        minimum_gutter_px: u32,
+        brightness: f32,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, js_name = releaseMangaPage)]
     pub fn release_manga_page(asset_id: &str);
     #[wasm_bindgen(js_namespace = media)]
@@ -52,7 +61,9 @@ extern "C" {
     #[wasm_bindgen(js_namespace = media, js_name = detachPanel)]
     pub fn detach_panel(id: &str);
     #[wasm_bindgen(js_namespace = media, catch)]
-    pub async fn studio(data:String) -> Result<JsValue,JsValue>;
+    pub async fn agent(task: &str, json: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch)]
+    pub async fn studio(data: String) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_namespace = media, js_name = releaseSource)]
     pub fn release_source(url: &str, thumb: &str);
     #[wasm_bindgen(js_namespace = media)]

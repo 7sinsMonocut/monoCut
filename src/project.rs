@@ -76,12 +76,24 @@ fn default_cue_kind() -> String {
 fn default_font_size() -> u16 {
     32
 }
-fn default_position_x() -> u8 { 50 }
-fn default_position_y() -> u8 { 84 }
-fn default_width() -> u8 { 90 }
-fn default_alignment() -> String { "center".into() }
-fn default_text_color() -> String { "#ffffff".into() }
-fn default_true() -> bool { true }
+fn default_position_x() -> u8 {
+    50
+}
+fn default_position_y() -> u8 {
+    84
+}
+fn default_width() -> u8 {
+    90
+}
+fn default_alignment() -> String {
+    "center".into()
+}
+fn default_text_color() -> String {
+    "#ffffff".into()
+}
+fn default_true() -> bool {
+    true
+}
 
 impl Clip {
     pub fn duration_ms(&self) -> u64 {
@@ -160,15 +172,15 @@ impl Project {
             {
                 return Err(format!("Asset {} has invalid size or SHA-256.", asset.id));
             }
-            if !matches!(asset.kind.as_str(), "video" | "image" | "audio" | "overlay" | "font") {
+            if !matches!(
+                asset.kind.as_str(),
+                "video" | "image" | "audio" | "overlay" | "font"
+            ) {
                 return Err(format!("Asset {} has an unsupported media kind.", asset.id));
             }
         }
-        let assets: std::collections::HashMap<_, _> = self
-            .assets
-            .iter()
-            .map(|a| (a.id.as_str(), a))
-            .collect();
+        let assets: std::collections::HashMap<_, _> =
+            self.assets.iter().map(|a| (a.id.as_str(), a)).collect();
         let mut clip_ids = HashSet::new();
         for clip in &self.clips {
             if clip.id.is_empty() || !clip_ids.insert(clip.id.as_str()) {
@@ -207,16 +219,27 @@ impl Project {
             if !matches!(
                 cue.font_family.as_str(),
                 "" | "sans-serif" | "serif" | "monospace" | "system-ui"
-            ) && !cue.font_family.strip_prefix("mc-").is_some_and(|id| assets.get(id).is_some_and(|a|a.kind=="font") && id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')) {
+            ) && !cue.font_family.strip_prefix("mc-").is_some_and(|id| {
+                assets.get(id).is_some_and(|a| a.kind == "font")
+                    && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            }) {
                 return Err(format!(
                     "Text cue {} has an unsupported font family.",
                     cue.id
                 ));
             }
-            if cue.position_x>100||cue.position_y>100||!(10..=100).contains(&cue.max_width)
-                ||!matches!(cue.alignment.as_str(),"left"|"center"|"right")
-                ||cue.color.len()!=7||!cue.color.starts_with('#')||!cue.color[1..].bytes().all(|b|b.is_ascii_hexdigit()) {
-                return Err(format!("Text cue {} has invalid layout or color settings.",cue.id));
+            if cue.position_x > 100
+                || cue.position_y > 100
+                || !(10..=100).contains(&cue.max_width)
+                || !matches!(cue.alignment.as_str(), "left" | "center" | "right")
+                || cue.color.len() != 7
+                || !cue.color.starts_with('#')
+                || !cue.color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err(format!(
+                    "Text cue {} has invalid layout or color settings.",
+                    cue.id
+                ));
             }
         }
         if !self.plugins.is_object() {
@@ -225,7 +248,9 @@ impl Project {
         if let Some(manga) = self.plugins.get("manga-recap") {
             let data: crate::manga::MangaProject = serde_json::from_value(manga.clone())
                 .map_err(|_| "Manga Recap project data is invalid.".to_string())?;
-            let assets: std::collections::HashMap<_, _> = self.assets.iter()
+            let assets: std::collections::HashMap<_, _> = self
+                .assets
+                .iter()
                 .map(|asset| (asset.id.as_str(), (asset.kind.as_str(), asset.duration_ms)))
                 .collect();
             data.validate(&assets)?;

@@ -51,7 +51,8 @@ public final class EditorActivity extends Activity {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = callback;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("video/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+                    .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 startActivityForResult(i,OPEN);
                 return true;
             }
@@ -102,7 +103,7 @@ public final class EditorActivity extends Activity {
             try { if (stream != null) stream.close(); }
             catch (IOException e) { ok = false; }
             stream = null;
-            String message = ok ? "Video saved" : "Unable to save video";
+            String message = ok ? "File saved" : "Unable to save file";
             runOnUiThread(() -> Toast.makeText(EditorActivity.this,message,Toast.LENGTH_LONG).show());
         }
     }

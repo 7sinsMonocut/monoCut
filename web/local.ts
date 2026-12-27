@@ -1,0 +1,330 @@
+import { addFile, type Layers, type Layer } from './layers'
+import type { TextCue } from './project'
+import { scenesFor, setNarration, type Draft, type Views } from './composition'
+import { el, button, row, select, check, field } from './controls'
+
+const loopback = location.hostname === '127.0.0.1'
+const fragment = new URLSearchParams(location.hash.slice(1))
+if (loopback && fragment.has('local')) {
+  sessionStorage.setItem('monocut-local', fragment.get('local')!)
+  history.replaceState({}, '', location.pathname)
+}
+const token = loopback ? sessionStorage.getItem('monocut-local') : null
+export const connected = !!token
+export async function local(task: string, options: object, signal: AbortSignal, bytes: Blob | string = '') {
+  if (!token) throw Error('Launch monoCut Local Tools on your desktop to run this job.')
+  const headers = { 'X-MonoCut': token, 'X-Job': crypto.randomUUID() }
+  const cancel = () => {
+    void fetch('/local/cancel', { method: 'POST', headers }).catch(() => {})
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const response = await fetch('/local/' + task, {
+      method: 'POST',
+      headers,
+      signal,
+      body: new Blob([JSON.stringify(options) + '\n', bytes]),
+    })
+    const result = await response.blob()
+    if (!response.ok) throw Error((await result.text()).slice(0, 600))
+    return result
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+export async function agent(task: string, json: string) {
+  if (!token) throw 'Open the editor through monoCut Local Tools.'
+  const r = await fetch('/local/agent/' + task, {
+    method: 'POST',
+    headers: { 'X-MonoCut': token },
+    body: json || '{}',
+  })
+  const data = await r.text()
+  if (!r.ok) throw data
+  return data
+}
+type Word = { text: string; start: number; end: number }
+function caption(text: string, startMs: number, endMs: number): TextCue {
+  return {
+    id: crypto.randomUUID(),
+    text,
+    startMs,
+    endMs,
+    kind: 'subtitle',
+    alignment: 'center',
+    outline: true,
+    background: false,
+    fontFamily: 'system-ui',
+    fontSize: 32,
+    positionX: 50,
+    positionY: 84,
+    maxWidth: 90,
+    color: '#ffffff',
+  }
+}
+async function crop(url: string, polygon: { x: number; y: number }[]) {
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  const xs = polygon.map((p) => p.x * image.width),
+    ys = polygon.map((p) => p.y * image.height)
+  const x = Math.min(...xs),
+    y = Math.min(...ys),
+    w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y
+  const canvas = el('canvas'),
+    scale = Math.min(1, 2048 / Math.max(w, h))
+  canvas.width = Math.ceil(w * scale)
+  canvas.height = Math.ceil(h * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height)
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(Error('Could not crop this panel.')))),
+  )
+}
+export function speechPanel(
+  body: HTMLElement,
+  d: Draft,
+  views: Views,
+  data: Layers,
+  job: (fn: (signal: AbortSignal) => Promise<void>) => void,
+  status: HTMLElement,
+) {
+  if (!connected) {
+    body.append(
+      el(
+        'p',
+        'Launch monoCut Local Tools for OCR, speech generation, transcription, alignment and vocal separation. No audio or image is sent to an online model.',
+      ),
+    )
+    return
+  }
+  const script = el('textarea'),
+    lang = el('input'),
+    ocrLang = el('input')
+  script.maxLength = 10000
+  script.placeholder = 'Write or paste narration, dialogue or lyrics'
+  lang.placeholder = 'Auto'
+  lang.maxLength = 8
+  ocrLang.value = 'eng'
+  const panels = d.pages.panels.some((p) => p.state === 'approved') ? scenesFor(d.pages, views) : []
+  const tracks = data.tracks.filter((t) => data.library.get(t.assetId)?.kind === 'audio')
+  let chosen = panels[0],
+    recording = tracks[0],
+    voice = 'slt',
+    words = false,
+    separation = 'stereo'
+  script.value = chosen?.narration ?? ''
+  const selection = select(
+    'Panel',
+    chosen?.id ?? '',
+    [
+      ['', 'Independent'],
+      ...panels.map((p, i): [string, string] => [p.id, i + 1 + ' · ' + p.narration.slice(0, 25)]),
+    ],
+    (id) => {
+      chosen = panels.find((p) => p.id === id)!
+      script.value = chosen?.narration ?? ''
+    },
+  )
+  const requirePanel = () => {
+    if (!chosen) throw Error('Choose an approved panel.')
+    return chosen
+  }
+  const requireAudio = () => {
+    if (!recording) throw Error('Add a recording in Tracks first.')
+    return recording
+  }
+  const read = async (t: Layer, signal: AbortSignal, align = false): Promise<Word[]> => {
+    const result = await local(
+      align ? 'align' : 'transcribe',
+      { language: lang.value.trim(), from: t.from, to: t.to, script: align ? script.value : '' },
+      signal,
+      data.library.get(t.assetId)!.file,
+    )
+    return JSON.parse(await result.text())
+  }
+  function timing(align: boolean) {
+    return job(async (signal) => {
+      const t = requireAudio(),
+        result = await read(t, signal, align)
+      if (!result.length) throw Error('No words detected.')
+      let offset = t.start
+      if (t.panel) {
+        const pos = panels.findIndex((p) => p.id === t.panel)
+        if (pos < 0) throw Error('Approve the linked panel first.')
+        offset = panels
+          .slice(0, pos)
+          .reduce(
+            (ms, p) =>
+              ms +
+              Math.max(
+                100,
+                ...data.tracks.filter((t) => t.panel === p.id).map((t) => t.to - t.from),
+                data.tracks.some((t) => t.panel === p.id) ? 0 : p.durationMs,
+              ),
+            0,
+          )
+      }
+      const before = d.textCues.length
+      for (let i = 0; i < result.length; ) {
+        let j = i
+        while (
+          !words &&
+          j + 1 < result.length &&
+          j - i < 7 &&
+          result[j + 1].start - result[j].end < 650 &&
+          !/[.!?。]$/.test(result[j].text)
+        )
+          j++
+        d.textCues.push(
+          caption(
+            result
+              .slice(i, j + 1)
+              .map((w) => w.text)
+              .join(' '),
+            offset + result[i].start,
+            offset + result[j].end,
+          ),
+        )
+        i = j + 1
+      }
+      status.textContent = d.textCues.length - before + ' cues created. Review them in Captions.'
+    })
+  }
+  body.append(
+    el(
+      'p',
+      'All media processing runs on this computer. Whisper small uses about 0.5 GB of model files plus working memory. Alignment accepts passages up to 30 seconds.',
+    ),
+    row(
+      selection,
+      field('OCR language', ocrLang),
+      button('Read panel', () =>
+        job(async (signal) => {
+          const scene = requirePanel()
+          const b = await local(
+            'ocr',
+            { lang: ocrLang.value },
+            signal,
+            await crop(scene.url, scene.polygon),
+          )
+          script.value = JSON.parse(await b.text()).text
+          status.textContent = 'Review OCR text before applying.'
+        }),
+      ),
+    ),
+    script,
+    row(
+      button('Save narration', () =>
+        job(async () => {
+          const scene = requirePanel()
+          setNarration(d.pages, scene.id, script.value)
+          scene.narration = script.value
+        }),
+      ),
+      select(
+        'English voice',
+        voice,
+        ['slt', 'awb', 'rms', 'kal', 'kal16'].map((v) => [v, v]),
+        (v) => (voice = v),
+      ),
+      button('Generate voice', () =>
+        job(async (signal) => {
+          if (!script.value.trim()) throw Error('Write a script first.')
+          const audio = await local('voice', { voice }, signal, script.value)
+          const t = await addFile(
+            data,
+            new File([audio], 'Narration ' + (data.tracks.length + 1) + '.wav', { type: 'audio/wav' }),
+            'audio',
+            d.position,
+          )
+          if (t && chosen) {
+            t.panel = chosen.id
+            setNarration(d.pages, chosen.id, script.value)
+            chosen.narration = script.value
+          }
+          status.textContent = 'Voice added. Review it in Tracks.'
+        }),
+      ),
+    ),
+    el('h3', 'Speech and lyrics'),
+    row(
+      select(
+        'Recording',
+        recording?.id ?? '',
+        tracks.map((t) => [t.id, data.library.get(t.assetId)!.file.name]),
+        (id) => (recording = tracks.find((t) => t.id === id)!),
+      ),
+      field('Language', lang),
+      check('Word cues', words, (v) => (words = v)),
+    ),
+    row(
+      button('Transcribe', () => timing(false)),
+      button('Align script', () => timing(true)),
+      button('Match voices to panels', () =>
+        job(async (signal) => {
+          const pool = panels.filter(
+            (p) => p.narration && !tracks.some((t) => t.locked && t.panel === p.id),
+          )
+          let count = 0
+          for (const t of tracks.filter((t) => !t.locked)) {
+            if (!pool.length) break
+            status.textContent = 'Listening to ' + data.library.get(t.assetId)!.file.name
+            const spoken = new Set(
+              (await read(t, signal))
+                .map((w) => w.text)
+                .join(' ')
+                .toLowerCase()
+                .match(/[\p{L}\p{N}]+/gu) ?? [],
+            )
+            const scores = pool.map((p) => {
+              const set = new Set(p.narration.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+              return (
+                (2 * [...set].filter((w) => spoken.has(w)).length) / Math.max(1, set.size + spoken.size)
+              )
+            })
+            const best = Math.max(...scores)
+            if (best >= 0.35 && scores.filter((n) => n === best).length === 1) {
+              t.panel = pool.splice(scores.indexOf(best), 1)[0].id
+              count++
+            }
+          }
+          status.textContent = count + ' speech matches suggested. Review destinations in Tracks.'
+        }),
+      ),
+    ),
+    el(
+      'p',
+      'Stereo split approximates vocals from the center and backing from the sides. It also keeps centered instruments. Demucs needs a separate local model and several GB of RAM. Both process the original recording.',
+    ),
+    select(
+      'Method',
+      separation,
+      [
+        ['stereo', 'Stereo mid/side'],
+        ['separate', 'Demucs'],
+      ],
+      (v) => (separation = v),
+    ),
+    row(
+      ...[true, false].map((vocals) =>
+        button(vocals ? 'Extract vocals' : 'Extract backing', () =>
+          job(async (signal) => {
+            const t = requireAudio(),
+              file = data.library.get(t.assetId)!.file
+            const bytes = await local(separation, { vocals }, signal, file)
+            const stem = await addFile(
+              data,
+              new File([bytes], vocals ? 'Vocals.wav' : 'Backing.wav', { type: 'audio/wav' }),
+              'audio',
+              t.start,
+            )
+            if (stem) stem.gain = 0
+            status.textContent = 'Muted stem added. Adjust the mix in Tracks.'
+          }),
+        ),
+      ),
+    ),
+  )
+}
