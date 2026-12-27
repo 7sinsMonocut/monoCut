@@ -1,0 +1,8 @@
+import './style.css'
+import { media } from './media'
+import init from '../pkg/monocut'
+
+Object.assign(globalThis, { media })
+init().catch(error => {
+  document.body.textContent = 'Unable to load monoCut. ' + error
+})

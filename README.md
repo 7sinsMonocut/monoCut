@@ -1,0 +1,56 @@
+# monoCut
+
+A small, single-track editor for short videos. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
+
+[Download a package](https://github.com/milfyfk/monoCut/releases/latest) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md)
+
+![monoCut with the built-in Stillwater sample](docs/editor.png)
+
+## Install
+
+| Platform | Package | How to start |
+| --- | --- | --- |
+| Android | `monoCut.apk` | Open the APK with the system installer. It uses Android System WebView and system file pickers. |
+| Windows | `monoCut-Setup.exe` | Run the per-user installer. Launch monoCut from Start. It uses Edge when available. |
+| Linux | `monoCut.deb` | On Debian or Ubuntu run `sudo apt install ./monoCut.deb`. Launch monoCut from Applications. Other distributions can open the HTML edition. |
+| macOS | `monoCut-macOS.zip` | Extract and move monoCut.app to Applications. This unsigned launcher opens the offline editor in the default browser. Use the HTML edition if Gatekeeper blocks it. |
+| iPhone and iPad | [Home Screen app](https://milfyfk.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
+| Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
+
+The installers use an existing browser engine to keep download size and memory costs down. The Windows and macOS launchers have no publisher signature. The Android build uses a local signing key. The iOS edition is a progressive web app. There is no App Store or IPA distribution.
+
+## First cut
+
+1. Click **Try sample** or **Import**. Imported videos appear in the timeline by default.
+2. Drag across the time ruler, press **Split**, select a section and press **Delete**. Undo restores it.
+3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
+4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.
+
+**Export before closing.** The timeline and original file handles live in memory for the current session. Only preferences persist.
+
+## Older hardware
+
+Turn on **Low power** in Settings or Export. It reduces playhead updates, prefers VP8 for WebM and limits encoding to 854 pixels on the long side, 24 fps and 1 Mbps. A 16∶9 export then processes about 9.8 million output pixels per second, compared with 27.6 million at the normal 720p30 limit. These are pixel counts, not measured speedups.
+
+Preview uses one native video element. Exports decode selected ranges, reuse canvases and process audio in quarter-second blocks. The compressed output still has to fit in memory. Use short clips and lower-resolution sources on older phones.
+
+## Compatibility and scope
+
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The first release supports straight cuts, one video track, per-clip audio mute and 64 undo steps. It has no transitions, project files or background rendering.
+
+## Build from source
+
+Install Rust stable, Node.js 22.12+ with npm, and Python 3. From the project root run
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+npm ci
+npm run build
+```
+
+Open `dist/monoCut.html`. See the [development guide](docs/development.md) for tests, packaging, architecture and the original sample generator.
+
+## License
+
+[MIT](LICENSE) for monoCut, including the sample. Dependency licenses remain in effect. The HTML distribution includes notices and the source location for the unmodified MPL-2.0 [Mediabunny](https://github.com/Vanilagy/mediabunny) media toolkit.

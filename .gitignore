@@ -1,0 +1,11 @@
+.tools/
+node_modules/
+target/
+dist/
+pkg/
+*.log
+.DS_Store
+.signing/
+*.p12
+*.jks
+*.keystore
