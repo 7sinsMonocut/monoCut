@@ -11,6 +11,17 @@ The server binds only to 127.0.0.1 on a temporary port. The editor passes a sess
 - For local speech, install `faster-whisper==1.2.1` in the Python environment used to start the app. Set `MONOCUT_WHISPER` to a local CTranslate2 Whisper model directory or populate the faster-whisper small cache first. For example, provision the model once using `python3 -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"`. This step downloads roughly 0.5 GB. The editor itself loads only cached files. CPU inference uses INT8 and up to four threads.
 - Stereo mid/side splitting uses FFmpeg. Neural stems require a separate Demucs install and `MONOCUT_STEMS` pointing to a local Demucs repository with htdemucs weights and configuration. It can require several GB of memory.
 
+## Cloned voice
+
+Manga recap can read the script in a voice copied from a short recording. Open monoCut through Local Tools, go to the **Voice** step and choose **Get voice cloning**. Nothing is downloaded until you do. `python3 clone.py setup` does the same from a terminal.
+
+- It uses [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B Base (Apache-2.0), pinned to one revision with checked SHA-256. The model is about 4.5 GB and PyTorch with its libraries up to 6 GB more. Everything goes into `~/.monocut/voice`.
+- Record 10 to 30 seconds of one person talking, without music. Typing the exact words makes the copy closer.
+- **Only copy your own voice, or one whose owner agreed.** monoCut asks you to confirm this.
+- Saved voices stay in `~/.monocut/voice/voices` on this computer. The recording never enters a project; only the lines read with it do. **Remove this voice** deletes one.
+- Readings at an odd pace, or that drift away from the voice, are read again up to two times. Lines that still look wrong are marked, so listen to those.
+- It reads English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish and Italian. A graphics card with 8 GB is recommended. Without one it runs on the processor and is very slow.
+
 ## Panel enlarger
 
 Manga recap can redraw small panels at twice the size before they go into the video. Open monoCut through Local Tools, go to the **Video** step and choose one. Nothing is downloaded until you do. The same setup runs from a terminal with `python3 upscale.py setup manga` or `python3 upscale.py setup anime`.

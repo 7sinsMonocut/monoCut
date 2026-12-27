@@ -117,6 +117,13 @@ def work(task, opts):
         if task == "upscale-setup":
             return upscale.setup(opts.get("model"))
         return upscale.job(opts)
+    if task == "speak" or task.startswith("voices-"):
+        import clone
+        if task == "voices-state":
+            return clone.state()
+        if task == "voices-setup":
+            return clone.setup()
+        return {"speak": clone.job, "voices-add": clone.add, "voices-remove": clone.remove}[task](opts)
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

@@ -144,7 +144,8 @@ class Handler(BaseHTTPRequestHandler):
         size = content_length(self.headers, 512 * 1024**2)
         if size is None or size < 2 or task not in {
             "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages",
-            "upscale", "upscale-setup", "upscale-state"
+            "upscale", "upscale-setup", "upscale-state",
+            "speak", "voices-state", "voices-setup", "voices-add", "voices-remove"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))

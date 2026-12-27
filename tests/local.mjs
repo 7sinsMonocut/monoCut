@@ -1,6 +1,6 @@
 // The editor opened through Local Tools: the page loads, jobs need the token, and the recap uses enlarged panels.
 import { run, assert, ffmpeg, probe } from './helper.mjs'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, mkdir, writeFile, readFile, rm, chmod } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +22,26 @@ with zipfile.ZipFile('input') as src, zipfile.ZipFile('result.zip', 'w') as out:
         out.writestr(p['name'], done.stdout)
 `)
 await chmod(join(env, 'bin/python'), 0o755)
+// A stand-in voice: it hums the length of each line at the pitch of the saved recording's presence.
+const { files } = JSON.parse(execFileSync('python3', ['-c', 'import sys, json; sys.path.insert(0, "companion"); import clone; print(json.dumps({"files": list(clone.FILES)}))'], { encoding: 'utf8' }))
+for (const name of files) {
+  const file = join(home, '.monocut/voice/model', name)
+  await mkdir(join(file, '..'), { recursive: true })
+  await writeFile(file, '')
+}
+await mkdir(join(home, '.monocut/voice/env/bin'), { recursive: true })
+await writeFile(join(home, '.monocut/voice/env/ready'), '')
+await writeFile(join(home, '.monocut/voice/env/bin/python'), `#!/usr/bin/env python3
+import json, os, subprocess, zipfile
+name = json.load(open('options'))['name']
+assert os.path.getsize(os.path.expanduser('~/.monocut/voice/voices/' + name + '/voice.wav')) > 100000
+with zipfile.ZipFile('result.zip', 'w') as out:
+    for i, text in enumerate(json.load(open('input'))):
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=300:r=24000:d=' + str(len(text.split()) / 2), 'line.wav'], check=True)
+        out.write('line.wav', str(i))
+    out.writestr('doubtful.json', '[1]')
+`)
+await chmod(join(home, '.monocut/voice/env/bin/python'), 0o755)
 const server = spawn('python3', ['companion/start.py'], { env: { ...process.env, HOME: home, BROWSER: 'true' }, stdio: ['ignore', 'pipe', 'ignore'] })
 try {
   await new Promise((ok, bad) => (server.stdout.once('data', ok), server.once('exit', () => bad(Error('Local Tools did not start')))))
@@ -49,6 +69,22 @@ try {
     await page.getByLabel('Answer from the AI').fill(JSON.stringify({ narration: { chapter: 'One', problems: [], panels: { '001_001_01': 'A small thing happens first.', '001_001_02': 'Then a large thing follows it.' } } }))
     await t.click('Check the answer')
     await t.click('Next: voice')
+    // A cloned voice: saved only with consent, then it reads both lines.
+    const recording = join(dir, 'me.wav')
+    ffmpeg('-f', 'lavfi', '-i', 'sine=f=200:d=8', recording)
+    await t.click('Add a voice')
+    const [sound] = await Promise.all([page.waitForEvent('filechooser'), t.click('Choose a recording')])
+    await sound.setFiles(recording)
+    await page.getByLabel('Name of the voice').fill('Test voice')
+    await t.click('Save the voice')
+    assert.match(await page.locator('.problem').innerText(), /Confirm/)
+    await page.getByRole('checkbox', { name: /This is my voice/ }).check()
+    await t.click('Save the voice')
+    await page.waitForFunction(() => [...document.querySelectorAll('.recap select')].some((s) => s.value === 'my:Test voice'))
+    await t.click('Read missing lines')
+    await page.locator('.panel-line audio').nth(1).waitFor()
+    assert.deepEqual((await page.locator('.panel-line small').allInnerTexts()).map(parseFloat), [2.5, 3])
+    assert.match(await page.locator('.panel-line').nth(1).innerText(), /listen to this one/)
     await t.click('Next: video')
     await page.getByRole('button', { name: 'Get MangaJaNai' }).waitFor()
     await page.getByLabel('Sharpen small panels').selectOption('anime')
@@ -60,11 +96,12 @@ try {
     assert.equal(await page.locator('.mt-bar-text').count(), 0, 'no captions')
     const movie = await t.export('webm'), total = Number(probe(movie).format.duration)
     // The stand-in also inverts, so an enlarged panel is easy to tell: red came back cyan, green stayed.
-    const first = t.pixel(movie, 0.5), again = t.pixel(movie, 1.6), last = t.pixel(movie, total - 0.5)
+    const first = t.pixel(movie, 0.5), again = t.pixel(movie, 2.2), last = t.pixel(movie, total - 0.5)
     assert.ok(first[1] > first[0] + 80 && first[2] > first[0] + 80, 'the small panel is the enlarged one: ' + first)
     assert.ok(last[1] > last[0] + 80 && last[1] > last[2] + 80, 'the large panel is untouched: ' + last)
     assert.ok(first.every((v, i) => Math.abs(v - again[i]) < 4))
-    console.log('Page, token, enlarged panel, still framing without captions')
+    assert.ok(t.peak(movie, 1) > 1000, 'the voice is in the video')
+    console.log('Page, token, cloned voice, enlarged panel, still framing without captions')
   }, { start: false, network: true })
 } finally {
   server.kill('SIGINT')

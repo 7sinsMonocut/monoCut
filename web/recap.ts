@@ -4,7 +4,7 @@ import { extra, save, type Context } from './actions'
 import { eachBlock, HOP, levels } from './analyze'
 import { emit, toast } from './bus'
 import { pageFiles } from './chapters'
-import { button, check as tick, el, picker, select } from './controls'
+import { button, check as tick, el, field, picker, select } from './controls'
 import { Loudness, matchGain, silences } from './dsp'
 import { job, sheet, type Job } from './jobs'
 import { addFile, layers, type Layer } from './layers'
@@ -20,6 +20,7 @@ import {
 import { findPanels, pageCuts, readingOrder, type Box, type Gray } from './strip'
 import { openThumbnail } from './thumbnail'
 import { enlarge, ENLARGERS, enlargers, install, type Enlarger } from './upscale'
+import { addVoice, getReader, READS, removeVoice, speak, voices, type Voices } from './voices'
 
 type Point = { x: number; y: number }
 interface Panel { id: string; pageId: string; order: number; polygon: Point[]; cropShape: string; state: string; confidence?: number }
@@ -720,23 +721,8 @@ class Recap {
     )
     main.append(line)
     if (connected) {
-      const own = el('div', '', 'line')
-      own.append(
-        select('Voice', prefs.voice, ['slt', 'awb', 'rms', 'kal', 'kal16'].map((v) => [v, v]), (v) => ((prefs.voice = v), keep())),
-        button('Read missing lines with Local Tools', this.act(async () => {
-          const todo = list.filter((g) => !takes.has(g.code))
-          await job('Reading aloud…', async (j) => {
-            for (const [i, g] of todo.entries()) {
-              j.signal.throwIfAborted()
-              j.report(i / todo.length, `Line ${i + 1} of ${todo.length}`)
-              await this.take(g.code, await local('voice', { voice: prefs.voice }, j.signal, speakable(reply.lines.get(g.code)!)))
-            }
-          })
-          this.show()
-        }), true),
-      )
-      main.append(own)
-    } else main.append(el('p', 'With monoCut Local Tools running on this computer, a built-in voice can read every line here.'))
+      main.append(this.reader(list.map((g) => ({ code: g.code, text: speakable(reply.lines.get(g.code)!) })), takes))
+    } else main.append(el('p', 'With monoCut Local Tools running on this computer, a built-in voice or a copy of your own voice can read every line here.'))
     const rows = el('div', '', 'lines')
     for (const g of list) {
       const { panel, page } = codes.find((c) => c.code === g.code)!,
@@ -745,7 +731,7 @@ class Recap {
       const row = el('div', '', 'panel-line voice'),
         side = el('div')
       const record = button(take ? 'Record again' : 'Record', this.act(() => this.record(g.code, record)))
-      side.append(el('b', g.code), el('small', take ? `${(take.duration / 1000).toFixed(1)} s` : `about ${(readingMs(text) / 1000).toFixed(0)} s without a voice`), record)
+      side.append(el('b', g.code), el('small', take ? `${(take.duration / 1000).toFixed(1)} s${this.unsure.has(g.code) ? ' · listen to this one' : ''}` : `about ${(readingMs(text) / 1000).toFixed(0)} s without a voice`), record)
       if (take) {
         const url = URL.createObjectURL(take.file)
         this.urls.push(url)
@@ -760,6 +746,83 @@ class Recap {
     }
     main.append(rows)
     this.next(main, 'Next: video', 4)
+  }
+  /** Lines the voice may have misread. */
+  unsure = new Set<string>()
+  /** Lines read by this computer: a built-in voice, or one cloned from a recording. */
+  reader(lines: { code: string; text: string }[], takes: Map<string, unknown>) {
+    const box = el('div'), mine = 'my:'
+    const paint = (have: Voices, adding = false) => {
+      box.replaceChildren()
+      if (prefs.voice.startsWith(mine) && !(have.ready && have.voices.includes(prefs.voice.slice(3)))) prefs.voice = 'slt'
+      const read = async (all: boolean) => {
+        const todo = lines.filter((l) => all || !takes.has(l.code)), name = prefs.voice.slice(3)
+        if (!todo.length) throw Error('Every line has a voice already.')
+        const doubtful = await job('Reading aloud…', async (j) => {
+          const report = (i: number) => j.report(i / todo.length, `${i} of ${todo.length} lines`)
+          if (prefs.voice.startsWith(mine))
+            return speak(name, READS.includes(prefs.language) ? prefs.language : 'Auto', todo.map((l) => l.text), j.signal, (i, sound) => this.take(todo[i].code, sound), report)
+          for (const [i, l] of todo.entries()) {
+            j.signal.throwIfAborted()
+            report(i)
+            await this.take(l.code, await local('voice', { voice: prefs.voice }, j.signal, l.text))
+          }
+          return []
+        })
+        for (const l of todo) this.unsure.delete(l.code)
+        for (const i of doubtful ?? []) this.unsure.add(todo[i].code)
+        this.show()
+        if (doubtful) toast(doubtful.length ? `${doubtful.length} lines are marked for a listen` : 'Every line has a voice')
+      }
+      const line = el('div', '', 'line')
+      line.append(
+        select('Voice', prefs.voice, [...(have.ready ? have.voices.map((v): [string, string] => [mine + v, v]) : []), ...['slt', 'awb', 'rms', 'kal', 'kal16'].map((v): [string, string] => [v, 'Built-in ' + v])], (v) => ((prefs.voice = v), keep(), paint(have))),
+        button('Read missing lines', this.act(() => read(false)), true),
+        button('Read every line again', this.act(() => read(true))),
+      )
+      box.append(line)
+      const more = el('div', '', 'line')
+      if (!have.ready)
+        more.append(
+          button('Get voice cloning', this.act(async () => {
+            const now = await job('Getting Qwen3-TTS…', (j) => (j.report(0, 'This happens once and can take a while.'), getReader(j.signal)))
+            if (now) paint(now, true)
+          })),
+          el('span', 'Reads in your own voice, copied from a short recording. Qwen3-TTS runs on this computer and is free for any use. Downloads about 5 GB, plus up to 6 GB of shared software. A graphics card with 8 GB is recommended.'),
+        )
+      else if (!adding) more.append(button('Add a voice', () => paint(have, true)))
+      if (have.ready && prefs.voice.startsWith(mine))
+        more.append(button('Remove this voice', this.act(async () => {
+          if (confirm(`Remove the voice "${prefs.voice.slice(3)}" from this computer?`)) paint(await removeVoice(prefs.voice.slice(3)))
+        })))
+      box.append(more)
+      if (have.ready && adding) box.append(this.voiceForm((now, name) => ((prefs.voice = mine + name), keep(), paint(now))))
+    }
+    box.append(el('p', 'Looking for voices…'))
+    void voices().then(paint, (e) => box.replaceChildren(el('p', 'The voices could not be checked: ' + (e?.message ?? e))))
+    return box
+  }
+  voiceForm(done: (now: Voices, name: string) => void) {
+    const form = el('div'), name = el('input'), text = el('textarea'), chosen = el('span', 'No recording')
+    let file: File | undefined, allowed = false
+    name.maxLength = 40
+    name.placeholder = 'My voice'
+    text.rows = 2
+    text.placeholder = 'Optional. With the exact words the copy is closer, and the recording can be 30 seconds at most.'
+    const pick = el('div', '', 'line')
+    pick.append(picker('Choose a recording', 'audio/*,video/*', ([f]) => ((file = f ?? file), (chosen.textContent = file?.name ?? 'No recording'))), chosen)
+    form.append(
+      el('p', 'Use 10 to 30 seconds of one person talking, without music or noise.'),
+      pick, field('Name of the voice', name), field('Words in the recording', text),
+      tick('This is my voice, or its owner agreed to this copy', false, (v) => (allowed = v)),
+      button('Save the voice', this.act(async () => {
+        if (!file) throw Error('Choose a recording first.')
+        if (!allowed) throw Error('Confirm that this is your voice, or that its owner agreed.')
+        const title = name.value.trim() || 'My voice', now = await job('Saving the voice…', (j) => addVoice(file!, { name: title, text: text.value, allowed }, j.signal))
+        if (now) done(now, title)
+      }), true),
+    )
+    return form
   }
   recorder?: MediaRecorder
   async record(code: string, b: HTMLElement) {

@@ -5,14 +5,12 @@
 
 Jobs run this file again inside its own environment. Nothing is downloaded unless setup is started.
 """
-import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -39,42 +37,12 @@ def state():
             "anime": bool(env and (MODELS / ANIME).is_file())}
 
 
-def fetch(url, digest, target):
-    part = target.with_suffix(".part")
-    seen = hashlib.sha256()
-    with urllib.request.urlopen(url, timeout=60) as src, part.open("wb") as out:
-        while block := src.read(1 << 20):
-            seen.update(block)
-            out.write(block)
-    if seen.hexdigest() != digest:
-        part.unlink()
-        raise ValueError(f"{target.name} is not the expected file. Nothing was installed.")
-    part.replace(target)
-
-
 def setup(kind):
+    from pack import environment, fetch
     if kind not in SETS:
         raise ValueError("Choose manga or anime.")
+    environment(HOME, PACKAGES, "import torch, spandrel, PIL, numpy", 12)
     MODELS.mkdir(parents=True, exist_ok=True)
-
-    def run(*args):
-        done = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        if done.returncode:
-            raise ValueError("Setup failed: " + done.stderr.decode(errors="replace")[-400:])
-
-    ready = HOME / "env" / "ready"
-    if not (PYTHON.is_file() and ready.is_file()):
-        if shutil.disk_usage(Path.home()).free < 12 * 1024**3:
-            raise ValueError("The enlarger needs 12 GB of free space while it installs.")
-        uv = shutil.which("uv")
-        if uv:
-            run(uv, "venv", "--clear", "--python", "3.12", str(HOME / "env"))
-            run(uv, "pip", "install", "--python", str(PYTHON), "--torch-backend", "auto", *PACKAGES)
-        else:
-            run(sys.executable, "-m", "venv", "--clear", str(HOME / "env"))
-            run(str(PYTHON), "-m", "pip", "install", "--disable-pip-version-check", *PACKAGES)
-        run(str(PYTHON), "-I", "-c", "import torch, spandrel, PIL, numpy")
-        ready.touch()
     for url, digest in SETS[kind]:
         target = MODELS / url.rsplit("/", 1)[1]
         if target.suffix != ".zip":
