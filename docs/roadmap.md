@@ -1,19 +1,22 @@
 # monoCut release plan
 
-The stable release is v0.1.0. The [v0.7 Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) combines work from the milestones below. Preview numbers indicate feature coverage. They do not certify device support.
+The stable release is v0.1.0 and the last published preview is [v0.7.1](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1). Version 0.8.0 is on `main` and unreleased.
 
-| Area | In the preview | Further work |
+| Area | Works in 0.8.0 | Not built yet |
 | --- | --- | --- |
-| v0.2 Projects and agents | Portable archives, streamed checksums, relinking, staged opening, local batch review, undo and opt-in MCP | Cross-device and interrupted-save checks |
-| v0.3 Pages | Ordered chapters, CBZ/ZIP, panel suggestions, custom crops, source visibility, scrolling, card layouts and camera animation | More complex panel detection and integrated timeline scenes |
-| v0.3.1 Providers | MangaDex search and English feeds in Local Tools, public HTML link adapters for Asura and Comix | Live provider verification and additional supported sources |
-| v0.3.2–3 Typography | Embedded fonts, named styles, locks, group shifts, SRT, VTT, TXT and timed highlighting | More timing controls and full caption preview parity |
-| v0.4 Sound | Multi-file mix, gain, fades, audio trims, suggested panel assignments, panel duration sync | Long-session timing and playback checks |
-| v0.5 Voice | Desktop Tesseract OCR and FFmpeg Flite speech | More voices and on-device mobile inference |
-| v0.6 Alignment | Desktop Whisper transcription and alignment, phrase and word cues, narration matching | Long-form alignment beyond 30-second passages |
-| v0.7 Music | Waveform, spectrum, pulse, stereo split and optional Demucs integration | Model provisioning and quality review |
-| v0.8 Performance | Direct-to-disk browser export and experimental native straight-cut CLI | Compare real-device performance and quality before changing defaults |
-| Extensions | Built-in registry, JSON recipes and local MCP proposals | Broader extension API and compatibility checks |
+| Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, whole-document undo, autosave | Nested sequences, multicamera, sync by sound, grouping, source monitor, bins |
+| Picture | Shapes, paths, masks, mattes, blend modes, chroma key, adjustment layers, motion parents | Combining several masks, motion blur, stabilization, 3D |
+| Motion | Keyframes with easing on every number, animated titles, transitions | Graph editor, motion paths, saved presets |
+| Color | Primaries, wheels, curves, LUTs, relighting, scopes | Selective color, before and after view |
+| Sound | EQ, compressor, gate, echo, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Buses, reverb, noise reduction by model |
+| Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
+| Manga recap | Panel finding, strip joining, AI hand-off with checks, takes, captions, thumbnails | Non-rectangular panel finding, online source checks |
+| Music video | Tags, tapped or imported lyric times, sound styles, layouts | Song generation |
+| Tracking | Nothing | Objects, faces, people |
+| Library | Built-in effects, titles and shapes | Installable packs |
+| Platforms | Linux with Chrome, tested | Windows, macOS, Android and iOS on real devices |
+
+Local Tools speech, transcription and stem separation have not been retested with 0.8.0.
 
 ## Release gates
 

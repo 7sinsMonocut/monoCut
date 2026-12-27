@@ -13,6 +13,7 @@ export function remember(blob: Blob) {
   return URL.createObjectURL(blob)
 }
 export function forget() { movie = undefined }
+export const finished = () => movie
 export function shareable() {
   return !!movie && !!navigator.canShare?.({ files: [new File([movie], 'video.' + movie.type.split('/')[1], {type:movie.type})] })
 }

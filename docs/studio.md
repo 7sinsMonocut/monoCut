@@ -1,24 +1,43 @@
-# Working in Studio
+# Manga recap, music videos and Studio
 
-Use **Studio** in the toolbar or enter from **Text** or **Pages**. Apply transfers the changes to the project. Discard closes the draft. Save a .monocut file before closing the app. Studio edits currently have one draft boundary and no separate undo after Apply.
+[Editing guide](editing.md) · [Local Tools](../companion/README.md)
 
-## Mixing and overlays
+Find all of these under **Tools**. Each one ends in an ordinary timeline, so everything it makes can be changed by hand.
 
-Add recordings and video layers at the time in **From ms**. Multiple files in a batch follow each other. Change the start times to overlap them. In and Out trim source media. Volume mixes into stereo, fade ramps both ends, and Snap rounds a start to an output frame. Use **Mute** or **Solo** on any layer to isolate audio during preview and export. Video overlays start muted. Position is measured from the top left to the center of the overlay as percentages of the output. Width is relative to the output width. Duplicate reuses the same asset. Lock protects a row from edits. Video blur affects the primary track. **Brightness**, **Contrast** and **Saturation** adjust video preview and export together. **Reset color** restores neutral values.
+## Manga recap
 
-Choose a waveform, spectrum or pulse to visualize the mix. A recording can be exported on its own with a visualizer or captions. When a primary timeline or panel sequence exists it determines the end of the movie. Extra audio beyond that point is trimmed.
+Six steps, saved with the project. You can close the window and carry on later.
 
-**Preview 5 s** renders a short segment from the selected time at up to 640 pixels and 24 fps. It requires a compatible encoder. The main transport plays the primary track, audible layers and overlays. It also runs for audio-only and caption-only projects. Live volume is capped at 100% per track. Use the rendered preview to check boosted audio, visualizers, karaoke and panel motion. Use **Export** for the timeline or **Export approved panels** in Pages for that sequence.
+1. **Pages** — Add images, a CBZ or a ZIP. Long webtoon slices are joined and cut again at the gaps between panels.
+2. **Panels** — Panels are found and numbered in reading order. Drag on a page to add one, drag corners to adjust, press Delete to remove.
+3. **Script** — Save a PDF of numbered panels and a prompt, and give both to an AI chat you already use. monoCut does not contact any AI service itself. Paste the answer back. It is checked for missing panels, wrong numbers, repeated lines and wording that talks about the page. If something is wrong you get a short request to paste into the same chat. You can also write every line yourself.
+4. **Voice** — Add one file per line, or one long reading that is split at the pauses. With Local Tools running, a built-in voice can read the lines.
+5. **Video** — Choose the shape, captions, camera movement and music. Voices are matched to −14 LUFS and music sits below them.
+6. **Publish** — Titles, description, thumbnails and export.
 
-## Captions
+Story notes from the answer (characters, places, open questions) go into the prompt for the next chapter, so names stay the same.
 
-Create cues or import SRT, VTT or TXT in Text. In Studio, select captions to shift together, choose fonts, save a named style from a selection or apply it to a group. Hide excludes a cue from rendering. Lock protects it from editing. Unlock cues before bulk changes in Text. Karaoke sweep highlights the line progressively across the cue duration. Embedded fonts are included in the archive.
+Only use pages you have the right to use.
 
-## Panels
+## Music video
 
-Enable Manga Recap in Settings. Import a chapter in Pages. Set the gutter sensitivity and reading direction in Studio before suggesting panels. Review and approve the result. In Studio, click at least three points in sequence to draw a custom crop. Camera keyframes use milliseconds within each panel and normalized page coordinates. Set zoom, hold and easing to animate between points. Scroll joins adjacent pages. The card layout blurs the selected crop.
+Choose a song. Title, artist and cover are read from the file when present. Paste the lyrics, then time them in one of these ways.
 
-Assign a recording to an approved panel using Destination. Its trimmed duration sets the panel length. Multiple voices on one panel start together. Unassigned tracks follow absolute time. Filename suggestions use matching words, falling back to reading order. Review allocations before applying. Deleting a panel detaches and mutes its recording.
+- **Tap the times** — Press Space at the start of each line while the song plays.
+- Paste LRC, SRT or WebVTT that already has times.
+- Listen with Local Tools, which needs a speech model on your computer.
+
+Choose a sound (as recorded, nightcore, slowed), a layout and the frame shape, then build.
+
+## Thumbnail
+
+Makes a 1280 × 720 picture from the current frame or a panel, with your text.
+
+## Studio
+
+Studio holds the layer list, caption groups, embedded fonts, recipes and the speech tools. **Apply** sends its changes to the project as one step that Undo reverses. **Discard** drops them.
+
+**Preview 5 s** renders a short piece with the real encoder.
 
 ## Further tools
 
@@ -26,4 +45,4 @@ On supported browsers, **Export to disk** writes the entire selected timeline or
 
 ## Compatibility
 
-New media kinds require the Studio build to reopen. Keep a copy before editing older projects. Output and archive size are limited by device memory. Decoders, installed fonts and available encoders differ by platform.
+Projects from older versions open here. Older versions ignore or reject newer settings, so keep a copy before you go back. Output and archive size are limited by device memory. Decoders, installed fonts and available encoders differ by platform.

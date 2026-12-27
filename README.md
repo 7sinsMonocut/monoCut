@@ -1,6 +1,6 @@
 # monoCut
 
-A local video editor with a primary timeline, video overlays, narration and caption tracks. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
+A video editor that runs entirely on your own device. Cut and layer video, pictures, titles, shapes and sound, grade color, animate anything with keyframes, and export. Rust handles the timeline, history and interface. WebAssembly runs the same editor on desktop and mobile. Nothing is uploaded.
 
 [Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
@@ -21,18 +21,35 @@ The installers use the browser engine already provided by each operating system,
 
 For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
 
-The **Studio preview** adds video layers, multitrack sound, keyframed panel compositions, caption styles, embedded fonts and visualizers. For desktop OCR, speech, online chapter import and the review-only MCP bridge, download `monoCut-Local-Tools.zip` and follow the [Local Tools guide](companion/README.md). Speech models are optional and installed separately. The mobile and HTML editions support local CBZ/ZIP chapter imports and work without a helper.
+**Version 0.8.0 is on `main` and has not been published as a release yet.** The download links above are the older 0.7.1 preview, which lacks most of what this page and the guides describe. Until the next release, build from source or open [docs/index.html](docs/index.html) from a checkout. It is the whole editor in one file.
+
+For optional OCR, speech, online chapter import and the review-only MCP bridge on a desktop computer, see the [Local Tools guide](companion/README.md). Speech models are installed separately. Everything else works without it.
 
 ## First cut
 
-1. Click **Import** (or drop image and video files into the editor). Imported media appears in the timeline by default. Still images hold for five seconds; trim the clip with the timeline handles.
-2. Drag across the time ruler, press **Split**, select a section and press **Delete**. Undo restores it.
-3. Use **In** and **Out** for precise source times. Use the arrows to move clips.
-4. Name the project at the top. Choose **Export**, select a format, start encoding and download the result. On supported devices use **Share or save**.
+1. Choose **Create project**, then **Import** or drop files into the window. Videos and pictures join the main track, music and recordings go to a sound track.
+2. Drag the ends of a clip to trim it. Press **S** to split at the playhead and **Delete** to remove a piece. **Ctrl Z** undoes anything.
+3. Select a clip to see its settings on the right. Click the empty timeline or press **Esc** to change the whole video instead.
+4. Add titles, shapes, effects and transitions from the tabs on the left. Hover or tap to preview, click to add.
+5. Choose **Export**, pick a format and download the result.
+
+Press **Ctrl K** to find any command by typing part of its name.
+
+## What it does
+
+- **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
+- **Picture** — Position, crop, speed, reverse, freeze, 17 blend modes, masks with feathering, chroma key, track mattes, adjustment layers, motion parents, shapes and drawn paths.
+- **Color** — Exposure to shadows, lift, gamma and gain, curves, `.cube` LUTs, relighting, waveform, parade and vectorscope.
+- **Motion** — Keyframes with seven kinds of easing on every numeric setting, 19 transitions, animated titles.
+- **Sound** — Volume and pan curves, fades, EQ, compressor, gate, echo, pitch-safe speed, ducking under speech, −14 LUFS matching, beat markers, silence removal, voice-over recording.
+- **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
+- **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
+- **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
+- **Export** — MP4, WebM, GIF, WAV and PNG stills, plus a check of the finished file for loudness, silence, black and frozen pictures.
 
 ### Start and manage projects
 
-monoCut opens in the **Project Manager**. Enter a name and choose **Create project**, or choose **Browse projects** to open a portable `.monocut` file. Recent project names are kept on this device; browser security requires you to locate the file again when reopening one. From the editor, **Projects** returns to the manager, and **Continue current edit** returns without clearing the edit in memory.
+monoCut opens in the **Project Manager**. Enter a name and choose **Create project**, or choose **Browse projects** to open a portable `.monocut` file. Your work is also kept on this device as you edit, so a closed tab or a crash does not lose it. From the editor, **Projects** returns to the manager, and **Continue current edit** returns without clearing the edit in memory.
 
 Choose **Save** to package the timeline and imported media into one portable `.monocut` file. **Open** restores that project. Starting a new project asks before clearing an edit that already has content. Project contents stay on the device while saving and opening. Keep the archive to reopen the edit or share it with someone else.
 
@@ -44,7 +61,9 @@ Preview uses one primary video element and creates additional players only for l
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. Video containers and codecs depend on the browser and operating system; MP4, WebM, MOV and MKV files are accepted, but an accepted file may still contain an unsupported codec. Still images include common browser supported formats such as JPEG, PNG and WebP. Audio recordings and video layers can be added in Studio. The editor supports straight cuts, a primary track, video overlays, mixed audio, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The Studio preview also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Full transition stacks and background rendering remain on the roadmap.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. Video containers and codecs depend on the browser and operating system; MP4, WebM, MOV and MKV files are accepted, but an accepted file may still contain an unsupported codec. Still images include common browser supported formats such as JPEG, PNG and WebP. Agent Control and online chapter search stay off until you enable them in Settings.
+
+Object tracking, stabilization, nested sequences, multicamera editing and background rendering are not built yet. Windows, macOS, Android and iOS have not been checked on real devices for this version. See the [release plan](docs/roadmap.md).
 
 ## Build from source
 
@@ -57,8 +76,8 @@ npm ci
 npm run build
 ```
 
-Open `dist/monoCut.html`. See the [development guide](docs/development.md) for tests, packaging, architecture and the original sample generator.
+Open `dist/monoCut.html`. See the [development guide](docs/development.md) for tests, packaging and architecture.
 
 ## License
 
-[MIT](LICENSE) for monoCut, including the sample. Dependency licenses remain in effect. The HTML distribution includes notices and the source location for the unmodified MPL-2.0 [Mediabunny](https://github.com/Vanilagy/mediabunny) media toolkit.
+[MIT](LICENSE) for monoCut. Dependency licenses remain in effect. The HTML distribution includes notices and the source location for the unmodified MPL-2.0 [Mediabunny](https://github.com/Vanilagy/mediabunny) media toolkit.

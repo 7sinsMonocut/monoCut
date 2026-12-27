@@ -67,6 +67,9 @@ pub struct Chapter {
     pub reading_order: String,
     #[serde(default)]
     pub page_ids: Vec<String>,
+    /// Story notes, skip reasons and upload texts from the recap workspace.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub memory: serde_json::Value,
 }
 
 fn default_reading_order() -> String { "top-to-bottom".into() }

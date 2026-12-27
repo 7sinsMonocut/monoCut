@@ -30,3 +30,81 @@ const sine = (hz, amp, seconds) => Float32Array.from({ length: rate * seconds },
   assert.ok(r.times.length > 15)
 }
 console.log('Loudness, true peak, silence and tempo')
+const { findPanels, pageCuts } = await import('../web/strip.ts')
+{
+  // A page: two panels on top, one wide below, on white paper, with a dark band inside the art.
+  const w = 200, h = 300, d = new Uint8Array(w * h).fill(255)
+  let seed = 1
+  const art = (x0, y0, x1, y1) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d[y * w + x] = (seed = (seed * 16807) % 2147483647) % 200
+  }
+  art(10, 10, 95, 140), art(105, 10, 190, 140), art(10, 155, 190, 290)
+  for (let y = 200; y < 210; y++) d.fill(20, y * w + 10, y * w + 190)
+  const g = { w, h, d }
+  assert.deepEqual(findPanels(g), [[10, 10, 85, 130], [105, 10, 85, 130], [10, 155, 180, 135]])
+  assert.deepEqual(findPanels(g, { rightToLeft: true })[0], [105, 10, 85, 130])
+  // A strip: black gutters, one very tall drawing with a calm row to cut at.
+  const sh = 1600, s = new Uint8Array(w * sh)
+  const strip = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) s[y * w + x] = 60 + ((seed = (seed * 16807) % 2147483647) % 190) }
+  strip(30, 230), strip(270, 470), strip(520, 1500)
+  for (let y = 960; y < 963; y++) for (let x = 0; x < w; x++) s[y * w + x] = 90 + (x >> 2)
+  const found = findPanels({ w, h: sh, d: s })
+  assert.equal(found.length, 4, JSON.stringify(found))
+  assert.ok(Math.abs(found[3][1] - 961) <= 2, 'cut at the calm row')
+  assert.ok(pageCuts({ w, h: sh, d: s }, 400).every((y) => y < 30 || (y > 230 && y < 270) || (y > 470 && y < 520) || y > 1500))
+}
+const S = await import('../web/story.ts')
+{
+  const codes = ['001_001_01', '001_001_02', '001_002_01', '001_002_02']
+  const panels = { [codes[0]]: 'skip merged', [codes[1]]: 'A boy named “Riku” wakes up [1] late.', [codes[2]]: 'He runs, shouting "I will be late again today, wait for me please".', [codes[3]]: 'skip merged_prev' }
+  const raw = 'Sure! ```json\n' + JSON.stringify({ narration: { chapter: '1', problems: [], panels }, memory: { characters: { Riku: 'hero' } } }, null, 1).replace(/\n\s*}\s*}$/, ',}}') + '\n```'
+  const r = S.readReply(raw)
+  assert.equal(r.cut, false)
+  assert.equal(S.autofix(r, ['Riku']), 1)
+  assert.equal(r.lines.get(codes[1]), 'A boy named Riku wakes up late.')
+  const issues = S.check(r, codes)
+  assert.equal(issues.length, 1)
+  assert.match(issues[0].text, /quotation/)
+  assert.match(S.fixRequest(issues, codes, '1'), /Panels to send: 001_002_01/)
+  const fixed = S.merge(r, S.readReply(`{"patch":{"chapter":"1","panels":{"${codes[2]}":"He runs to school."}}}`))
+  assert.deepEqual(S.check(fixed, codes), [])
+  assert.deepEqual(S.groups(codes, fixed), [{ code: codes[1], pictures: [codes[0], codes[1]] }, { code: codes[2], pictures: [codes[2], codes[3]] }])
+  const partial = S.readReply('{"narration":{"panels":{"001_001_01":"One thing.","001_001_02":"Two thi')
+  assert.ok(partial.cut)
+  assert.deepEqual([...partial.lines.keys()], ['001_001_01'])
+  for (const bad of ['In this panel he falls.', 'We see a man.', 'The narrator lies.']) assert.equal(S.check({ lines: new Map([['a', bad]]), skips: new Map() }, ['a']).length, 1, bad)
+  assert.equal(S.check({ lines: new Map([['a', 'He crosses the first gate and we lose sight of him.']]), skips: new Map() }, ['a']).length, 0)
+  assert.equal(S.check({ lines: new Map(), skips: new Map([['a', 'merged']]) }, ['a']).length, 2)
+  assert.equal(S.speakable('Café costs $5 — 3/4 of #1 fans agree!!! 😀 50%'), 'Cafe costs 5 dollars, 3 out of 4 of number 1 fans agree! 50 percent')
+  assert.equal(S.speakable('রিকু দেরিতে জেগে ওঠে।'), 'রিকু দেরিতে জেগে ওঠে।'.normalize('NFC'))
+  assert.equal(S.speakable('A loud ドーン shakes the hall'), 'A loud shakes the hall')
+  assert.deepEqual(S.foldMemory([{ characters: { A: 'x', B: 'y' } }, { characters: { A: null, B: 'z' } }]).characters, { B: 'z' })
+  const cues = S.captions('Short one. ' + 'word '.repeat(30).trim() + '.', 1000, 9000)
+  assert.equal(cues[0].start, 1000)
+  assert.equal(cues.at(-1).end, 10000)
+  assert.ok(cues.every((c) => c.text.length <= 70))
+  // Texts of 1:3:1, with a tempting short pause inside the long one.
+  assert.deepEqual(S.splitTakes([[1900, 2500], [5000, 5200], [8000, 8600]], 10000, [20, 60, 20]), [[0, 1900], [2500, 8000], [8600, 10000]])
+  assert.match(S.prompt({ series: 'X', chapter: '2', codes, language: 'English', earlier: [{ title: 'Chapter 1', memory: { events: ['Riku wakes'] } }], upload: true }), /Riku wakes/)
+}
+console.log('Panels, reply checking, story notes, spoken text and takes')
+const Y = await import('../web/lyrics.ts')
+{
+  assert.deepEqual(Y.tidyLyrics('[Verse 1]\nHello *there* (x2)\n\nChorus:\nSolo hearts keep beating\n(Guitar solo)\n[Bridge: Anna]\nGoodbye'), ['Hello there', 'Solo hearts keep beating', '(Guitar solo)', 'Goodbye'])
+  assert.deepEqual(Y.timedLyrics('[ti:x]\n[00:01.50]One\n[00:03.00][00:09.00]Two\n[00:05.00]', 12000), [
+    { text: 'One', start: 1500, end: 3000 }, { text: 'Two', start: 3000, end: 5000 }, { text: 'Two', start: 9000, end: 12000 }])
+  assert.deepEqual(Y.timedLyrics('1\n00:00:01,000 --> 00:00:02,000\n<i>Hi</i>\nyou\n\n2\n00:00:03,000 --> 00:00:04,500\nBye\n', 9000), [
+    { text: 'Hi you', start: 1000, end: 2000 }, { text: 'Bye', start: 3000, end: 4500 }])
+  assert.deepEqual(Y.timedLyrics('plain words', 5000), [])
+  const say = (t, at) => t.split(' ').map((text, i) => ({ text, start: at + i * 300, end: at + i * 300 + 250 }))
+  const heard = [...say('the morning light is falling', 1000), ...say('come bak to me tonite', 9000)]
+  const lines = Y.alignLyrics(['The morning light is falling', 'Nobody heard this one', 'Come back to me tonight'], heard, 20000)
+  assert.equal(lines[0].start, 1000)
+  assert.ok(lines[1].start >= 2400 && lines[1].end <= 9000, JSON.stringify(lines))
+  assert.equal(lines[2].start, 9000)
+  assert.equal(Y.wordsToLines(heard).length, 2)
+  const s = Y.spread(['aa', 'bbbb'], 1000, 5000)
+  assert.equal(s[0].start, 1000)
+  assert.equal(s[1].end, 5000)
+}
+console.log('Lyric clean-up, timing files and alignment')

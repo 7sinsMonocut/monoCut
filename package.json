@@ -1,6 +1,6 @@
 {
   "name": "monocut",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
     "build": "npm run wasm && tsc --noEmit && vite build && node scripts/package.mjs",
     "dev": "npm run wasm && vite",
     "preview": "vite preview",
-    "test": "cargo test && node tests/editor.mjs && node tests/agent.mjs && node tests/text.mjs && node tests/trim.mjs"
+    "test": "cargo test && node tests/run.mjs"
   },
   "dependencies": {
     "@noble/hashes": "2.0.1",

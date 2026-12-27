@@ -1,50 +1,92 @@
 # Editing guide
 
+[Studio, manga recap and music videos](studio.md) · [Development](development.md)
+
+## The window
+
+Tabs on the left hold media, sound, titles, shapes, effects, transitions and tools. The preview is in the middle and the timeline below it. Settings for whatever you select are on the right. With nothing selected, the right side changes the whole video.
+
+**Ctrl K** finds any command by name. The keyboard button in the header lists every shortcut.
+
 ## Import and preview
 
-Choose **Import** or drop local image and video files into monoCut. Common JPEG, PNG and WebP images become five second still clips; trim them on the timeline like video. Click any item in Media to append another copy to the track. Disable **Add imports to timeline** in Settings to build the media library before arranging clips. MP4, WebM, MOV and MKV containers are accepted, but the codecs inside them must be supported by the browser and operating system. If a video fails to open or export, try H.264 MP4.
+Choose **Import** or drop files anywhere. Pictures become five-second clips. Click an item in Media to add another copy. Turn off **Add imports to timeline** in Settings to collect media first.
 
-Click a timeline clip to select it and jump to its start. Drag **on the ruler above the thumbnails** to scrub. The white line shows the edit position. The thumbnail strip repeats the first frame of each source. Check the actual preview when making a cut.
+MP4, WebM, MOV and MKV files are accepted, but the codecs inside them must be supported by the browser and operating system. If a video fails to open or export, try H.264 MP4.
 
-The clock shows minutes, seconds and hundredths. Zoom changes the ruler scale. Scroll sideways when zoomed in. The loop button repeats the whole timeline. Preview may pause briefly when switching files.
+What you see in the preview is drawn by the same code that writes the export, at a smaller size.
 
 ## Cut and arrange
 
-- **Split** divides the selected clip at the white line. Leave at least 0.1 seconds on both sides.
-- **In** and **Out** are positions in the original file in seconds. Type a value such as `1.250`, then leave the field. **Set in** or **Set out** uses the current frame position.
-- **Restore full clip** resets the selected copy to the complete original range. Delete adjacent copies if needed.
-- **Marker** (or `M`) pins the current playhead time on the ruler. Click a marker pin or chip to jump back to it, or remove it from the marker strip. Markers are saved inside the `.monocut` project.
-- Use **+V** and **+A** to add as many video overlay (`V2`, `V3`, …) or audio (`A1`, `A2`, …) tracks as needed alongside **V1** (primary video) and **T1** (titles/subtitles). Empty extra tracks can be removed with **×**.
-- Each track header offers **V** (hide/show visual track), **M** (mute audio), and **S** (solo audio) toggles that apply to both live preview and export.
-- **Snap** (enabled by default) snaps playhead seeks near clip edges, markers, cues, and layer edges. Use **<** / **>** in the transport (or `,` / `.`) to step by one frame.
-- Use the left and right buttons to move a clip one place. Duplicate inserts a copy immediately after it. Mute affects only the selected copy.
-- Delete removes a timeline item. The media library and original files stay intact.
-- **New project** asks before clearing the timeline, library and undo history.
+- Drag a clip to move it, or an end to trim it. **Ctrl** and drag an end moves the cut between two neighbors. **Alt** and drag slides the footage inside the clip.
+- **Follow cuts** keeps titles, sound and overlays beside the picture they belong to when you cut earlier in the video. Turn it off to leave them in place. **Shift Delete** does that once.
+- **Snap** catches the playhead, clip ends and markers. Press **N** to switch it.
+- **I** and **O** mark a range. **Remove range** then cuts it out of the video.
+- Right-click a clip, or hold it on a touch screen, for split, speed, reverse, freeze and detach.
+- **+V** and **+A** add tracks. Track headers hide, mute or solo a track, in the preview and in the export.
 
 | Keyboard | Action |
 | --- | --- |
-| Space | Play or pause with focus on the editor or ruler |
+| Space | Play or pause |
+| J / K / L | Play backwards, stop, play forwards. Press again to go faster |
 | Left / Right | Seek by the configured 1, 5 or 10 seconds |
-| , / . | Step backward or forward one frame |
-| S | Split |
-| M | Add or remove marker at playhead |
-| Delete / Backspace | Remove selection |
-| Ctrl or Command + Z | Undo |
-| Ctrl or Command + Shift + Z | Redo |
-| Escape | Close a dialog except while encoding |
+| , / . | One frame back or forward |
+| S | Split at the playhead |
+| Q / W | Trim the start or end to the playhead |
+| I / O / X | Mark in, mark out, clear the marks |
+| T | Add a title |
+| M | Add or remove a marker |
+| Delete | Remove the selection |
+| Ctrl C / X / V / D | Copy, cut, paste, duplicate |
+| Ctrl Shift C / V | Copy or paste effects |
+| Ctrl Z, Ctrl Shift Z | Undo, redo |
+| Esc | Close a panel, then select nothing |
+
+On a Mac use Command in place of Ctrl.
+
+## Settings and keyframes
+
+Drag a slider or type a number. The diamond beside a setting adds a keyframe at the playhead. After that, every change at another time adds the next one, and the value moves between them. Choose the kind of movement under **Motion between keyframes**. **Previous key** and **Next key** jump between them.
+
+Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
+
+## Color and effects
+
+Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade and vectorscope.
+
+Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte.
+
+## Transitions
+
+Select a clip and click a transition. It plays where that clip meets the one before it. Set its length on the right.
+
+## Sound
+
+Every clip and sound layer has volume, pan, fades, EQ, compressor, gate and echo. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip.
+
+## Captions
+
+Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC.
+
+## Projects
+
+Work is saved on this device while you edit. **Save** writes a portable `.monocut` file with the media inside, for a backup or another device. Clearing the browser's site data removes the copy on the device but not saved files.
 
 ## Export
 
-The first clip sets the output aspect ratio. Later clips are fitted inside it with black bars if necessary. A longest-side limit never enlarges the first source. Output dimensions are even. Set a frame rate and target video bitrate or use Low power. Manual values return when you disable Low power.
+The first clip sets the output shape unless you choose one under **Frame shape** in the project settings or in Export. Later clips are fitted inside it with black bars if necessary. A longest-side limit never enlarges the first source. Output dimensions are even. Set a frame rate and target video bitrate or use Low power. Manual values return when you disable Low power.
 
 WebM uses VP9 or VP8 video and Opus audio. MP4 uses H.264 and AAC. Audio is stereo at 48 kHz when any unmuted source has audio. Mono is copied to both channels. For multichannel sources the first two channels are used. Export includes silence for muted or silent segments. A fully muted timeline produces a video-only file.
 
 Keep the app visible during export. Use **Cancel export** to stop. The result is available until the download dialog closes. On iOS choose **Share or save** when available, then select Files or another destination.
+
+GIF, WAV and PNG stills are also available. **Check the finished file** measures loudness and looks for silence, black or frozen pictures and sound that ends early.
 
 ## If something fails
 
 - **No preview** — Try a short local H.264 MP4. A MOV container may contain HEVC or another codec unavailable on the device.
 - **No encoder** — Update the browser or Android System WebView. Switch format and try Low power. On the web use HTTPS or localhost. Some older devices support editing and preview only.
 - **Audio error** — Try WebM. Muting the affected clips allows a silent export if sound is unnecessary.
+- **Effects are slow** — Color and effects use the graphics chip through WebGL2. Without one the browser falls back to the processor, and moving video with effects exports slowly.
 - **Slow preview or memory pressure** — Try shorter 720p inputs. Low power reduces UI and export work, while decoding still uses the original resolution.
 - **Offline launch** — For the Home Screen app, first load over HTTPS and allow caching. Clearing site data removes the cache and preferences. The desktop HTML and packaged versions include all assets.

@@ -110,6 +110,9 @@ function canvas() {
 export const layerTime = (t: Layer, ms: number) => t.from + (ms - t.start) * (t.speed ?? 1)
 export const clipTime = (c: SeqClip, ms: number) => c.from + (ms - c.at) * c.speed
 
+/** Finished stills held at once; bounds memory on long picture timelines. */
+const KEPT = 6
+
 export class Renderer {
   private fx?: Effects
   private pool = new Map<string, HTMLCanvasElement>()
@@ -131,11 +134,44 @@ export class Renderer {
     ctx.clearRect(0, 0, w, h)
     return ctx
   }
+  private made = new Map<string, HTMLCanvasElement | null>()
+  private ids = new WeakMap<object, number>()
+  private nextId = 0
   private effect(image: Frame['image'], w: number, h: number, px: Pixels) {
+    // A still with settled settings gives the same result every frame, so keep it.
+    const n = px.n
+    const settled = image instanceof ImageBitmap && !(n.grain > 0 || n.glitch > 0 || n.wave > 0)
+    let key = ''
+    if (settled) {
+      let id = this.ids.get(image)
+      if (!id) this.ids.set(image, (id = ++this.nextId))
+      key = JSON.stringify([id, w, h, n, px.keyColor, px.lightColor, px.curveKey, px.lut])
+      const kept = this.made.get(key)
+      if (kept) {
+        this.made.delete(key)
+        this.made.set(key, kept)
+        return kept
+      }
+    }
     this.fx ??= new Effects()
     const out = this.fx.apply(image, w, h, px)
-    if (!out) this.missing = true
-    return out
+    if (!out) {
+      this.missing = true
+      return
+    }
+    if (!settled) return out
+    // Copy only on the second identical request, so keyframed effects never pay for it.
+    const again = this.made.delete(key)
+    let copy: HTMLCanvasElement | null = null
+    if (again) {
+      copy = canvas()
+      copy.width = out.width
+      copy.height = out.height
+      copy.getContext('2d')!.drawImage(out, 0, 0)
+    }
+    this.made.set(key, copy)
+    while (this.made.size > KEPT) this.made.delete(this.made.keys().next().value!)
+    return copy ?? out
   }
   private shape(kind: string, look: Look | undefined | null, w: number, h: number, t: number, frameH: number): Frame {
     const line = kind === 'line' || kind === 'path'
@@ -195,8 +231,14 @@ export class Renderer {
     if (px || mask) {
       // Work at the size it will appear, never above the source or a sane limit.
       const limit = Math.min(1, 4096 / Math.max(box.w, box.h), Math.max(frame.w / box.w, frame.h / box.h, 0.05))
-      const w = Math.max(2, Math.round(box.w * limit)),
+      let w = Math.max(2, Math.round(box.w * limit)),
         h = Math.max(2, Math.round(box.h * limit))
+      // A slow zoom on a still changes size every frame: step it so the result can be reused.
+      if (look?.k?.scale && frame.image instanceof ImageBitmap) {
+        const step = Math.ceil(w / 128) * 128
+        h = Math.max(2, Math.round((h * step) / w))
+        w = step
+      }
       if (px) {
         const out = this.effect(frame.image, w, h, px)
         if (out) {
@@ -398,6 +440,7 @@ export class Renderer {
   close() {
     this.fx?.close()
     this.pool.clear()
+    this.made.clear()
   }
 }
 export function drawOrder(data: Layers, ms: number) {

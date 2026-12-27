@@ -281,7 +281,7 @@ pub struct App {
     _pointer_up: EventListener,
 }
 
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MangaPageView {
     pub id: String,
@@ -1756,6 +1756,7 @@ impl App {
                     language,
                     reading_order: "top-to-bottom".into(),
                     page_ids: vec![],
+                        memory: serde_json::Value::Null,
                 });
                 self.new_manga_chapter = false;
                 self.active_chapter = chapter_id;
@@ -1835,6 +1836,7 @@ impl App {
                         language: String::new(),
                         reading_order: "top-to-bottom".into(),
                         page_ids: vec![],
+                        memory: serde_json::Value::Null,
                     });
                 }
                 let chapter = self

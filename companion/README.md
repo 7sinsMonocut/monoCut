@@ -1,6 +1,6 @@
 # monoCut Local Tools
 
-The normal monoCut editor is self-contained. The desktop companion adds optional processing on your computer and online catalogue access. Extract the entire Local Tools zip, then run `python3 start.py` (Windows `py start.py`). On Linux a source install adds **monoCut Local Tools** to Applications. Keep its terminal open while working. Save the project before stopping the server with Ctrl+C. Use the browser window the command opens.
+The normal monoCut editor is self-contained. The desktop companion adds optional processing on your computer and online catalogue access. Extract the entire Local Tools zip, then run `python3 start.py` (Windows `py start.py`). On Linux a source install adds the `monocut-tools` command. Keep its terminal open while working. Save the project before stopping the server with Ctrl+C. Use the browser window the command opens.
 
 The server binds only to 127.0.0.1 on a temporary port. The editor passes a session token on each job. Settings and installed recipes belong to that browser origin, so re-enable plugins when you start a fresh session. Imported projects never turn on an agent connection. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
 
@@ -26,7 +26,7 @@ Enable Manga Recap and use Pages. A title search goes to MangaDex. Open a title 
 
 Use a local MCP client with command `python3` and the absolute path to `agent.py` as its argument. Enable Agent Control in Settings. Choose **Share with local agent** to expose a snapshot including media names, clip IDs, timings and project title. The bridge offers `inspect_edit` and `propose_edit`. Choose **Review proposal** to collect a batch, then review the preview and apply or dismiss it. Collecting or closing ends sharing. Closing a browser unexpectedly may leave a snapshot until the local server exits. Only share with clients you trust. The agent client may send the shared context to its configured model.
 
-Studio → Recipes accepts local JSON files with API 1. Try the included clean-captions.json. Each file declares a unique id, name, semantic version and up to 32 operations. Supported values are visual (off, wave, spectrum, pulse), blur (0–64), karaoke (boolean), panelLayout (scroll, focus-card, free), panelShadow (boolean), captionSize (1–512), captionColor (#rrggbb) and volume (0–2). Recipes can change unlocked caption and audio data. They contain no executable code.
+Studio → Recipes accepts local JSON files with API 1. Try the included clean-captions.json. Each file declares a unique id, name, semantic version and up to 32 operations. Supported values are visual (off, wave, spectrum, pulse, arc), blur (0–64), karaoke (boolean), panelLayout (scroll, focus-card, free), panelShadow (boolean), captionSize (1–512), captionColor (#rrggbb) and volume (0–2). Recipes can change unlocked caption and audio data. They contain no executable code.
 
 ## Experimental desktop render
 

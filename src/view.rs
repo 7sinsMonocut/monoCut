@@ -168,7 +168,7 @@ impl App {
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
-                    file.map_or(Msg::Error("Choose an SRT or WebVTT subtitle file.".into()),Msg::ImportSubtitles)
+                    file.map_or(Msg::Error("Choose an SRT, WebVTT, ASS, LRC or text file.".into()),Msg::ImportSubtitles)
                 })}/>
             <header class="editor-header">
                 <button class="brand" title="Back to your projects" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">

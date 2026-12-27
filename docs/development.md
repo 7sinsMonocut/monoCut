@@ -4,40 +4,44 @@
 
 | Path | Responsibility |
 | --- | --- |
-| `src/project.rs` | Versioned portable document schema, stable asset and clip IDs, validation and safe archive paths.
-| `src/agent.rs` | Project-level inspect, preview, transactional apply, revision checks, idempotent requests and batch undo. This core API is not connected to the editor UI yet.
-| `web/project.ts` | Portable archive read/write, checksums and project validation.
-| `src/timeline.rs` | Integer millisecond source intervals, playhead mapping, edit validation, bounded undo and redo |
-| `src/settings.rs` | Defaults, validation, low-power policy and output dimensions |
-| `src/app.rs` | Yew component state, shortcuts, event routing, playback and export plans |
-| `src/view.rs`, `src/icons.rs` | Rust interface and SVG symbols |
-| `src/browser.rs` | Typed wasm-bindgen interface to browser functions |
-| `web/media.ts` | Local files, object URLs, thumbnails, native playback and cancellation |
-| `web/export.ts` | Mediabunny and WebCodecs input, audio resampling, compositing and muxing |
-| `web/save.ts` | Downloads, system sharing and Android document output |
-| `web/style.css` | Grayscale theme tokens, responsive and touch layouts |
+| `src/project.rs` | Versioned portable document schema, stable IDs, validation and safe archive paths |
+| `src/timeline.rs`, `src/follow.rs` | Primary track edits in integer milliseconds, and keeping other tracks beside their picture |
+| `src/history.rs` | Undo and redo for the whole document, stored as differences |
+| `src/app.rs`, `src/commands.rs` | Component state, event routing, commands, clipboard and export plans |
+| `src/view.rs`, `src/timeline_view.rs`, `src/icons.rs` | Interface and SVG symbols |
+| `src/subtitle.rs`, `src/manga.rs`, `src/agent.rs`, `src/plugins.rs` | Captions, manga records, reviewed batches, optional modules |
+| `web/draw.ts`, `web/fx.ts`, `web/text.ts` | The only compositor. Preview and export both call `Renderer.render`. Pixel effects use WebGL2 |
+| `web/look.ts` | Every animatable setting with its default and limits, keyframes and easing |
+| `web/audio.ts`, `web/dsp.ts` | Sound processing shared by preview and export, loudness, silence, beats and scene cuts |
+| `web/monitor.ts`, `web/export.ts` | Live playback, and encoding through Mediabunny and WebCodecs |
+| `web/inspector.ts`, `web/shelf.ts`, `web/gizmo.ts`, `web/palette.ts` | Settings, left-hand tabs, handles on the preview, command search |
+| `web/recap.ts`, `web/strip.ts`, `web/story.ts` | Manga recap window, panel finding, prompt and answer checking |
+| `web/song.ts`, `web/lyrics.ts` | Music video window and lyric timing |
+| `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
+| `web/project.ts`, `web/autosave.ts`, `web/save.ts` | Archives and checksums, the copy kept on the device, downloads |
 | `packaging/` | Android Activity, desktop launchers and offline web app |
 
-The UI sends edits to the Rust editor. Each clip names a stable source index and a half-open interval in milliseconds. The end of one clip maps to the start of the next. Undo snapshots hold only metadata. A failed edit leaves history intact. A new successful edit discards redo history.
+TypeScript sends events to Rust with `emit(type, data)` from `web/bus.ts`, handled in `App::host`. Rust calls TypeScript with `browser::action(name, context)`, handled in `web/actions.ts` or by a module that registers itself in `extra`.
 
-Playback uses one video element and schedules boundary checks only while playing. Project save packages each imported source once with the versioned timeline manifest and SHA-256 checksums. Opening validates the archive before rebuilding the editor state. Export snapshots source ranges, timed text cues and settings. Frame indices are computed on a single clock across cuts to limit drift. Text is drawn onto each output frame using the same project-relative cue times as the preview. Audio blocks are interleaved with video to respect encoder backpressure. Export does not redraw the timeline. Inputs and object URLs are released on finalization or project reset as appropriate.
+Every change goes through `App::update`, which compares the document before and after and records one undo step. A slider drag counts as one step. A failed edit leaves the document and history as they were.
+
+To add a setting, add a line to `PROPS` in `web/look.ts` and use it in the compositor or the sound chain. The inspector, keyframes, undo, saving and export then follow from that. Values at their default are not stored, so older projects stay valid. The schema version is still 1.
+
+`strip.ts`, `story.ts`, `lyrics.ts` and `dsp.ts` import nothing at run time, so Node tests them directly.
 
 ## Development loop
 
 Follow the root README for dependencies and initial build. The CLI and crate versions of wasm-bindgen must match. Keep both lockfiles. Run `npm run dev` for a local Vite server. Restart it after Rust changes or run `npm run wasm` separately. A production build replaces `dist/`.
 
 ```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo clippy --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --target wasm32-unknown-unknown
 npm run build
 npm test
-node tests/mobile.mjs
-npx playwright-core install webkit
-node tests/mobile.mjs --webkit
+node tests/run.mjs look sound            # only these
+SHOTS=/some/folder node tests/run.mjs    # keep screenshots
 ```
 
-Rust tests run without a browser via `cargo test`. End-to-end tests need Chrome, FFmpeg with libx264, and ffprobe. Set `CHROME_PATH` for a nonstandard executable in the desktop test. The mobile tests emulate screen size and touch in Chrome and WebKit. They do not certify a device or its media codecs. Verify exports on target devices before distributing a platform release.
+`tests/run.mjs` runs the browser tests side by side, at most four at once. They need a completed build in `dist/`, Chrome, FFmpeg with libx264, and ffprobe. Set `CHROME_PATH` for another executable. Tests decode the exported files and compare pixels and sound levels, and fail on any page error or network request. The phone test only imitates a phone in Chrome. It does not certify a device or its codecs.
 
 To add an edit, extend `Edit`, handle validation and mutations in `Track::apply`, add a unit test, then connect a control in the view. For a new preference, add a serde default, validation and a control. Keep the Rust export plan and TypeScript Plan interface in sync.
 
@@ -50,14 +54,3 @@ Run these from the repository root after `npm run build`.
 - **iOS and web** — Serve only `dist/site/` from a static HTTPS origin. The manifest and service worker are relative to the site directory. Cache invalidation uses a build hash. The Home Screen version requires no App Store certificate. `npm run build` also refreshes the generated `docs/index.html` and its assets, which GitHub Pages publishes from `main` `/docs`.
 - **Offline iOS project** — Run `packaging/ios/build.sh` and open the extracted project in Xcode on macOS. [Signing and testing](../packaging/ios/README.md) require Apple tools.
 - **Offline file** — `dist/monoCut.html` is self-contained. Keep generated packages out of the source tree and upload selected files as release assets.
-
-## Regenerate the sample
-
-The procedural sample is original. From the repository root, using a POSIX shell and FFmpeg with libx264, run
-
-```sh
-mkdir -p target
-rustc -O scripts/stillwater.rs -o target/stillwater
-target/stillwater | ffmpeg -f rawvideo -pix_fmt gray -s 960x540 -r 24 -i - -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags faststart web/stillwater.mp4
-ffmpeg -i web/stillwater.mp4 -frames:v 1 -q:v 2 web/poster.jpg
-```

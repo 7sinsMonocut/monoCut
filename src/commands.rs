@@ -581,6 +581,21 @@ impl App {
             "captions" => ctx.link().send_message(Msg::Panel(Some(Panel::Text))),
             "export" => ctx.link().send_message(Msg::Panel(Some(Panel::Export))),
             "save" => ctx.link().send_message(Msg::SaveProject),
+            "pages" => ctx.link().send_message(Msg::Panel(Some(Panel::Manga))),
+            "recap" => {
+                // Opening the workspace is the opt-in for its module.
+                if !self.settings.plugin_enabled("manga-recap") {
+                    let mut next = self.settings.clone();
+                    next.set_plugin_enabled("manga-recap", true);
+                    ctx.link().send_message(Msg::Config(next));
+                }
+                let mut context: Value = serde_json::from_str(&self.context()).unwrap_or_default();
+                context["title"] = self.title.clone().into();
+                context["manga"] = serde_json::to_value(&self.manga).unwrap_or_default();
+                context["pages"] = serde_json::to_value(&self.manga_pages).unwrap_or_default();
+                context["chapter"] = self.active_chapter.clone().into();
+                browser::action(name, &context.to_string());
+            }
             _ => browser::action(name, &self.context()),
         }
         true
@@ -942,14 +957,24 @@ impl App {
                 }
                 "timeline" => {
                     let t: NewTimeline = read(data)?;
-                    let base = self.sources.len();
-                    let count = base + t.sources.len();
+                    // Pictures that are already in the library are used again.
+                    let mut index = vec![];
+                    for s in t.sources {
+                        let at = self.sources.iter().position(|x| x.id == s.id);
+                        index.push(at.unwrap_or(self.sources.len()));
+                        if at.is_none() {
+                            self.sources.push(s);
+                        }
+                    }
+                    if t.clips.iter().any(|c| c.source >= index.len() || c.end < c.start + MIN_CLIP) {
+                        return Err("The new timeline has an invalid clip.".into());
+                    }
                     let clips: Vec<Clip> = t
                         .clips
                         .into_iter()
                         .map(|c| Clip {
                             id: fresh_id("clip"),
-                            source: c.source + base,
+                            source: index[c.source],
                             start: c.start,
                             end: c.end,
                             muted: c.muted,
@@ -957,10 +982,6 @@ impl App {
                             look: c.look,
                         })
                         .collect();
-                    if clips.iter().any(|c| c.source >= count || c.end < c.start + MIN_CLIP) {
-                        return Err("The new timeline has an invalid clip.".into());
-                    }
-                    self.sources.extend(t.sources);
                     if t.replace {
                         self.track.clips = clips;
                         self.text_cues = t.cues;
@@ -1017,7 +1038,22 @@ impl App {
                     self.markers.truncate(500);
                 }
                 "manga" => {
-                    self.manga = read(data)?;
+                    #[derive(Deserialize)]
+                    struct Pages {
+                        manga: crate::manga::MangaProject,
+                        /// Page pictures, sent only when pages were added or removed.
+                        pages: Option<Vec<crate::app::MangaPageView>>,
+                    }
+                    let next: Pages = read(data)?;
+                    self.manga = next.manga;
+                    if let Some(pages) = next.pages {
+                        self.manga_pages = pages;
+                        self.manga_page_start = 0;
+                    }
+                    if !self.manga.chapters.iter().any(|c| c.id == self.active_chapter) {
+                        self.active_chapter =
+                            self.manga.chapters.first().map(|c| c.id.clone()).unwrap_or_default();
+                    }
                     self.project_revision += 1;
                 }
                 "cmd" => {

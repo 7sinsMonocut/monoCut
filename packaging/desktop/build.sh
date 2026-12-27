@@ -23,7 +23,7 @@ Priority: optional
 Architecture: all
 Maintainer: milfyfk <360555068+milfyfk@users.noreply.github.com>
 Depends: xdg-utils
-Description: Local single-track video editor using Rust and WebAssembly
+Description: Local video editor using Rust and WebAssembly
  Uses a locally installed WebCodecs-capable browser.
 CONTROL
 cat > "$linux/usr/share/applications/monocut.desktop" <<'DESKTOP'

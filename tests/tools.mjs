@@ -47,9 +47,8 @@ await run(async (t, page, dir) => {
   assert.match(await clip.first().getAttribute('class'), /muted/)
   console.log('Reverse, freeze and detach')
 
-  await page.getByRole('button', { name: 'Save this frame as a picture' }).click()
   const still = join(dir, 'still.png')
-  const shot = await page.waitForEvent('download')
+  const [shot] = await Promise.all([page.waitForEvent('download'), t.click('Save this frame as a picture')])
   await shot.saveAs(still)
   assert.equal(probe(still).streams[0].codec_name, 'png')
   const gif = await t.export('gif')
