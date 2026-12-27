@@ -15,11 +15,11 @@ in vec2 p; out vec2 uv;
 void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`
 const BLUR = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform sampler2D tex; uniform vec2 dir; uniform float radius;
+uniform sampler2D tex; uniform vec2 dir; uniform float radius, lod;
 void main(){
   vec4 sum = vec4(0.); float total = 0.; float s = max(radius*.5,.001);
   for(int i=-16;i<=16;i++){ float x = float(i)/16.*radius; float w = exp(-x*x/(2.*s*s));
-    sum += texture(tex, uv + dir*x)*w; total += w; }
+    sum += textureLod(tex, uv + dir*x, lod)*w; total += w; }
   o = sum/total;
 }`
 const MAIN = `#version 300 es
@@ -185,20 +185,26 @@ export class Effects {
     if (n.blur > 0 || n.glow > 0) {
       // Radius is relative to height, so preview and export look alike.
       const radius = ((n.blur > 0 ? n.blur : 14) / 100) * h * 0.16
-      const down = Math.max(1, Math.min(8, Math.floor(radius / 10)))
+      const down = Math.max(1, Math.min(8, Math.floor(radius / 20)))
       const bw = Math.max(1, Math.round(w / down)), bh = Math.max(1, Math.round(h / down))
       gl.useProgram(this.blur.id)
       this.sampler(gl, this.blur, 'tex', 0)
       this.set(gl, this.blur, 'radius', radius)
+      // The samples lie apart on a wide blur. Smaller copies of the picture cover what is between them.
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       gl.viewport(0, 0, bw, bh)
       for (let i = 0; i < 2; i++) {
         const t = this.target(gl, i, bw, bh)
         gl.bindTexture(gl.TEXTURE_2D, soft)
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
         this.set(gl, this.blur, 'dir', i ? 0 : 1 / w, i ? 1 / h : 0)
+        this.set(gl, this.blur, 'lod', i ? 0 : Math.log2(Math.max(1, radius / 16, down)))
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         soft = t.tex
       }
+      gl.bindTexture(gl.TEXTURE_2D, this.source)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     }
     const p = this.main
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)

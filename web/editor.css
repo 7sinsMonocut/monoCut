@@ -330,7 +330,7 @@ kbd { font:10.5px var(--mono); color:var(--muted) }
 .wide-field input { flex:1 !important }
 .wide-field small { flex:0 0 110px; text-align:right }
 .pick { padding:4px; min-height:0; border-color:var(--line) }
-.thumb-view { display:block; width:100%; height:auto; border-radius:8px; background:#000 }
+.thumb-view { cursor:grab; display:block; width:100%; height:auto; border-radius:8px; background:#000 }
 .fields { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:0 28px }
 .tap { display:grid; gap:10px; padding:26px 8px; text-align:center; border:1px solid var(--line); border-radius:10px; background:#101014 }
 .tap b { font-size:22px; line-height:1.3 }

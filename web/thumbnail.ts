@@ -29,6 +29,10 @@ export interface Design {
   style: 'outline' | 'box' | 'plain'
   tone: 'natural' | 'dark' | 'gray'
   tilt: boolean
+  /** Picture size in percent of a full frame, and which part of it shows, 0 to 100. */
+  zoom: number
+  x: number
+  y: number
 }
 export function drawThumbnail(ctx: CanvasRenderingContext2D, pictures: Picture[], d: Design) {
   const { width: W, height: H } = ctx.canvas
@@ -47,10 +51,9 @@ export function drawThumbnail(ctx: CanvasRenderingContext2D, pictures: Picture[]
     ctx.clip()
     const area = list.length > 1 ? w + slant : W,
       x = i ? W - area : 0
-    // Tall pictures keep their upper part, where faces usually are.
-    const k = Math.max(area / p.width, H / p.height),
+    const k = Math.max(area / p.width, H / p.height) * (d.zoom / 100),
       pw = p.width * k, ph = p.height * k
-    ctx.drawImage(p, x + (area - pw) / 2, (H - ph) * 0.3, pw, ph)
+    ctx.drawImage(p, x + ((area - pw) * d.x) / 100, ((H - ph) * d.y) / 100, pw, ph)
     ctx.restore()
     if (i) {
       ctx.strokeStyle = '#fff'
@@ -124,7 +127,7 @@ export function drawThumbnail(ctx: CanvasRenderingContext2D, pictures: Picture[]
 }
 export async function openThumbnail(start: Start) {
   const pictures = start.pictures.slice()
-  const d: Design = { text: start.text, size: 60, place: 'left', style: 'outline', tone: 'natural', tilt: false }
+  const d: Design = { text: start.text, size: 60, place: 'left', style: 'outline', tone: 'natural', tilt: false, zoom: 100, x: 50, y: 30 } // tall pictures show their upper part, where faces usually are
   await sheet('Thumbnail', (body) => {
     const canvas = el('canvas', '', 'thumb-view')
     canvas.width = 1280
@@ -134,9 +137,27 @@ export async function openThumbnail(start: Start) {
     text.value = d.text
     text.maxLength = 60
     text.oninput = () => ((d.text = text.value), paint())
-    const size = el('input')
-    Object.assign(size, { type: 'range', min: 20, max: 100, value: d.size })
-    size.oninput = () => ((d.size = size.valueAsNumber), paint())
+    const slide = (name: string, k: 'size' | 'zoom' | 'x' | 'y', min: number, max: number) => {
+      const range = el('input')
+      Object.assign(range, { type: 'range', min, max, value: d[k] })
+      range.oninput = () => ((d[k] = range.valueAsNumber), paint())
+      const l = label(name, range)
+      l.dataset.k = k
+      return l
+    }
+    // Drag the picture itself to move it.
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId)
+      const from = { x: d.x, y: d.y }, box = canvas.getBoundingClientRect()
+      canvas.onpointermove = (m) => {
+        const to = (v: number) => Math.max(0, Math.min(100, Math.round(v)))
+        d.x = to(from.x - ((m.clientX - e.clientX) / box.width) * 150)
+        d.y = to(from.y - ((m.clientY - e.clientY) / box.height) * 150)
+        for (const k of ['x', 'y'] as const) options.querySelector<HTMLInputElement>(`[data-k=${k}] input`)!.value = String(d[k])
+        paint()
+      }
+      canvas.onpointerup = canvas.onpointercancel = () => (canvas.onpointermove = null)
+    }
     const set = <K extends keyof Design>(k: K) => (v: string) => ((d[k] = v as Design[K]), paint())
     const label = (name: string, node: HTMLElement) => {
       const l = el('label', name)
@@ -160,10 +181,11 @@ export async function openThumbnail(start: Start) {
     )
     const options = el('div', '', 'fields')
     options.append(
-      label('Text', text), label('Text size', size),
+      label('Text', text), slide('Text size', 'size', 20, 100),
       select('Text place', d.place, [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['bottom', 'Bottom']], set('place')),
       select('Text style', d.style, [['outline', 'Outlined'], ['box', 'White boxes'], ['plain', 'Plain']], set('style')),
       select('Picture', d.tone, [['natural', 'Natural'], ['dark', 'Darker'], ['gray', 'Black and white']], set('tone')),
+      slide('Picture size', 'zoom', 100, 300), slide('Picture left or right', 'x', 0, 100), slide('Picture up or down', 'y', 0, 100),
       select('Angle', '', [['', 'Straight'], ['1', 'Tilted']], (v) => ((d.tilt = !!v), paint())),
     )
     const go = button('Save the thumbnail', () =>

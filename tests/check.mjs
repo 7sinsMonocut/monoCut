@@ -1,5 +1,5 @@
 // The finished-file check on a good and a faulty file, color scopes, and effects on stills.
-import { run, assert, ffmpeg } from './helper.mjs'
+import { run, assert, ffmpeg, probe } from './helper.mjs'
 import { join } from 'node:path'
 await run(async (t, page, dir) => {
   await t.add([t.image('gray', '0x606060')], 1)
@@ -28,6 +28,9 @@ await run(async (t, page, dir) => {
   ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=4', '-f', 'lavfi', '-i', "aevalsrc='0.4*sin(2*PI*330*t)':d=4:s=48000", '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', good)
   await t.add([good], 1)
 
+  // Phones and TVs need AAC, also when the browser has no encoder for it.
+  const streams = probe(await t.export('mp4')).streams.map((s) => s.codec_name).sort()
+  assert.deepEqual(streams, ['aac', 'h264'])
   await t.click('Export')
   await t.click('Start export')
   await page.getByText('Download video').waitFor({ timeout: 30000 })

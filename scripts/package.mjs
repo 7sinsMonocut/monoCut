@@ -25,6 +25,9 @@ for (const pkg of meta.packages) {
 const version = JSON.parse(read('node_modules/mediabunny/package.json')).version
 notices.add('Mediabunny ' + version + ' (MPL-2.0). Source available at https://registry.npmjs.org/mediabunny/-/mediabunny-' + version + '.tgz')
 notices.add(read('node_modules/mediabunny/LICENSE'))
+const aac = JSON.parse(read('node_modules/@mediabunny/aac-encoder/package.json')).version
+notices.add('Mediabunny AAC encoder ' + aac + ' (MPL-2.0), with FFmpeg libavcodec (LGPL-2.1-or-later). Source available at https://registry.npmjs.org/@mediabunny/aac-encoder/-/aac-encoder-' + aac + '.tgz and https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder')
+notices.add(read('node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/COPYING.LGPLv2.1'))
 for(const name of ['@noble/hashes','@zip.js/zip.js']) notices.add(name+'\n'+read('node_modules/'+name+'/LICENSE'))
 notices.add(packages.join('\n'))
 const licenses = [...notices].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')

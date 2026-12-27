@@ -1,7 +1,8 @@
 import {
   Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
-  AudioBufferSource, canEncodeVideo, canEncodeAudio, type Input, type InputVideoTrack, type AudioCodec,
+  AudioBufferSource, canEncodeVideo, type Input, type InputVideoTrack,
 } from 'mediabunny'
+import { soundCodec } from './codec'
 import { mix, rate, type Sound } from './audio'
 import { Renderer, isPicture, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
@@ -212,7 +213,17 @@ export async function encode(
     if (!total) throw Error('Add a clip, caption, or audio layer first.')
     const lo = preview ? Math.min(previewStart, total - 1) : Math.max(0, Math.min(plan.range?.[0] ?? 0, total - 1)),
       hi = preview ? Math.min(total, lo + 5000) : Math.max(lo + 1, Math.min(plan.range?.[1] ?? total, total))
-    const progress = document.querySelector('progress')
+    const began = performance.now()
+    let told = 0
+    /** Move the bar and say how much longer it takes, about once a second. */
+    const report = (share: number) => {
+      const bar = document.querySelector<HTMLProgressElement>('[role=dialog] progress'), text = document.querySelector('.export-left')
+      if (bar) bar.value = Math.min(1, share)
+      const now = performance.now(), left = ((now - began) / share) * (1 - share)
+      if (!text || now - told < 1000 || now - began < 3000 || !(share > 0)) return
+      told = now
+      text.textContent = `${Math.floor(share * 100)}%, ${left < 55000 ? 'less than a minute' : `about ${Math.round(left / 60000)} min`} left`
+    }
     if (sounds.length) blocks = mix(sounds, lo, hi, signal)
     if (sound) {
       if (!blocks) throw Error('There is no audible sound to export.')
@@ -223,7 +234,7 @@ export async function encode(
       for await (const block of blocks) {
         await track.add(block)
         at += 250
-        if (progress) progress.value = Math.min(1, (at - lo) / (hi - lo))
+        report(Math.min(1, (at - lo) / (hi - lo)))
         // Keep the page responsive; audio mixes much faster than real time.
         if (at % 5000 < 250) await new Promise((r) => setTimeout(r))
       }
@@ -249,9 +260,7 @@ export async function encode(
       output.addVideoTrack(video, { frameRate: fps })
       if (blocks) {
         const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 160000 }
-        const wanted: AudioCodec[] = mp4 ? ['aac', 'opus'] : ['opus']
-        let chosen: AudioCodec | undefined
-        for (const name of wanted) if (!chosen && (await canEncodeAudio(name, options))) chosen = name
+        const chosen = await soundCodec(mp4, options)
         if (!chosen) throw Error('Audio encoder unavailable. Try another format.')
         if (mp4 && chosen === 'opus')
           exportNote = 'This browser has no AAC encoder, so the MP4 uses Opus sound. Some older players need AAC.'
@@ -301,7 +310,7 @@ export async function encode(
         writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))
         if (frame % 4 === 0) await new Promise((r) => setTimeout(r))
       } else await video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000))
-      if (progress && frame % 5 === 0) progress.value = (ms - lo) / (hi - lo)
+      if (frame % 5 === 0) report((ms - lo) / (hi - lo))
     }
     if (blocks && audio) for await (const rest of blocks) await audio.add(rest)
     signal.throwIfAborted()

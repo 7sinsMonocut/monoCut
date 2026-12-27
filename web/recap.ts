@@ -5,7 +5,7 @@ import { eachBlock, HOP, levels } from './analyze'
 import { emit, toast } from './bus'
 import { pageFiles } from './chapters'
 import { button, check as tick, el, picker, select } from './controls'
-import { Loudness, silences } from './dsp'
+import { Loudness, matchGain, silences } from './dsp'
 import { job, sheet, type Job } from './jobs'
 import { addFile, layers, type Layer } from './layers'
 import { connected, local } from './local'
@@ -16,7 +16,7 @@ import {
   autofix, captions, check, codeOf, fixRequest, foldMemory, groups, merge, prompt, readingMs, readReply, SKIPS, speakable, splitTakes,
   type Issue, type Memory, type Reply, type Upload,
 } from './story'
-import { findPanels, pageCuts, type Box, type Gray } from './strip'
+import { findPanels, pageCuts, readingOrder, type Box, type Gray } from './strip'
 import { openThumbnail } from './thumbnail'
 
 type Point = { x: number; y: number }
@@ -428,20 +428,7 @@ class Recap {
     this.next(main, 'Next: script', 2, !!this.codes().length)
   }
   sort(page: Page) {
-    const list = this.panelsOf(page.id).map((p) => ({ p, b: this.box(p) }))
-    const rtl = this.chapter!.readingOrder === 'right-to-left'
-    list.sort((a, b) => a.b[1] - b.b[1])
-    // Panels that share most of their height are one row.
-    const rows: (typeof list)[] = []
-    for (const item of list) {
-      const row = rows.find((r) => {
-        const [, y, , h] = r[0].b, [, y2, , h2] = item.b
-        return Math.min(y + h, y2 + h2) - Math.max(y, y2) > Math.min(h, h2) * 0.5
-      })
-      if (row) row.push(item)
-      else rows.push([item])
-    }
-    rows.flatMap((r) => r.sort((a, b) => (rtl ? b.b[0] - a.b[0] : a.b[0] - b.b[0]))).forEach(({ p }, i) => (p.order = i))
+    readingOrder(this.panelsOf(page.id), (p) => this.box(p), this.chapter!.readingOrder === 'right-to-left').forEach((p, i) => (p.order = i))
   }
   pageEditor(page: Page, index: number) {
     const wrap = el('div', '', 'page-edit'),
@@ -875,9 +862,8 @@ class Recap {
             } as TextCue)
         at += span
       }
-      // Bring the voice to the level online video uses, without clipping.
-      const voice = meter.integrated()
-      const gain = Number.isFinite(voice) ? Math.min(-14 - voice, -1 - meter.peakDb()) : 0
+      // Bring the voice to the level online video uses.
+      const gain = matchGain(meter.integrated(), meter.peakDb())
       for (const t of tracks) t.gain = Math.max(0.05, Math.min(4, 10 ** (gain / 20)))
       const old = layers.tracks.filter((t) => t.panel)
       if (this.music) {

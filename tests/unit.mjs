@@ -29,8 +29,15 @@ const sine = (hz, amp, seconds) => Float32Array.from({ length: rate * seconds },
   assert.ok(Math.abs(r.bpm - 120) < 1.5, 'tempo ' + r.bpm)
   assert.ok(r.times.length > 15)
 }
+{
+  const { matchGain } = await import('../web/dsp.ts')
+  assert.equal(matchGain(-20, -9), 6)
+  assert.equal(matchGain(-20, 0), 6, 'rare peaks are left to the limiter')
+  assert.equal(matchGain(-30, 0), 7, 'but not all of it')
+  assert.equal(matchGain(-Infinity, -Infinity), 0)
+}
 console.log('Loudness, true peak, silence and tempo')
-const { findPanels, pageCuts } = await import('../web/strip.ts')
+const { findPanels, pageCuts, readingOrder } = await import('../web/strip.ts')
 {
   // A page: two panels on top, one wide below, on white paper, with a dark band inside the art.
   const w = 200, h = 300, d = new Uint8Array(w * h).fill(255)
@@ -52,6 +59,30 @@ const { findPanels, pageCuts } = await import('../web/strip.ts')
   assert.equal(found.length, 4, JSON.stringify(found))
   assert.ok(Math.abs(found[3][1] - 961) <= 2, 'cut at the calm row')
   assert.ok(pageCuts({ w, h: sh, d: s }, 400).every((y) => y < 30 || (y > 230 && y < 270) || (y > 470 && y < 520) || y > 1500))
+}
+{
+  // Drawn panels with ink borders on white paper. `cut` says which side of a leaning gutter a pixel is on.
+  const w = 300, h = 420
+  let seed = 7
+  const noise = () => (seed = (seed * 16807) % 2147483647) % 120
+  const page = (inside) => {
+    const d = new Uint8Array(w * h).fill(255)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(x, y)) d[y * w + x] = noise()
+    return { w, h, d }
+  }
+  const frame = (x, y) => x >= 10 && x < 290 && y >= 10 && y < 410
+  // A gutter that leans 40 pixels over the height of the page.
+  const leaning = findPanels(page((x, y) => frame(x, y) && Math.abs(x - (130 + (y / h) * 40)) > 4))
+  assert.equal(leaning.length, 2, 'leaning gutter ' + JSON.stringify(leaning))
+  assert.ok(leaning[0][0] < 15 && leaning[1][0] + leaning[1][2] > 285)
+  // Hair that covers a fifth of a straight gutter.
+  const crossed = findPanels(page((x, y) => frame(x, y) && (Math.abs(y - 200) > 4 || (x > 120 && x < 180))))
+  assert.equal(crossed.length, 2, 'crossed gutter ' + JSON.stringify(crossed))
+  assert.ok(Math.abs(crossed[1][1] - 200) < 9)
+  // Two stacked on the right, one tall on the left, one wide below.
+  const boxes = [[0, 5, 50, 55], [55, 0, 45, 28], [55, 32, 45, 28], [0, 62, 100, 38]]
+  assert.deepEqual(readingOrder(boxes, (b) => b, true), [boxes[1], boxes[2], boxes[0], boxes[3]])
+  assert.deepEqual(readingOrder(boxes, (b) => b, false), boxes)
 }
 const S = await import('../web/story.ts')
 {

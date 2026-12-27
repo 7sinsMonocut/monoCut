@@ -1,6 +1,7 @@
 // Renders a new source file from part of an old one.
+import { soundCodec } from './codec'
 import {
-  AudioBufferSource, BufferTarget, canEncodeAudio, canEncodeVideo, CanvasSink, CanvasSource, Mp4OutputFormat, Output, WebMOutputFormat, type AudioCodec,
+  AudioBufferSource, BufferTarget, canEncodeVideo, CanvasSink, CanvasSource, Mp4OutputFormat, Output, WebMOutputFormat,
 } from 'mediabunny'
 import { rate, Reader } from './audio'
 import type { Job } from './jobs'
@@ -35,8 +36,7 @@ export async function reverse(file: File, from: number, to: number, { signal, re
     let sound: AudioBufferSource | undefined
     if (audio && (await audio.canDecode())) {
       const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 192000 }
-      let chosen: AudioCodec | undefined
-      for (const name of (mp4 ? ['aac', 'opus'] : ['opus']) as AudioCodec[]) if (!chosen && (await canEncodeAudio(name, options))) chosen = name
+      const chosen = await soundCodec(mp4, options)
       if (chosen) output.addAudioTrack((sound = new AudioBufferSource({ codec: chosen, bitrate: 192000 })))
     }
     await output.start()

@@ -145,7 +145,7 @@ export class Strip {
     this.gr = tr
   }
 }
-/** Instant attack, smooth release. Prevents clipping without colouring quiet mixes. */
+/** Instant attack, smooth release. Keeps peaks 1.3 dB under full scale, so uploads do not clip, and leaves quiet mixes alone. */
 export class Limiter {
   g: number
   k: number
@@ -156,9 +156,9 @@ export class Limiter {
   process(L: Float32Array, R: Float32Array) {
     for (let i = 0; i < L.length; i++) {
       const peak = Math.max(Math.abs(L[i]), Math.abs(R[i]))
-      const want = peak * this.g > 0.985 ? 0.985 / peak : 1
+      const want = peak * this.g > 0.86 ? 0.86 / peak : 1
       if (want < this.g) this.g = want
-      else this.g += (Math.min(1, peak > 0.985 ? 0.985 / peak : 1) - this.g) * this.k
+      else this.g += (Math.min(1, peak > 0.86 ? 0.86 / peak : 1) - this.g) * this.k
       L[i] *= this.g
       R[i] *= this.g
     }

@@ -1,6 +1,11 @@
 // Pure signal analysis. No imports, so these functions are tested directly.
 
 /** BS.1770 loudness for 48 kHz stereo, fed in blocks of any size. */
+/**
+ * How many dB bring a sound to the level of online video. Speech has rare sharp peaks, and holding all of
+ * it down for them leaves it far too quiet, so up to 8 dB of those are left to the limiter.
+ */
+export const matchGain = (loudness: number, peakDb: number, target = -14) => (Number.isFinite(loudness) ? Math.min(target - loudness, 7 - peakDb) : 0)
 export class Loudness {
   private z = [new Float64Array(8), new Float64Array(8)]
   private power: number[] = []

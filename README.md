@@ -80,4 +80,4 @@ Open `dist/monoCut.html`. See the [development guide](docs/development.md) for t
 
 ## License
 
-[MIT](LICENSE) for monoCut. Dependency licenses remain in effect. The HTML distribution includes notices and the source location for the unmodified MPL-2.0 [Mediabunny](https://github.com/Vanilagy/mediabunny) media toolkit.
+[MIT](LICENSE) for monoCut. Dependency licenses remain in effect. The HTML distribution includes notices and the source location for the unmodified MPL-2.0 [Mediabunny](https://github.com/Vanilagy/mediabunny) media toolkit and its AAC encoder, which contains LGPL-2.1 FFmpeg code.

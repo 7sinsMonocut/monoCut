@@ -12,6 +12,7 @@
     "test": "cargo test && node tests/run.mjs"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@noble/hashes": "2.0.1",
     "@zip.js/zip.js": "^2.29.0",
     "mediabunny": "^1.66.8"

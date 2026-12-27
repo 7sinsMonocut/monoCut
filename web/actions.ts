@@ -3,7 +3,7 @@ import { descriptors, eachBlock, HOP, levels, onsets } from './analyze'
 import { reverse } from './bake'
 import { emit, toast } from './bus'
 import { el, num } from './controls'
-import { beats, Loudness, sceneCuts, silences } from './dsp'
+import { beats, Loudness, matchGain, sceneCuts, silences } from './dsp'
 import { job, sheet } from './jobs'
 import { addFile, freeLane, isVideoLane, layers, layerSpan, type Layer } from './layers'
 import type { Look } from './look'
@@ -176,8 +176,7 @@ const handlers: Record<string, Handler> = {
     if (!meter) return
     const now = meter.integrated()
     if (!Number.isFinite(now)) throw Error('This is silent, so there is nothing to match.')
-    // Stay under full scale: the limiter should not have to work.
-    const gain = Math.min(-14 - now, -1 - meter.peakDb())
+    const gain = matchGain(now, meter.peakDb())
     target().set('volume', Math.max(1, Math.min(400, Math.round(100 * 10 ** (gain / 20)))), '')
     toast(`Was ${now.toFixed(1)} LUFS, now about ${(now + gain).toFixed(1)}`)
   },

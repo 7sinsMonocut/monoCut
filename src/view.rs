@@ -532,6 +532,7 @@ impl App {
                 <p>{"Packaging the project and its media files…"}</p>
             } else if panel==Panel::Busy {
                 <progress max="1" value="0"/>
+                <p class="export-left"></p>
                 <p>{"Keep this tab open until your video is ready."}</p>
                 <button class="subtle" onclick={link.callback(|_|Msg::Cancel)}>{"Cancel export"}</button>
             } else if panel==Panel::Download {
