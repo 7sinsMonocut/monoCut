@@ -315,6 +315,20 @@ impl App {
         Ok(())
     }
 
+    pub fn duration(&self) -> u64 {
+        if self.editor.track.clips.is_empty() {
+            (crate::browser::layer_duration() as u64).max(
+                self.text_cues
+                    .iter()
+                    .map(|c| c.end_ms)
+                    .max()
+                    .unwrap_or_default(),
+            )
+        } else {
+            self.editor.track.duration()
+        }
+    }
+
     fn sync(&self) {
         let player = self.player.cast::<HtmlVideoElement>().unwrap();
         let track = &self.editor.track;
@@ -327,9 +341,21 @@ impl App {
                 c.muted,
                 self.playing,
                 self.settings.eco,
+                track.position as f64,
             );
         } else {
-            preview(&player, "", 0., 0., true, false, false);
+            let end = self.duration();
+            let at = track.position.min(end) as f64;
+            preview(
+                &player,
+                "",
+                at,
+                end as f64,
+                true,
+                self.playing && end > 0,
+                self.settings.eco,
+                at,
+            );
         }
     }
 
@@ -540,6 +566,13 @@ impl Component for App {
         if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {
             return false;
         }
+        let mix_duration = if self.editor.track.clips.is_empty()
+            && matches!(msg, Seek(_) | Step(_) | Play | Tick | Ended)
+        {
+            self.duration()
+        } else {
+            0
+        };
         let track = &mut self.editor.track;
         match &msg {
             EditTextCue(id, _, _) | RemoveTextCue(id) | SplitTextCue(id)
@@ -624,6 +657,9 @@ impl Component for App {
                                 )
                             });
                             self.text_cues = data.cues;
+                            self.editor.track.position =
+                                self.editor.track.position.min(self.duration());
+                            self.sync();
                             self.project_revision += 1;
                             self.agent_host = AgentControl::default();
                         }
@@ -1719,12 +1755,27 @@ impl Component for App {
                     self.project_revision = self.project_revision.saturating_add(1);
                 }
             }
+            Seek(t) if track.clips.is_empty() => track.position = t.min(mix_duration),
+            Step(n) if track.clips.is_empty() => {
+                track.position = track
+                    .position
+                    .saturating_add_signed(n * self.settings.step as i64 * 1000)
+                    .min(mix_duration)
+            }
             Seek(t) => track.seek(t),
             Step(n) => track.seek(
                 track
                     .position
                     .saturating_add_signed(n * self.settings.step as i64 * 1000),
             ),
+            Play if track.clips.is_empty() && mix_duration > 0 => {
+                if track.position >= mix_duration {
+                    track.position = 0;
+                }
+                self.playing = !self.playing;
+                self.sync();
+                return true;
+            }
             Play => {
                 if track.clips.is_empty() {
                     return false;
@@ -1733,6 +1784,16 @@ impl Component for App {
                     track.seek(0);
                 }
                 self.playing = !self.playing;
+                self.sync();
+                return true;
+            }
+            Tick if self.playing && track.clips.is_empty() => {
+                track.position = (crate::browser::monitor_time() as u64).min(mix_duration);
+                return true;
+            }
+            Ended if self.playing && track.clips.is_empty() => {
+                self.playing = self.settings.repeat && mix_duration > 0;
+                track.position = if self.playing { 0 } else { mix_duration };
                 self.sync();
                 return true;
             }
@@ -1781,6 +1842,8 @@ impl Component for App {
                 }
             }
             SaveProject => {
+                self.playing = false;
+                self.sync();
                 if self.sources.is_empty()
                     && self.manga.chapters.is_empty()
                     && self.text_cues.is_empty()

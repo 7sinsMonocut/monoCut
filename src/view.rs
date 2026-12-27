@@ -38,7 +38,7 @@ impl App {
     pub fn workspace(&self, ctx: &Context<Self>) -> Html {
         let link = ctx.link();
         let track = &self.editor.track;
-        let empty = track.clips.is_empty();
+        let empty = self.duration()==0;
         let picker = self.picker.clone();
         let pick = Callback::from(move |_| picker.cast::<HtmlInputElement>().unwrap().click());
         let mut looping = self.settings.clone();
@@ -120,7 +120,7 @@ impl App {
                         <small>{if empty {"16 : 9".into()}else{format!("{w} × {h}")}}</small>
                     </div>
                     <div class="stage" style={format!("--ratio:{}",w as f64/h as f64)}>
-                        <video ref={self.player.clone()} hidden={empty} playsinline=true
+                        <video ref={self.player.clone()} hidden={track.clips.is_empty()} playsinline=true
                             onclick={link.callback(|_|Msg::Play)}
                             onended={link.callback(|_|Msg::Ended)}
                             ontimeupdate={link.callback(|_|Msg::Tick)}
@@ -130,10 +130,13 @@ impl App {
                                 <span>{icon("play")}{"Try sample"}</span>
                             </button>
                         }
-                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("left:{}%;top:{}%;width:{}%;height:auto;transform:translate(-50%,-50%);font-size:{}px;font-family:{};text-align:{};color:{};text-shadow:{};background:{};padding:{}",cue.position_x,cue.position_y,cue.max_width,cue.font_size,cue.font_family,cue.alignment,cue.color,if cue.outline{"0 2px 5px #000,1px 1px #000"}else{"none"},if cue.background{"#000b"}else{"transparent"},if cue.background{".12em .22em"}else{"0"})}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
+                        <div class="mix-monitor"/>
+                        <div class="caption-monitor">
+                        {for self.active_text().map(|cue| html! {<div class={classes!("text-overlay",cue.kind.clone())} style={format!("left:{}%;top:{}%;width:{}%;height:auto;transform:translate(-50%,-50%);font-size:calc({} * 100cqh / 540);font-family:{};text-align:{};color:{};text-shadow:{};background:{};padding:{}",cue.position_x,cue.position_y,cue.max_width,cue.font_size,cue.font_family,cue.alignment,cue.color,if cue.outline{"0 2px 5px #000,1px 1px #000"}else{"none"},if cue.background{"#000b"}else{"transparent"},if cue.background{".12em .22em"}else{"0"})}>{for cue.text.lines().map(|line|html!{<span>{line}</span>})}</div>})}
+                        </div>
                     </div>
                     <div class="transport">
-                        <div class="clock">{time(track.position)}<span>{format!(" / {}",time(track.duration()))}</span></div>
+                        <div class="clock">{time(track.position)}<span>{format!(" / {}",time(self.duration()))}</span></div>
                         <div class="controls">
                         {tool("Go to start","first",empty,link.callback(|_|Msg::Seek(0)))}
                         <button class="play" aria-label={if self.playing {"Pause"}else{"Play"}} disabled={empty} onclick={link.callback(|_|Msg::Play)}>{icon(if self.playing{"pause"}else{"play"})}</button>
@@ -154,10 +157,10 @@ impl App {
         let link = ctx.link();
         let track = &self.editor.track;
         let empty = track.clips.is_empty();
-        let total = track.duration();
+        let total = self.duration();
         let i = track.selected;
         let zoom = self.zoom;
-        let scale = if empty { 30000 } else { total };
+        let scale = if total==0 { 30000 } else { total };
         let ticks = 10 * zoom;
         let cursor = track.position as f64 / scale as f64 * 100.;
         let muted = track.current().is_some_and(|c| c.muted);
@@ -182,10 +185,10 @@ impl App {
                 <div class="ruler">
                 {for (0..ticks).map(|n|html!{<span>{time(scale*n as u64/ticks as u64).trim_end_matches(".00")}</span>})}
                 </div>
-                <input class="scrub" type="range" aria-label="Playhead" min="0" max={scale.to_string()} step="1" value={track.position.to_string()} disabled={empty}
+                <input class="scrub" type="range" aria-label="Playhead" min="0" max={scale.to_string()} step="1" value={track.position.to_string()} disabled={total==0}
                     oninput={link.callback(|e:InputEvent|Msg::Seek(e.target_unchecked_into::<HtmlInputElement>().value_as_number() as u64))}/>
                 <div class="lane">
-                if empty {<span>{"Add a video to start editing"}</span>}
+                if empty {<span>{if total==0{"Add a video to start editing"}else{"Studio mix and captions"}}</span>}
                 {for track.clips.iter().enumerate().map(|(idx,c)|{
                     let s=&self.sources[c.source];
                     let left_ref=self.timeline_track.clone();

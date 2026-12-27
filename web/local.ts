@@ -43,6 +43,15 @@ export async function agent(task: string, json: string) {
   if (!r.ok) throw data
   return data
 }
+type ModelConfig={selected:string;choices:[string,string][]}
+type ModelSet=Record<'voice'|'ocr'|'transcribe'|'align'|'separate',ModelConfig>
+export async function modelProfiles(task?:string,id?:string):Promise<ModelSet>{
+  if(!token)throw Error('Launch monoCut Local Tools first.')
+  const response=await fetch('/local/models',{method:'POST',headers:{'X-MonoCut':token},body:JSON.stringify(task?{task,id}:{})})
+  const result=await response.json()
+  if(!response.ok)throw Error(result)
+  return result as ModelSet
+}
 type Word = { text: string; start: number; end: number }
 function caption(text: string, startMs: number, endMs: number): TextCue {
   return {
@@ -108,6 +117,7 @@ export function speechPanel(
   lang.maxLength = 8
   ocrLang.value = 'eng'
   const panels = d.pages.panels.some((p) => p.state === 'approved') ? scenesFor(d.pages, views) : []
+  const profiles=modelProfiles()
   const tracks = data.tracks.filter((t) => data.library.get(t.assetId)?.kind === 'audio')
   let chosen = panels[0],
     recording = tracks[0],
@@ -192,6 +202,20 @@ export function speechPanel(
       status.textContent = d.textCues.length - before + ' cues created. Review them in Captions.'
     })
   }
+  const modelControls=el('div')
+  body.append(modelControls)
+  void profiles.then(config=>{
+    for(const task of ['ocr','voice','transcribe','align','separate'] as const){
+      const profile=config[task]
+      const choices=profile.choices
+      const selector=select(task==='ocr'?'OCR engine':task==='voice'?'TTS engine':task==='transcribe'?'Speech-to-text':task==='align'?'Forced alignment':'Voice separation',
+        profile.selected,choices, value=>{
+          void modelProfiles(task,value).then(()=>status.textContent=task+' profile saved locally.')
+            .catch(error=>status.textContent=String(error))
+        })
+      modelControls.append(selector)
+    }
+  }).catch(error=>{modelControls.append(el('p',String(error)))})
   body.append(
     el(
       'p',

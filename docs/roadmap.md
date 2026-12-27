@@ -1,6 +1,6 @@
 # monoCut release plan
 
-The stable release is v0.1.0. The [v0.7 Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.0-preview.1) combines work from the milestones below. Preview numbers indicate feature coverage. They do not certify device support.
+The stable release is v0.1.0. The [v0.7 Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) combines work from the milestones below. Preview numbers indicate feature coverage. They do not certify device support.
 
 | Area | In the preview | Further work |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ The stable release is v0.1.0. The [v0.7 Studio preview](https://github.com/milfy
 | v0.3 Pages | Ordered chapters, CBZ/ZIP, panel suggestions, custom crops, source visibility, scrolling, card layouts and camera animation | More complex panel detection and integrated timeline scenes |
 | v0.3.1 Providers | MangaDex search and English feeds in Local Tools, public HTML link adapters for Asura and Comix | Live provider verification and additional supported sources |
 | v0.3.2–3 Typography | Embedded fonts, named styles, locks, group shifts, SRT, VTT, TXT and timed highlighting | More timing controls and full caption preview parity |
-| v0.4 Sound | Multi-file mix, gain, fades, audio trims, suggested panel assignments, panel duration sync | Long-session testing and real-time multitrack playback |
+| v0.4 Sound | Multi-file mix, gain, fades, audio trims, suggested panel assignments, panel duration sync | Long-session timing and playback checks |
 | v0.5 Voice | Desktop Tesseract OCR and FFmpeg Flite speech | More voices and on-device mobile inference |
 | v0.6 Alignment | Desktop Whisper transcription and alignment, phrase and word cues, narration matching | Long-form alignment beyond 30-second passages |
 | v0.7 Music | Waveform, spectrum, pulse, stereo split and optional Demucs integration | Model provisioning and quality review |

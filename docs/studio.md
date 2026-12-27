@@ -8,7 +8,7 @@ Add recordings and video layers at the time in **From ms**. Multiple files in a 
 
 Choose a waveform, spectrum or pulse to visualize the mix. A recording can be exported on its own with a visualizer or captions. When a primary timeline or panel sequence exists it determines the end of the movie. Extra audio beyond that point is trimmed.
 
-**Preview 5 s** renders a short segment from the selected time at up to 640 pixels and 24 fps. It requires a compatible encoder. The main transport is a lightweight source preview and does not play the Studio mix. Use **Export** for the timeline or **Export approved panels** in Pages for that sequence.
+**Preview 5 s** renders a short segment from the selected time at up to 640 pixels and 24 fps. It requires a compatible encoder. The main transport plays the primary track, audible layers and overlays. It also runs for audio-only and caption-only projects. Live volume is capped at 100% per track. Use the rendered preview to check boosted audio, visualizers, karaoke and panel motion. Use **Export** for the timeline or **Export approved panels** in Pages for that sequence.
 
 ## Captions
 

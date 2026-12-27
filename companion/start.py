@@ -21,6 +21,7 @@ SLOT = threading.Lock()
 ACTIVE = {}
 AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
+MODELS_LOCK = threading.Lock()
 
 
 def stop(process):
@@ -56,7 +57,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(value)
 
     def do_GET(self):
-        if self.headers.get("Host") != HOST or self.path != "/":
+        if (self.headers.get("Host") != HOST or self.path != "/" or
+                self.headers.get("X-MonoCut") != TOKEN):
+
             return self.send_error(404)
         return self.respond(EDITOR, mime="text/html;charset=utf-8")
 
@@ -68,6 +71,14 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(60)
         task = self.path.removeprefix("/local/")
         job = self.headers.get("X-Job", "")
+        if task == "models":
+            size=int(self.headers.get("Content-Length",0))
+            if size>65536:return self.send_error(413)
+            with MODELS_LOCK:
+                try:
+                    from models import configure
+                    return self.respond(configure(json.loads(self.rfile.read(size) or b"{}")))
+                except Exception as error:return self.respond(str(error)[:500],400)
         if task == "cancel":
             process = ACTIVE.get(job)
             if process:
@@ -118,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def work(self, task, job, folder):
         size = int(self.headers.get("Content-Length", 0))
-        if not 0 < size <= 512 * 1024**2 or task not in {
+        if not 1 < size <= 512 * 1024**2 or task not in {
             "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")

@@ -11,3 +11,4 @@ pkg/
 *.keystore
 companion/.session
 __pycache__/
+AGENT_HANDOFF/

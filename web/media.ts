@@ -1,3 +1,4 @@
+import {preview,resetMonitor,monitorTime} from './monitor'
 import {
   createProject,
   writeProject,
@@ -22,7 +23,6 @@ let chapterJob: AbortController | undefined
 const files = new Map<string, File>()
 const thumbnails = new Set<string>()
 let controller: AbortController | undefined
-let animation = 0
 type PageView = { url: string; thumb: string; name: string; width: number; height: number }
 const mangaViews = new Map<string, PageView>()
 let pluginData: Record<string, unknown> = {}
@@ -148,48 +148,8 @@ async function probe(file?: File, assetId?: string) {
   }
 }
 
-// One native player. Schedule boundary checks only while playback is running.
-function preview(
-  v: HTMLVideoElement,
-  url: string,
-  at: number,
-  end: number,
-  muted: boolean,
-  play: boolean,
-  eco: boolean,
-) {
-  cancelAnimationFrame(animation)
-  v.pause()
-  if (!url) {
-    v.removeAttribute('src')
-    v.load()
-    return
-  }
-  if (v.src !== url) v.src = url
-  v.muted = muted
-  v.currentTime = Math.max(0, Math.min(at, end - 1)) / 1000
-  if (!play) return
-  let last = 0
-  function tick(now: number) {
-    if (v.paused) return
-    if (!v.seeking && v.currentTime * 1000 >= end) {
-      v.pause()
-      v.dispatchEvent(new Event('ended'))
-      return
-    }
-    if (!eco && now - last > 80) {
-      v.dispatchEvent(new Event('timeupdate'))
-      last = now
-    }
-    animation = requestAnimationFrame(tick)
-  }
-  void v.play().catch((err) => {
-    if (err.name !== 'AbortError') v.dispatchEvent(new Event('error'))
-  })
-  animation = requestAnimationFrame(tick)
-}
-
 export const media = {
+  monitorTime,
   agent,
   studio(json: string) {
     return studio(JSON.parse(json), mangaViews, files)
@@ -409,6 +369,7 @@ export const media = {
     controller?.abort()
   },
   clear() {
+    resetMonitor()
     install(empty())
     pluginData = {}
     for (const url of files.keys()) URL.revokeObjectURL(url)

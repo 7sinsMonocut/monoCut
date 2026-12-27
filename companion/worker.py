@@ -36,9 +36,11 @@ def speech(task, opts):
     from faster_whisper.tokenizer import Tokenizer
 
     convert(opts)
-    model = WhisperModel(os.getenv("MONOCUT_WHISPER", "small"), device="cpu",
-                         cpu_threads=min(4, os.cpu_count() or 1), compute_type="int8",
-                         local_files_only=True)
+    from models import selected_profile
+    profile=selected_profile(task)
+    model=WhisperModel(profile.get("model") or os.getenv("MONOCUT_WHISPER","small"),
+                       device="cpu",cpu_threads=min(4,os.cpu_count() or 1),
+                       compute_type="int8",local_files_only=True)
     lang = opts.get("language") or None
     if task == "transcribe":
         segments, _ = model.transcribe("speech.wav", language=lang, word_timestamps=True,
@@ -68,6 +70,11 @@ def speech(task, opts):
 
 
 def work(task, opts):
+    from models import selected_profile
+    if task in ("voice","ocr","transcribe","align","separate"):
+        profile=selected_profile(task)
+        if task=="voice":opts["voice"]=profile.get("voice",opts.get("voice","slt"))
+        if task=="ocr":opts["lang"]=profile.get("language",opts.get("lang","eng"))
     if task == "ocr":
         language = opts.get("lang", "eng")
         if not re.fullmatch(r"[a-zA-Z_+]{2,40}", language):

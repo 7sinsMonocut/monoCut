@@ -2,7 +2,7 @@
 
 A local video editor with a primary timeline, video overlays, narration and caption tracks. Rust handles the timeline, edit history, settings and interface. WebAssembly runs the same editor on desktop and mobile. Video and audio stay on the device.
 
-[Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.0-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut with the built-in Stillwater sample](docs/editor.png)
 
@@ -36,11 +36,11 @@ Use **Save project** to package the timeline and imported media into one portabl
 
 Turn on **Low power** in Settings or Export. It reduces playhead updates, prefers VP8 for WebM and limits encoding to 854 pixels on the long side, 24 fps and 1 Mbps. A 16∶9 export then processes about 9.8 million output pixels per second, compared with 27.6 million at the normal 720p30 limit. These are pixel counts, not measured speedups.
 
-Preview uses one native video element. Exports decode selected ranges, reuse canvases and process audio in quarter-second blocks. Regular downloads keep compressed output in memory. **Studio → Export to disk** streams it directly to a file in browsers with a save picker. Use short clips and lower-resolution sources on older phones. A browser or WebView makes one editor build portable across these systems, while actual speed depends on the device’s codecs, thermal limits and memory. A native wrapper alone would not reduce that work.
+Preview uses one primary video element and creates additional players only for layers that are currently active. Exports decode selected ranges, reuse canvases and process audio in quarter-second blocks. Regular downloads keep compressed output in memory. **Studio → Export to disk** streams it directly to a file in browsers with a save picker. Use short clips and lower-resolution sources on older phones. A browser or WebView makes one editor build portable across these systems, while actual speed depends on the device’s codecs, thermal limits and memory. A native wrapper alone would not reduce that work.
 
 ## Compatibility and scope
 
-Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, a primary track, video overlays, mixed audio, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The Studio preview also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Transitions and background rendering are not included yet.
+Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. The editor supports straight cuts, a primary track, video overlays, mixed audio, per-clip audio mute, timed title and subtitle cues, SRT/WebVTT import and export, and direct timeline trim handles. The Studio preview also includes portable project files and local Agent Control with review, batch apply and undo. Agent Control is disabled until enabled in Settings. Full transition stacks and background rendering remain on the roadmap.
 
 ## Build from source
 

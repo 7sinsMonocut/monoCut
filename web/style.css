@@ -302,3 +302,13 @@ header .project-action { padding-inline:7px }
   .studio-row { gap:5px }
   .studio h2 { flex:1 }
 }
+.stage > .mix-monitor,.stage > .caption-monitor {
+  position:absolute; overflow:hidden; pointer-events:none; background:transparent;
+  contain:layout paint; container-type:size
+}
+.stage > .mix-monitor { z-index:1 }
+.mix-monitor video { position:absolute; transform:translate(-50%,-50%);height:auto }
+.stage > .caption-monitor { z-index:2 }
+.caption-monitor .text-overlay { align-items:stretch }
+.caption-monitor .text-overlay span { overflow-wrap:anywhere }
+.stage:has(>video[hidden]):not(:has(.sample)) { background:#101010 }

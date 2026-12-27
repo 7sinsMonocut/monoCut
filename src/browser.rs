@@ -33,7 +33,10 @@ extern "C" {
         muted: bool,
         play: bool,
         eco: bool,
+        timeline: f64,
     );
+    #[wasm_bindgen(js_namespace = media, js_name = monitorTime)]
+    pub fn monitor_time() -> f64;
     #[wasm_bindgen(js_namespace = media, catch)]
     #[wasm_bindgen(js_name = saveProject)]
     pub async fn save_project(plan: String) -> Result<JsValue, JsValue>;
