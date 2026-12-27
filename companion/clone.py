@@ -126,6 +126,57 @@ def pieces(text):
     return out
 
 
+def tidy(sound):
+    """Cut the quiet ends and stray pops, and bring every reading to one level."""
+    import numpy as np
+    step = RATE // 100
+    count = len(sound) // step
+    if count < 10:
+        return sound
+    # The loudest sample of each 10 ms, in dB.
+    level = 20 * np.log10(np.abs(sound[:count * step]).reshape(count, step).max(1) + 1e-6)
+    top = np.percentile(level, 95)
+
+    def edge(level, silence):
+        """Where speech begins. A stray pop before it is up to 80 ms long, not steadily loud, and then followed by silence."""
+        at = 0
+        while True:
+            loud = np.flatnonzero(level[at:] > top - 32)
+            if not loud.size:
+                return None
+            start = at + loud[0]
+            quiet = np.flatnonzero(level[start:start + 13] < top - 40)
+            if not quiet.size or quiet[0] > 8:
+                return start
+            end = start + quiet[0]
+            rest = level[end:end + silence]
+            if (level[start:end] > top - 12).sum() > 2 or len(rest) < silence or rest.max() > top - 36:
+                return start
+            at = end
+
+    # At the end, a short sound after a brief pause can be a real t or k, so only a clearly separate one goes.
+    first, last = edge(level, 2), edge(level[::-1], 12)
+    if first is None or last is None or first >= count - last:
+        return sound
+    # Keep a little air before and after, but never the pop itself.
+    before = 0
+    while before < 5 and first - before > 0 and level[first - before - 1] < top - 30:
+        before += 1
+        if level[first - before] > top - 40 and before > 2:
+            break
+    after = 0
+    while after < 8 and last - after > 0 and level[count - last + after] < top - 30:
+        after += 1
+    sound = sound[(first - before) * step:(count - last + after) * step].copy()
+    voiced = sound[np.abs(sound) > 0.01]
+    if voiced.size:
+        sound *= min(0.1 / float(np.sqrt(np.mean(voiced**2))), 0.9 / float(np.abs(sound).max()))
+    fade = np.sin(np.linspace(0, np.pi / 2, RATE // 100, dtype=np.float32)) ** 2
+    sound[:fade.size] *= fade
+    sound[-fade.size:] *= fade[::-1]
+    return sound
+
+
 def read():
     import numpy as np
     import soundfile
@@ -145,26 +196,25 @@ def read():
     clip, rate = soundfile.read(place / "voice.wav", dtype="float32")
     words = (place / "words.txt").read_text(encoding="utf8").strip()
     known = {"ref_text": words} if words else {"x_vector_only_mode": True}
-    prompt = model.create_voice_clone_prompt(ref_audio=(clip, rate), **known)
+    # The reading is cut out of one sound that begins with the recording. Without silence between
+    # them, the end of the recording's last word is heard as a pop before every line.
+    prompt = model.create_voice_clone_prompt(ref_audio=(np.concatenate([clip, np.zeros(rate // 2, np.float32)]), rate), **known)
+    lead = 0 if words == "" else len(prompt[0].ref_code)
+    tokenizer, whole = model.model.speech_tokenizer, []
+    decode = tokenizer.decode
+
+    def keep(items, *args, **more):
+        sounds, hz = decode(items, *args, **more)
+        whole[:] = [(sound, len(sound) / len(item["audio_codes"])) for sound, item in zip(sounds, items)]
+        return sounds, hz
+
+    tokenizer.decode = keep
 
     def likeness(sound):
         v = model.model.extract_speaker_embedding(audio=sound, sr=RATE).float().cpu().numpy().ravel()
         return v / np.linalg.norm(v)
 
     home = likeness(clip)
-
-    def tidy(sound):
-        """Cut the quiet ends and bring every reading to one level."""
-        loud = np.flatnonzero(np.abs(sound) > 10 ** (-45 / 20))
-        if not loud.size:
-            return sound
-        sound = sound[max(0, loud[0] - RATE // 20):loud[-1] + RATE // 12].copy()
-        voiced = sound[np.abs(sound) > 0.01]
-        sound *= min(0.1 / max(1e-4, float(np.sqrt(np.mean(voiced**2)))) if voiced.size else 1, 0.9 / float(np.abs(sound).max()))
-        fade = np.linspace(0, 1, RATE // 200, dtype=np.float32)
-        sound[:fade.size] *= fade
-        sound[-fade.size:] *= fade[::-1]
-        return sound
 
     texts, owner = [], []
     for i, line in enumerate(lines):
@@ -178,7 +228,9 @@ def read():
         torch.manual_seed(int(options.get("seed", 0)) * 1000 + attempt)
         for at in range(0, len(todo), batch):
             group = todo[at:at + batch]
-            sounds, _ = model.generate_voice_clone(text=[texts[k] for k in group], language=[options.get("language", "English")] * len(group), voice_clone_prompt=prompt)
+            model.generate_voice_clone(text=[texts[k] for k in group], language=[options.get("language", "English")] * len(group), voice_clone_prompt=prompt)
+            # Start inside that silence, so the first sound of a word is never cut.
+            sounds = [sound[max(0, int(lead * frame) - RATE // 8 if lead else 0):] for sound, frame in whole]
             for k, sound in zip(group, sounds):
                 sound, count = tidy(np.asarray(sound, np.float32)), len(texts[k].split())
                 pace = count / (len(sound) / RATE / 60)
