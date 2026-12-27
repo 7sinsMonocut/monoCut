@@ -250,6 +250,7 @@ mod tests {
         p.assets.push(Asset {
             id: "asset".into(),
             name: "one.mp4".into(),
+            kind: "video".into(),
             path: "media/a.mp4".into(),
             size: 4,
             sha256: "a".repeat(64),

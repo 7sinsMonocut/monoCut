@@ -39,8 +39,8 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 
 | Release | Module | What becomes possible |
 | --- | --- | --- |
-| v0.3 | **Plugin 2 — Manga Recap core** | Import local pages, switch among source-strip and panel-card views, propose editable panels, build scroll, focus-card or free-layout compositions, and attach written narration cues. |
-| v0.3.1 | Manga provider adapters | Search or paste a URL and list chapters where each provider offers an authorized download route. Keep manual local import available. |
+| v0.3 | **Plugin 2 — Manga Recap core** | **In progress:** local image-page import, project-contained page bytes, bounded source views, editable gutter suggestions, narration cues, and saved composition/focus-keyframe data. Remaining: compose still panels in preview/export and complete layout controls. |
+| v0.3.1 | Manga provider adapters | **Partial:** MangaDex search links and project chapter bookmarks for MangaDex, Asura Scans and Comix. Keep manual local import available. Inline chapter lists and downloads require an authorized route that works from the app origin. |
 | v0.3.2 | Text and typography | Add named styles, positioning controls and local font import while preserving the timed cue model. |
 | v0.3.3 | Subtitle editing | Edit cue timing, split and merge cues, shift tracks, search and replace, and retain style overrides. |
 | v0.4 | Narration and audio matching | Import multiple audio files, review suggested cue and panel matches, and place approved segments on a narration track. |
@@ -50,7 +50,7 @@ The related local `mangaEasy`, `milfyfk` and `mVideo` projects inform the staged
 | v0.8 | Render backend evaluation | Benchmark the current browser renderer on older desktop and mobile hardware. If measurements justify it, add a streaming native desktop backend behind the same project and export interfaces, with the browser renderer as the cross-platform fallback. |
 | Later | Live agent transport and third-party plugin tooling | Connect an external agent interactively through the existing command API. Test an isolated third-party module against a published compatibility suite. |
 
-[Reference analysis and Manga Recap](planning/manga-and-speech.md) · [Text, subtitles and fonts](planning/text-and-subtitles.md)
+[Manga Recap implementation status](planning/manga-core.md) · [Reference analysis and Manga Recap](planning/manga-and-speech.md) · [Text, subtitles and fonts](planning/text-and-subtitles.md)
 
 ## Performance rules for every release
 

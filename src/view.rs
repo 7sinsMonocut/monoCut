@@ -17,6 +17,12 @@ fn files(list: Option<FileList>) -> Msg {
     }))
 }
 
+fn image_files(list: Option<FileList>) -> Msg {
+    Msg::ImportManga(list.map_or_else(Vec::new, |l| {
+        (0..l.length()).filter_map(|i| l.get(i)).collect()
+    }))
+}
+
 fn number(e: Event) -> u64 {
     (e.target_unchecked_into::<HtmlInputElement>()
         .value_as_number()
@@ -46,6 +52,8 @@ impl App {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
                 })}/>
+            <input type="file" hidden=true multiple=true accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" ref={self.manga_picker.clone()}
+                onchange={link.callback(|e:Event|{let node=e.target_unchecked_into::<HtmlInputElement>();let msg=image_files(node.files());node.set_value("");msg})}/>
             <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
@@ -74,6 +82,9 @@ impl App {
                 }}>{"Open"}</button>
                 <button class="text project-action" disabled={self.loading || !self.settings.plugin_enabled("agent-control") || !crate::plugins::find("agent-control").is_some_and(|p|p.compatible())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent Control"}</button>
                 <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Text"}</button>
+                if self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p|p.compatible()) {
+                    <button class="text project-action" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
+                }
                 {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
@@ -101,7 +112,7 @@ impl App {
                     if self.loading && !self.sources.is_empty() {<p>{"Opening video…"}</p>}
                     </div>
                     <div class="foot"><span class="dot"/>{"Local session"}<div class="space"/>
-                    <button class="text" disabled={self.loading||self.sources.is_empty()} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
+                    <button class="text" disabled={self.loading||(self.sources.is_empty()&&self.manga.pages.is_empty())} onclick={link.callback(|_|Msg::Panel(Some(Panel::Reset)))}>{"New project"}</button></div>
                 </aside>
                 <section class="monitor">
                     <div class="bar"><h2>{icon("monitor")}{"Preview"}</h2><div class="space"/>
@@ -263,6 +274,7 @@ impl App {
             Panel::Reset => "Start a new project?",
             Panel::Agent => "Agent Control",
             Panel::Text => "Text and subtitles",
+            Panel::Manga => "Manga Recap",
         };
         html! {
         <div class="overlay">
@@ -309,6 +321,107 @@ impl App {
                     <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("srt".into()))}>{"Export SRT"}</button>
                     <button class="subtle" disabled={!self.text_cues.iter().any(|cue|cue.kind=="subtitle")} onclick={link.callback(|_|Msg::ExportSubtitles("vtt".into()))}>{"Export WebVTT"}</button>
                 </div>
+            } else if panel==Panel::Manga {
+                <p>{"Import local page images, review suggested panels, and attach narration. Pages and panel data are saved inside the shared project."}</p>
+                <div class="manga-actions">
+                    <button class="subtle" disabled={self.loading} onclick={{let picker=self.manga_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())}}>{"Import pages"}</button>
+                    <button class="subtle" disabled={self.loading||self.manga.pages.is_empty()} onclick={link.callback(|_|Msg::MangaChapterPicker)}>{"New chapter"}</button>
+                    <label class="manga-check">{"Show source pages"}<input type="checkbox" checked={self.manga.source_visible} onchange={link.callback(|e:Event|Msg::MangaVisibility(e.target_unchecked_into::<HtmlInputElement>().checked()))}/></label>
+                </div>
+                <div class="manga-provider-search">
+                    <input aria-label="Search manga or paste provider URL" value={self.manga_search.clone()} placeholder="Search MangaDex or paste a supported series URL" oninput={link.callback(|e:InputEvent|Msg::MangaSearchText(e.target_unchecked_into::<HtmlInputElement>().value()))}/>
+                    <button class="subtle" disabled={self.manga_provider_busy||self.manga_search.trim().is_empty()} onclick={link.callback(|_|Msg::MangaProviderSearch)}>{if self.manga_provider_busy{"Loading…"}else{"Search"}}</button>
+                </div>
+                if !self.manga_series.is_empty() {
+                    <div class="manga-provider-results">
+                    {for self.manga_series.iter().map(|series|{
+                        let id=series.id.clone();let title=series.title.clone();let url=series.url.clone();let provider=series.provider.clone();
+                        let can_use=series.id!="mangadex-search";
+                        html!{<div class="manga-provider-row"><span><b>{&series.title}</b><small>{&series.provider}</small></span>
+                            <a class="subtle" href={series.url.clone()} target="_blank" rel="noopener noreferrer">{"Open provider"}</a>
+                            if can_use {
+                                <button class="subtle" onclick={link.callback(move |_|Msg::MangaSelectChapter(provider.clone(),id.clone(),title.clone(),url.clone(),String::new()))}>{"Use link"}</button>
+                            }
+                        </div>}
+                    })}
+                    </div>
+                }
+                if self.manga_provider_busy {<p role="status">{"Preparing provider link…"}</p>}
+                if !self.manga_series.is_empty() {<p class="manga-note">{"Open the provider to choose a chapter. Paste its chapter URL above and search again to save that reference; import permitted page files separately."}</p>}
+                if !self.manga.chapters.is_empty() {
+                    <div class="manga-chapter-list">{for self.manga.chapters.iter().map(|chapter|{
+                        let id=chapter.id.clone();let active=self.manga.chapters.first().is_some_and(|current|current.id==chapter.id);
+                        let count=chapter.page_ids.len();
+                        html!{<button class={classes!("manga-chapter",active.then_some("active"))} onclick={link.callback(move |_|Msg::MangaActivateChapter(id.clone()))}>
+                            <b>{&chapter.title}</b><small>{format!("{} · {} page{}",if chapter.provider.is_empty(){"local"}else{&chapter.provider},count,if count==1{""}else{"s"})}</small>
+                        </button>}
+                    })}</div>
+                }
+                <div class="manga-actions">
+                    <label>{"Source view"}<select value={self.manga.source_view.clone()} onchange={link.callback(|e:Event|Msg::MangaView(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                        <option value="strip">{"Vertical strip"}</option><option value="pages">{"Page list"}</option><option value="cards">{"Panel cards"}</option>
+                    </select></label>
+                    <label>{"Composition"}<select value={self.manga.composition.layout.clone()} onchange={link.callback(|e:Event|Msg::MangaLayout(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                        <option value="scroll">{"Simple scroll"}</option><option value="focus-card">{"Focus card"}</option><option value="free">{"Free layout"}</option>
+                    </select></label>
+                    <label>{"Frame"}<select value={self.manga.composition.aspect_ratio.clone()} onchange={link.callback(|e:Event|Msg::MangaAspect(e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                        <option value="landscape">{"Landscape 16:9"}</option><option value="portrait">{"Portrait 9:16"}</option><option value="square">{"Square 1:1"}</option>
+                    </select></label>
+                </div>
+                <div class="manga-actions">
+                    <label class="manga-check">{"Blur same-page background"}<input type="checkbox" checked={self.manga.composition.blur_background} onchange={link.callback(|e:Event|Msg::MangaBlur(e.target_unchecked_into::<HtmlInputElement>().checked()))}/></label>
+                    <label>{"Blur strength"}<input type="range" min="0" max="48" step="1" value={self.manga.composition.blur_radius.to_string()} oninput={link.callback(|e:InputEvent|Msg::MangaBlurRadius(e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                </div>
+                if self.manga.pages.is_empty() {
+                    <div class="manga-empty">{"No pages yet. Choose PNG, JPEG or WebP files to start a chapter."}</div>
+                } else if !self.manga.source_visible {
+                    <div class="manga-empty">{format!("Source pages hidden · {} pages · {} panels",self.manga.pages.len(),self.manga.panels.len())}</div>
+                } else {
+                    <div class="manga-page-window">
+                        <small>{format!("Pages {}–{} of {}",self.manga_page_start+1,(self.manga_page_start+30).min(self.manga_pages.len()),self.manga_pages.len())}</small>
+                        <button class="subtle" disabled={self.manga_page_start==0} onclick={link.callback(|_|Msg::MangaPageWindow(-1))}>{"Previous"}</button>
+                        <button class="subtle" disabled={self.manga_page_start+30>=self.manga_pages.len()} onclick={link.callback(|_|Msg::MangaPageWindow(1))}>{"Next"}</button>
+                    </div>
+                    <div class={classes!("manga-pages",if self.manga.source_view=="strip"{"manga-strip"}else{"manga-cards"})}>
+                    {for self.manga_pages.iter().skip(self.manga_page_start).take(30).map(|page|{
+                        let page_id=page.id.clone();let detect_id=page.id.clone();
+                        let related:Vec<_>=self.manga.panels.iter().filter(|panel|panel.page_id==page.id).collect();
+                        html!{<article class="manga-page" key={page.id.clone()}>
+                            <div class="manga-page-head"><img src={page.thumb.clone()} alt=""/><span><b>{&page.name}</b><small>{format!("Chapter {} · Page {} · {} × {} · {} panels",page.chapter_id.chars().take(12).collect::<String>(),page.order+1,page.width,page.height,related.len())}</small></span>
+                                <button class="subtle" disabled={self.loading} onclick={link.callback(move |_|Msg::MangaDetect(detect_id.clone()))}>{"Suggest panels"}</button>
+                                {tool("Add panel","add",false,link.callback({let id=page.id.clone();move |_|Msg::MangaAddPanel(id.clone())}))}
+                                {tool("Remove page","delete",false,link.callback(move |_|Msg::MangaRemovePage(page_id.clone())))}
+                            </div>
+                            if self.manga.source_view!="cards" {
+                                <img class="manga-page-full" src={page.url.clone()} alt={page.name.clone()} loading="lazy"/>
+                            }
+                            <div class="manga-panel-list">{for related.into_iter().map(|panel|{
+                                let top_id=panel.id.clone();let bottom_id=panel.id.clone();let left_id=panel.id.clone();let right_id=panel.id.clone();let narration_id=panel.id.clone();let approve=panel.id.clone();let remove=panel.id.clone();let shape_id=panel.id.clone();let focus_id=panel.id.clone();
+                                let text=self.manga.narration.iter().find(|cue|cue.panel_ids.contains(&panel.id)).map(|cue|cue.text.clone()).unwrap_or_default();
+                                let keys:Vec<_>=self.manga.keyframes.iter().filter(|keyframe|keyframe.panel_id==panel.id).collect();
+                                let top=panel.polygon.iter().map(|point|point.y).fold(1.0_f32,f32::min);let bottom=panel.polygon.iter().map(|point|point.y).fold(0.0_f32,f32::max);let left=panel.polygon.iter().map(|point|point.x).fold(1.0_f32,f32::min);let right=panel.polygon.iter().map(|point|point.x).fold(0.0_f32,f32::max);
+                                html!{<><div class="manga-panel"><div><b>{format!("Panel {} · {} · {}",panel.order+1,panel.state,panel.crop_shape)}</b>
+                                    <div class="manga-bounds"><label>{"Top"}<input type="range" min="0" max="0.99" step="0.01" value={top.to_string()} oninput={link.callback(move |e:InputEvent|Msg::MangaPanelTop(top_id.clone(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                                        <label>{"Bottom"}<input type="range" min="0.01" max="1" step="0.01" value={bottom.to_string()} oninput={link.callback(move |e:InputEvent|Msg::MangaPanelBottom(bottom_id.clone(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                                        <label>{"Left"}<input type="range" min="0" max="0.99" step="0.01" value={left.to_string()} oninput={link.callback(move |e:InputEvent|Msg::MangaPanelLeft(left_id.clone(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                                        <label>{"Right"}<input type="range" min="0.01" max="1" step="0.01" value={right.to_string()} oninput={link.callback(move |e:InputEvent|Msg::MangaPanelRight(right_id.clone(),e.target_unchecked_into::<HtmlInputElement>().value()))}/></label>
+                                    </div>
+                                    <select aria-label="Panel crop shape" value={panel.crop_shape.clone()} onchange={link.callback(move |e:Event|Msg::MangaCrop(shape_id.clone(),e.target_unchecked_into::<HtmlSelectElement>().value()))}>
+                                        <option value="rectangle">{"Rectangle"}</option><option value="square">{"Square"}</option><option value="circle">{"Circle"}</option><option value="polygon">{"Custom polygon"}</option>
+                                    </select>
+                                    <textarea aria-label="Panel narration" value={text} placeholder="Write narration for this panel" oninput={link.callback(move |e:InputEvent|Msg::MangaNarration(narration_id.clone(),e.target_unchecked_into::<web_sys::HtmlTextAreaElement>().value()))}/></div>
+                                    {tool("Approve panel","check",panel.state=="approved",link.callback(move |_|Msg::MangaApprove(approve.clone())))}
+                                    {tool("Remove panel","delete",false,link.callback(move |_|Msg::MangaRemovePanel(remove.clone())))}</div>
+                                    <button class="subtle manga-focus" onclick={link.callback(move |_|Msg::MangaAddFocus(focus_id.clone()))}>{"Add focus at playhead"}</button>
+                                    {for keys.into_iter().map(|keyframe|{let id=keyframe.id.clone();html!{<div class="manga-keyframe"><span>{format!("Focus · {} ms · {:.1}×",keyframe.at_ms,keyframe.scale)}</span>{tool("Remove focus keyframe","delete",false,link.callback(move |_|Msg::MangaRemoveKeyframe(id.clone())))}</div>}})}
+                                </>}
+                            })}</div>
+                        </article>}
+                    })}
+                    </div>
+                }
+                <p class="manga-note">{"Suggestions are editable starting points. Review them before using a panel. The source image is preserved."}</p>
+                <button class="primary manga-export" disabled={!self.manga.panels.iter().any(|panel|panel.state=="approved")||self.loading} onclick={link.callback(|_|Msg::MangaExport)}>{"Export approved panels"}</button>
             } else if panel==Panel::Agent {
                 <p>{"Copy the edit context for your agent. Paste its JSON batch below, preview the complete change, then apply or undo it as one operation."}</p>
                 <button class="subtle" onclick={link.callback(|_|Msg::AgentContext)}>{"Refresh edit context"}</button>

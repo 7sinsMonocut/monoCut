@@ -7,6 +7,14 @@ use web_sys::{File, HtmlVideoElement};
 extern "C" {
     #[wasm_bindgen(js_namespace = media, catch)]
     pub async fn probe(file: Option<File>) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch, js_name = importManga)]
+    pub async fn import_manga(files: Vec<File>) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch, js_name = searchMangaProvider)]
+    pub async fn search_manga_provider(query: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, catch, js_name = detectPanels)]
+    pub async fn detect_panels(url: &str, minimum_gutter_px: u32, brightness: f32) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = media, js_name = releaseMangaPage)]
+    pub fn release_manga_page(asset_id: &str);
     #[wasm_bindgen(js_namespace = media)]
     pub fn preview(
         player: &HtmlVideoElement,

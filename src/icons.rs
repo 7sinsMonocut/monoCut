@@ -18,6 +18,7 @@ pub fn icon(name: &str) -> Html {
         "cut"=>"M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0m0 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 8l12 12M8 16 20 4",
         "copy"=>"M9 9h12v12H9zM15 6V3H3v12h3",
         "delete"=>"M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
+        "check"=>"m5 12 4 4L19 6",
         "left"=>"M15 6l-6 6 6 6",
         "right"=>"M9 6l6 6-6 6",
         "sound"=>"M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12",

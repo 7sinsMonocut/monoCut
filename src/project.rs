@@ -16,11 +16,18 @@ pub const MAX_NAME: usize = 256;
 pub struct Asset {
     pub id: String,
     pub name: String,
+    /// Media role. Older project documents omit this and are treated as video.
+    #[serde(default = "default_asset_kind")]
+    pub kind: String,
     /// Canonical relative archive path such as media/a1.mp4.
     pub path: String,
     pub size: u64,
     pub sha256: String,
     pub duration_ms: u64,
+}
+
+fn default_asset_kind() -> String {
+    "video".into()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -133,6 +140,9 @@ impl Project {
             {
                 return Err(format!("Asset {} has invalid size or SHA-256.", asset.id));
             }
+            if !matches!(asset.kind.as_str(), "video" | "image" | "audio") {
+                return Err(format!("Asset {} has an unsupported media kind.", asset.id));
+            }
         }
         let assets: std::collections::HashMap<_, _> = self
             .assets
@@ -147,6 +157,9 @@ impl Project {
             let duration = assets
                 .get(clip.asset_id.as_str())
                 .ok_or_else(|| format!("Clip {} refers to a missing asset.", clip.id))?;
+            if self.asset(&clip.asset_id).is_some_and(|asset| asset.kind != "video") {
+                return Err(format!("Clip {} must refer to a video asset.", clip.id));
+            }
             if clip.out_ms <= clip.in_ms || clip.out_ms > *duration {
                 return Err(format!("Clip {} has an invalid source range.", clip.id));
             }
@@ -183,6 +196,14 @@ impl Project {
         }
         if !self.plugins.is_object() {
             return Err("Plugin data must be a JSON object.".into());
+        }
+        if let Some(manga) = self.plugins.get("manga-recap") {
+            let data: crate::manga::MangaProject = serde_json::from_value(manga.clone())
+                .map_err(|_| "Manga Recap project data is invalid.".to_string())?;
+            let assets: std::collections::HashMap<_, _> = self.assets.iter()
+                .map(|asset| (asset.id.as_str(), (asset.kind.as_str(), asset.duration_ms)))
+                .collect();
+            data.validate(&assets)?;
         }
         Ok(())
     }
@@ -231,6 +252,7 @@ mod tests {
         p.assets.push(Asset {
             id: "asset-1".into(),
             name: "clip.mp4".into(),
+            kind: "video".into(),
             path: "media/asset-1.mp4".into(),
             size: 1,
             sha256: "a".repeat(64),

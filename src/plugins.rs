@@ -17,13 +17,22 @@ impl BuiltinPlugin {
     }
 }
 
-pub const BUILTINS: &[BuiltinPlugin] = &[BuiltinPlugin {
-    id: "agent-control",
-    name: "Agent Control",
-    version: "0.2.0",
-    host_api_major: 1,
-    permission: "Read the edit context and apply reviewed timeline batches",
-}];
+pub const BUILTINS: &[BuiltinPlugin] = &[
+    BuiltinPlugin {
+        id: "agent-control",
+        name: "Agent Control",
+        version: "0.2.0",
+        host_api_major: 1,
+        permission: "Read the edit context and apply reviewed timeline batches",
+    },
+    BuiltinPlugin {
+        id: "manga-recap",
+        name: "Manga Recap",
+        version: "0.3.0",
+        host_api_major: 1,
+        permission: "Read imported page images and edit their local panel and narration data",
+    },
+];
 
 pub fn find(id: &str) -> Option<&'static BuiltinPlugin> {
     BUILTINS.iter().find(|plugin| plugin.id == id)
@@ -47,6 +56,7 @@ mod tests {
     #[test]
     fn lookup_is_namespaced_by_stable_id() {
         assert_eq!(find("agent-control").unwrap().name, "Agent Control");
+        assert_eq!(find("manga-recap").unwrap().version, "0.3.0");
         assert!(find("unknown").is_none());
     }
 

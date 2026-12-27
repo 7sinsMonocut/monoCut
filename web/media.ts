@@ -1,12 +1,31 @@
-import { createProject, writeProject, readProject, registerSource, unregisterSource, unregisterSources } from './project'
+import { createProject, writeProject, readProject, registerMangaFile, registerSource, unregisterMangaFile, unregisterMangaFiles, unregisterSource, unregisterSources } from './project'
 import { remember, forget, shareable, share } from './save'
 import { encode } from './export'
 import sample from './stillwater.mp4?inline'
+import { searchMangaProvider } from './providers'
 
 const files = new Map<string, File>()
 const thumbnails = new Set<string>()
 let controller: AbortController | undefined
 let animation = 0
+const mangaViews = new Map<string,{url:string;thumb:string;name:string;width:number;height:number}>()
+
+async function mangaView(file:File,id:string,meta:Record<string,unknown>={}) {
+  const bitmap=await createImageBitmap(file)
+  const imageWidth=bitmap.width,imageHeight=bitmap.height
+  const canvas=document.createElement('canvas')
+  const scale=Math.min(1,240/imageWidth,360/imageHeight)
+  canvas.width=Math.max(1,Math.round(imageWidth*scale));canvas.height=Math.max(1,Math.round(imageHeight*scale))
+  canvas.getContext('2d',{alpha:false})!.drawImage(bitmap,0,0,canvas.width,canvas.height)
+  bitmap.close()
+  const thumb=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',0.78))
+  if(!thumb) throw Error('Cannot create a manga page thumbnail.')
+  const url=URL.createObjectURL(file),thumbnail=URL.createObjectURL(thumb)
+  files.set(url,file)
+  mangaViews.set(id,{url,thumb:thumbnail,name:file.name,width:imageWidth,height:imageHeight})
+  registerMangaFile(id,file)
+  return {assetId:id,name:file.name,url,thumb:thumbnail,width:imageWidth,height:imageHeight,...meta}
+}
 
 function releaseSource(url:string,thumb:string) {
   URL.revokeObjectURL(url)
@@ -96,6 +115,75 @@ function preview(v: HTMLVideoElement, url: string, at: number, end: number, mute
 
 export const media = {
   probe, preview, forget, shareable, share,
+  async importManga(filesIn:File[]) {
+    const pages=[]
+    for(const file of filesIn) {
+      if(!/^image\/(png|jpeg|webp)$/i.test(file.type) && !/\.(png|jpe?g|webp)$/i.test(file.name)) continue
+      pages.push(await mangaView(file,crypto.randomUUID()))
+    }
+    return JSON.stringify(pages)
+  },
+  async searchMangaProvider(query:string) {
+    try{return JSON.stringify(searchMangaProvider(query))}catch(error){throw String(error)}
+  },
+  releaseMangaPage(assetId:string) {
+    const view=mangaViews.get(assetId)
+    if(view){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url);mangaViews.delete(assetId)}
+    unregisterMangaFile(assetId)
+  },
+  async detectPanels(url:string,minGutter:number,brightness:number) {
+    const image=new Image();image.src=url
+    await image.decode()
+    const width=Math.min(160,image.naturalWidth)
+    const height=Math.max(1,Math.min(2400,Math.round(image.naturalHeight*width/image.naturalWidth)))
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height
+    const context=canvas.getContext('2d',{willReadFrequently:true})!
+    context.drawImage(image,0,0,width,height)
+    const rgba=context.getImageData(0,0,width,height).data
+    const gap=Math.max(2,Math.round(minGutter*height/image.naturalHeight))
+    const rowGutters=[],columnGutters=[]
+    for(let y=0;y<height;y++) {
+      let light=0
+      for(let x=0;x<width;x++) {
+        const i=(y*width+x)*4
+        const l=rgba[i]*.2126+rgba[i+1]*.7152+rgba[i+2]*.0722
+        if(l>=brightness*255) light++
+      }
+      rowGutters.push(light/width>=.94)
+    }
+    for(let x=0;x<width;x++) {
+      let light=0
+      for(let y=0;y<height;y++) {
+        const i=(y*width+x)*4
+        const l=rgba[i]*.2126+rgba[i+1]*.7152+rgba[i+2]*.0722
+        if(l>=brightness*255) light++
+      }
+      columnGutters.push(light/height>=.94)
+    }
+    const segments=(gutters:boolean[],minimum:number,size:number)=>{
+      const out:[number,number][]=[];let start=0,blank=0
+      for(let i=0;i<size;i++){
+        if(gutters[i]) blank++
+        else {if(blank>=minimum&&i-blank>start)out.push([start,i-blank]);if(blank>=minimum)start=i;blank=0}
+      }
+      if(size-blank>start)out.push([start,size-blank])
+      return out
+    }
+    const ys=segments(rowGutters,gap,height)
+    const xGap=Math.max(2,Math.round(minGutter*width/image.naturalWidth))
+    const xs=segments(columnGutters,xGap,width)
+    const cells:[number,number,number,number][]=[]
+    for(const [top,bottom] of ys) {
+      const local=xs.filter(([left,right])=>right-left>=width*.08)
+      if(local.length>1){for(const [left,right] of local)cells.push([left,top,right,bottom])}
+      else cells.push([xs.length?xs[0][0]:0,top,xs.length?xs[xs.length-1][1]:width,bottom])
+    }
+    const usable=cells.length?cells:[[0,0,width,height]]
+    return JSON.stringify(usable.slice(0,200).map(([left,top,right,bottom],index)=>({
+      id:crypto.randomUUID(),order:index,confidence:cells.length ? 0.6 : 0.25,state:'suggested',cropShape:'rectangle',
+      polygon:[{x:left/width,y:top/height},{x:right/width,y:top/height},{x:right/width,y:bottom/height},{x:left/width,y:bottom/height}]
+    })))
+  },
   subtitleExport(text:string,format:string) {
     return URL.createObjectURL(new Blob([text], {type:format==='vtt'?'text/vtt;charset=utf-8':'application/x-subrip;charset=utf-8'}))
   },
@@ -103,24 +191,38 @@ export const media = {
   async saveProject(json:string) {
     try {
       const p=JSON.parse(json)
-      const {project,files:assets}=await createProject(p)
+      const {project,files:assets}=await createProject({...p,mangaPages:p.mangaData?.pages})
       return remember(await writeProject(project,assets))
     } catch(e) { throw String(e) }
   },
   async openProject(file:File) {
     try {
     const {project,assets}=await readProject(file)
+    for(const view of mangaViews.values()){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url)}
+    mangaViews.clear();unregisterMangaFiles()
     const sources=[]
     try {
       for(const asset of project.assets) {
-        const meta=JSON.parse(await probe(assets.get(asset.id),asset.id))
-        sources.push(meta)
+        const sourceFile=assets.get(asset.id)!
+        if((asset.kind??'video')==='video') {
+          const meta=JSON.parse(await probe(sourceFile,asset.id))
+          sources.push(meta)
+        } else if(asset.kind==='image') {
+          const existing=mangaViews.get(asset.id)
+          if(existing){URL.revokeObjectURL(existing.url);URL.revokeObjectURL(existing.thumb)}
+          await mangaView(sourceFile,asset.id)
+        }
       }
     } catch(e) {
       for(const source of sources) releaseSource(source.url,source.thumb)
+      for(const view of mangaViews.values()){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb);files.delete(view.url)}
+      mangaViews.clear();unregisterMangaFiles()
       throw e
     }
-    return JSON.stringify({project,sources})
+    const manga=project.plugins['manga-recap']??null
+    const pages=(manga&&typeof manga==='object'&&Array.isArray((manga as {pages?:unknown[]}).pages))
+      ?(manga as {pages:{assetId:string}[]}).pages.map(page=>({...page,...mangaViews.get(page.assetId)})):[]
+    return JSON.stringify({project,sources,pages,manga})
     } catch(e) { throw String(e) }
   },
   apple: () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent),
@@ -137,6 +239,9 @@ export const media = {
     for (const url of files.keys()) URL.revokeObjectURL(url)
     for (const image of thumbnails) URL.revokeObjectURL(image)
     thumbnails.clear()
+    for(const view of mangaViews.values()){URL.revokeObjectURL(view.url);URL.revokeObjectURL(view.thumb)}
+    mangaViews.clear()
+    unregisterMangaFiles()
     unregisterSources()
     files.clear()
   },

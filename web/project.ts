@@ -4,6 +4,7 @@ import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter, t
 export interface ProjectAsset {
   id: string
   name: string
+  kind: 'video' | 'image' | 'audio'
   path: string
   size: number
   sha256: string
@@ -38,6 +39,7 @@ export interface Project {
 }
 
 const sourceFiles = new Map<string,File>()
+const mangaFiles = new Map<string,File>()
 const MAX_FILES = 10_000
 const MAX_PROJECT_BYTES = 2 * 1024 * 1024 * 1024
 const pathSafe = (path: string) => path.length > 0 && path.length <= 1024 &&
@@ -58,6 +60,7 @@ export function validateProject(value: unknown): asserts value is Project {
   for (const a of p.assets) {
     if (!a || typeof a.id !== 'string' || !a.id || ids.has(a.id) ||
       typeof a.name !== 'string' || !Number.isSafeInteger(a.size) || a.size <= 0 ||
+      !['video','image','audio'].includes(a.kind ?? 'video') ||
       !/^[a-f0-9]{64}$/i.test(a.sha256) || !pathSafe(a.path) || paths.has(a.path) ||
       !Number.isSafeInteger(a.durationMs) || a.durationMs < 0) {
       throw Error('Invalid or duplicate project asset.')
@@ -70,7 +73,7 @@ export function validateProject(value: unknown): asserts value is Project {
     if (!c || typeof c.id !== 'string' || !c.id || clipIds.has(c.id) || !a ||
       !Number.isSafeInteger(c.inMs) || !Number.isSafeInteger(c.outMs) ||
       c.inMs < 0 || c.outMs <= c.inMs || c.outMs > a.durationMs ||
-      typeof c.muted !== 'boolean') throw Error('Invalid clip or missing asset reference.')
+      (a.kind??'video')!=='video' || typeof c.muted !== 'boolean') throw Error('Invalid clip or missing video asset reference.')
     clipIds.add(c.id)
   }
   if (!Array.isArray(p.textCues) || p.textCues.length > 100_000) throw Error('Invalid text cues.')
@@ -82,6 +85,46 @@ export function validateProject(value: unknown): asserts value is Project {
         !['title','subtitle'].includes(c.kind) || !Number.isInteger(c.fontSize) || c.fontSize < 1 || c.fontSize > 512 ||
         !['','sans-serif','serif','monospace','system-ui'].includes(c.fontFamily)) throw Error('Invalid text cue.')
     cueIds.add(c.id)
+  }
+  const manga=p.plugins['manga-recap'] as {
+    schemaVersion?:number;chapters?:{id:string;pageIds:string[];readingOrder:string}[];
+    pages?:{id:string;assetId:string;chapterId:string;width:number;height:number;order:number}[];
+    panels?:{id:string;pageId:string;polygon:{x:number;y:number}[];cropShape:string;state:string;confidence?:number|null}[];
+    narration?:{id:string;panelIds:string[];text:string;startMs?:number|null;endMs?:number|null}[];
+    keyframes?:{id:string;panelId:string;centerX:number;centerY:number;scale:number;atMs:number}[];
+    sourceView?:string;composition?:{layout:string;blurRadius:number;panelDurationMs:number;aspectRatio?:string};
+  }|undefined
+  if(manga!==undefined) {
+    if(!manga||manga.schemaVersion!==1||!Array.isArray(manga.chapters)||!Array.isArray(manga.pages)||!Array.isArray(manga.panels)||
+       !Array.isArray(manga.narration)||!Array.isArray(manga.keyframes)||!['strip','pages','cards'].includes(manga.sourceView??'')||
+       !manga.composition||!['scroll','focus-card','free'].includes(manga.composition.layout)||
+       !Number.isFinite(manga.composition.blurRadius)||manga.composition.blurRadius<0||manga.composition.blurRadius>128||
+       !Number.isSafeInteger(manga.composition.panelDurationMs)||manga.composition.panelDurationMs<100||
+       !['landscape','portrait','square'].includes(manga.composition.aspectRatio??'landscape')) throw Error('Invalid Manga Recap project data.')
+    const mangaIds=new Set<string>()
+    for(const chapter of manga.chapters){
+      if(!chapter.id||mangaIds.has(chapter.id)||!Array.isArray(chapter.pageIds)||!['top-to-bottom','right-to-left','left-to-right'].includes(chapter.readingOrder))throw Error('Invalid manga chapter data.')
+      mangaIds.add(chapter.id)
+    }
+    const pageIds=new Set<string>()
+    for(const page of manga.pages){
+      const asset=p.assets.find(a=>a.id===page.assetId)
+      if(!page.id||mangaIds.has(page.id)||!asset||(asset.kind??'video')!=='image'||!Number.isSafeInteger(page.width)||page.width<1||
+         !Number.isSafeInteger(page.height)||page.height<1||!manga.chapters.some(c=>c.id===page.chapterId))throw Error('Invalid manga page data.')
+      mangaIds.add(page.id);pageIds.add(page.id)
+    }
+    const panelIds=new Set<string>()
+    for(const panel of manga.panels){
+      if(!panel.id||mangaIds.has(panel.id)||!pageIds.has(panel.pageId)||!Array.isArray(panel.polygon)||panel.polygon.length<3||panel.polygon.length>64||
+         !['rectangle','square','circle','polygon'].includes(panel.cropShape)||!['suggested','approved','skipped'].includes(panel.state)||
+         panel.polygon.some(point=>!Number.isFinite(point.x)||point.x<0||point.x>1||!Number.isFinite(point.y)||point.y<0||point.y>1))throw Error('Invalid manga panel data.')
+      mangaIds.add(panel.id);panelIds.add(panel.id)
+    }
+    for(const cue of manga.narration){if(!cue.id||mangaIds.has(cue.id)||!cue.text.trim()||!cue.panelIds.length||cue.panelIds.some(id=>!panelIds.has(id))||
+       (cue.startMs!=null&&cue.endMs!=null&&cue.endMs<=cue.startMs))throw Error('Invalid manga narration data.');mangaIds.add(cue.id)}
+    for(const keyframe of manga.keyframes){if(!keyframe.id||mangaIds.has(keyframe.id)||!panelIds.has(keyframe.panelId)||
+       !Number.isFinite(keyframe.centerX)||keyframe.centerX<0||keyframe.centerX>1||!Number.isFinite(keyframe.centerY)||keyframe.centerY<0||keyframe.centerY>1||
+       !Number.isFinite(keyframe.scale)||keyframe.scale<.25||keyframe.scale>8||!Number.isSafeInteger(keyframe.atMs))throw Error('Invalid manga focus keyframe.');mangaIds.add(keyframe.id)}
   }
 }
 
@@ -148,6 +191,8 @@ export async function createProject(payload: {
   textCues?:TextCue[]
   exportSettings:Record<string,unknown>
   projectMetadata?:Pick<Project,'projectId'|'revision'|'plugins'>
+  mangaData?:unknown
+  mangaPages?:{assetId:string}[]
 }): Promise<{project:Project; files:Map<string,File>}> {
   const files=new Map<string,File>()
   const assets:ProjectAsset[]=[]
@@ -158,15 +203,27 @@ export async function createProject(payload: {
       .map(x=>x.toString(16).padStart(2,'0')).join('')
     const ext=item.name.includes('.')?item.name.split('.').pop()!:'bin'
     const path='media/'+item.id+'.'+ext.replace(/[^a-z0-9]/gi,'')
-    assets.push({id:item.id,name:item.name,path,size:file.size,sha256:hash,durationMs:item.duration})
+    assets.push({id:item.id,name:item.name,kind:'video',path,size:file.size,sha256:hash,durationMs:item.duration})
     files.set(item.id,file)
   }
+  for (const page of payload.mangaPages ?? []) {
+    const file=mangaFiles.get(page.assetId)
+    if(!file) throw Error('Manga page media is no longer available: '+page.assetId)
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))]
+      .map(x=>x.toString(16).padStart(2,'0')).join('')
+    const ext=file.name.includes('.')?file.name.split('.').pop()!:'png'
+    const path='media/'+page.assetId+'.'+ext.replace(/[^a-z0-9]/gi,'')
+    assets.push({id:page.assetId,name:file.name,kind:'image',path,size:file.size,sha256:hash,durationMs:0})
+    files.set(page.assetId,file)
+  }
   const metadata=payload.projectMetadata
+  const plugins={...(metadata?.plugins || {})}
+  if(payload.mangaData!==undefined) plugins['manga-recap']=payload.mangaData
   const project:Project={
     schemaVersion:1,projectId:metadata?.projectId || crypto.randomUUID(),revision:metadata?.revision || 0,title:payload.title,
     assets,clips:payload.clips.map(c=>({id:c.id,assetId:payload.assets[c.source].id,inMs:c.start,outMs:c.end,muted:c.muted})),
     textCues:payload.textCues || [],
-    exportSettings:payload.exportSettings,plugins:metadata?.plugins || {}
+    exportSettings:payload.exportSettings,plugins
   }
   validateProject(project)
   return {project,files}
@@ -175,3 +232,6 @@ export async function createProject(payload: {
 export function registerSource(url:string,file:File){ sourceFiles.set(url,file) }
 export function unregisterSource(url:string){ sourceFiles.delete(url) }
 export function unregisterSources(){ sourceFiles.clear() }
+export function registerMangaFile(id:string,file:File){ mangaFiles.set(id,file) }
+export function unregisterMangaFile(id:string){ mangaFiles.delete(id) }
+export function unregisterMangaFiles(){ mangaFiles.clear() }
