@@ -19,9 +19,18 @@ if not EDITOR.exists():
 TOKEN = secrets.token_urlsafe(32)
 SLOT = threading.Lock()
 ACTIVE = {}
+ACTIVE_LOCK = threading.Lock()
 AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
+
+
+def content_length(headers, maximum):
+    try:
+        size = int(headers.get("Content-Length", 0))
+    except ValueError:
+        return None
+    return size if 0 <= size <= maximum else None
 
 
 def stop(process):
@@ -72,17 +81,21 @@ class Handler(BaseHTTPRequestHandler):
         task = self.path.removeprefix("/local/")
         job = self.headers.get("X-Job", "")
         if task == "models":
-            size=int(self.headers.get("Content-Length",0))
-            if size>65536:return self.send_error(413)
+            size = content_length(self.headers, 65536)
+            if size is None:
+                return self.send_error(413)
             with MODELS_LOCK:
                 try:
                     from models import configure
                     return self.respond(configure(json.loads(self.rfile.read(size) or b"{}")))
-                except Exception as error:return self.respond(str(error)[:500],400)
+                except Exception as error:
+                    return self.respond(str(error)[:500], 400)
         if task == "cancel":
-            process = ACTIVE.get(job)
-            if process:
-                stop(process)
+            if job:
+                with ACTIVE_LOCK:
+                    process = ACTIVE.get(job)
+                if process:
+                    stop(process)
             return self.respond({})
         if task.startswith("agent/"):
             return self.agent(task)
@@ -99,8 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             SLOT.release()
 
     def agent(self, task):
-        size = int(self.headers.get("Content-Length", 0))
-        if not 0 <= size <= 1024 * 1024:
+        size = content_length(self.headers, 1024 * 1024)
+        if size is None:
             return self.send_error(413)
         try:
             body = json.loads(self.rfile.read(size) or b"{}")
@@ -128,8 +141,8 @@ class Handler(BaseHTTPRequestHandler):
         self.respond({"ok": True})
 
     def work(self, task, job, folder):
-        size = int(self.headers.get("Content-Length", 0))
-        if not 1 < size <= 512 * 1024**2 or task not in {
+        size = content_length(self.headers, 512 * 1024**2)
+        if size is None or size < 2 or task not in {
             "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
@@ -147,13 +160,17 @@ class Handler(BaseHTTPRequestHandler):
                 output.write(part)
         process = subprocess.Popen([sys.executable, str(ROOT / "worker.py"), task],
                                    cwd=folder, start_new_session=True)
-        ACTIVE[job] = process
+        if job:
+            with ACTIVE_LOCK:
+                ACTIVE[job] = process
         try:
             if process.wait(timeout=3600):
                 error = folder / "error"
                 raise ValueError(error.read_text(encoding="utf8") if error.exists() else "Job stopped.")
         finally:
-            ACTIVE.pop(job, None)
+            if job:
+                with ACTIVE_LOCK:
+                    ACTIVE.pop(job, None)
             stop(process)
         for ext, mime in [("wav", "audio/wav"), ("zip", "application/zip"), ("json", "application/json")]:
             path = folder / ("result." + ext)
@@ -182,7 +199,9 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
-        for process in list(ACTIVE.values()):
+        with ACTIVE_LOCK:
+            running = list(ACTIVE.values())
+        for process in running:
             stop(process)
         server.server_close()
         if session.exists() and json.loads(session.read_text())["token"] == TOKEN:

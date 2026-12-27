@@ -176,6 +176,25 @@ export function validateProject(value: unknown): asserts value is Project {
       throw Error('Invalid text cue.')
     cueIds.add(c.id)
   }
+  if (p.plugins['markers'] !== undefined) {
+    const markers = p.plugins['markers']
+    if (
+      !Array.isArray(markers) ||
+      markers.length > 500 ||
+      markers.some(
+        (m: { id?: unknown; atMs?: unknown; label?: unknown }) =>
+          !m ||
+          typeof m.id !== 'string' ||
+          !m.id ||
+          !Number.isSafeInteger(m.atMs) ||
+          (m.atMs as number) < 0 ||
+          typeof m.label !== 'string' ||
+          m.label.length > 80,
+      )
+    ) {
+      throw Error('Invalid timeline markers.')
+    }
+  }
   const manga = p.plugins['manga-recap'] as
     | {
         schemaVersion?: number

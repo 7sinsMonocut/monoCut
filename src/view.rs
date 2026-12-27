@@ -175,16 +175,23 @@ impl App {
                 <i class="divider"/>
                 {tool("Move left","left",i==0,link.callback(move |_|Msg::Edit(Edit::Move(i.saturating_sub(1)))))}
                 {tool("Move right","right",i+1>=track.clips.len(),link.callback(move |_|Msg::Edit(Edit::Move(i+1))))}
+                <i class="divider"/>
+                <button title="Add marker at playhead (M)" disabled={total==0} onclick={link.callback(|_|Msg::AddMarker)}>{"Marker"}</button>
                 <div class="space"/>
                 {tool("Zoom out","minus",zoom==1,link.callback(move |_|Msg::Zoom(zoom/2)))}
                 <span class="zoom">{format!("{zoom}×")}</span>
-                {tool("Zoom in","add",zoom==8||empty,link.callback(move |_|Msg::Zoom(zoom*2)))}
+                {tool("Zoom in","add",zoom==8||total==0,link.callback(move |_|Msg::Zoom(zoom*2)))}
             </div>
             <div class="scroll">
             <div class="track" ref={self.timeline_track.clone()} style={format!("width:{}%",zoom*100)}>
                 <div class="ruler">
                 {for (0..ticks).map(|n|html!{<span>{time(scale*n as u64/ticks as u64).trim_end_matches(".00")}</span>})}
                 </div>
+                {for self.markers.iter().map(|marker| {
+                    let seek_id = marker.id.clone();
+                    let left = (marker.at_ms.min(scale) as f64 / scale as f64) * 100.;
+                    html!{<button class="marker-pin" style={format!("left:{left}%")} title={format!("{} · {}", marker.label, time(marker.at_ms))} aria-label={format!("Jump to marker {} at {}", marker.label, time(marker.at_ms))} onclick={link.callback(move |_| Msg::SeekMarker(seek_id.clone()))}/>}
+                })}
                 <input class="scrub" type="range" aria-label="Playhead" min="0" max={scale.to_string()} step="1" value={track.position.to_string()} disabled={total==0}
                     oninput={link.callback(|e:InputEvent|Msg::Seek(e.target_unchecked_into::<HtmlInputElement>().value_as_number() as u64))}/>
                 <div class="lane">
@@ -221,7 +228,20 @@ impl App {
             } else {
                 <small>{"No clip selected"}</small>
             }
-            <div class="space"/><small>{format!("{} clip{}",track.clips.len(),if track.clips.len()==1{""}else{"s"})}</small>
+            <div class="space"/>
+            if !self.markers.is_empty() {
+                <div class="markers-strip" aria-label="Markers">
+                {for self.markers.iter().map(|marker| {
+                    let seek_id = marker.id.clone();
+                    let remove_id = marker.id.clone();
+                    html!{<span class="marker-chip">
+                        <button title={format!("Jump to {}", marker.label)} onclick={link.callback(move |_| Msg::SeekMarker(seek_id.clone()))}>{format!("{} {}", marker.label, time(marker.at_ms))}</button>
+                        <button title={format!("Remove {}", marker.label)} aria-label={format!("Remove marker {}", marker.label)} onclick={link.callback(move |_| Msg::RemoveMarker(remove_id.clone()))}>{"×"}</button>
+                    </span>}
+                })}
+                </div>
+            }
+            <small>{format!("{} clip{}",track.clips.len(),if track.clips.len()==1{""}else{"s"})}</small>
             </div>
         </section>
         }

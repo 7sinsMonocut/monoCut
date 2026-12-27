@@ -30,18 +30,17 @@ def timed(text, start, end):
     return dict(text=text.strip(), start=begin, end=max(begin + 1, round(float(end) * 1000)))
 
 
-def speech(task, opts):
+def speech(task, opts, profile):
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio, pad_or_trim
     from faster_whisper.tokenizer import Tokenizer
 
     convert(opts)
-    from models import selected_profile
-    profile=selected_profile(task)
-    model=WhisperModel(profile.get("model") or os.getenv("MONOCUT_WHISPER","small"),
-                       device="cpu",cpu_threads=min(4,os.cpu_count() or 1),
-                       compute_type="int8",local_files_only=True)
-    lang = opts.get("language") or None
+    model_path = profile.get("model") or os.getenv("MONOCUT_WHISPER", "small")
+    model = WhisperModel(model_path,
+                         device="cpu", cpu_threads=min(4, os.cpu_count() or 1),
+                         compute_type="int8", local_files_only=True)
+    lang = opts.get("language") or profile.get("language") or None
     if task == "transcribe":
         segments, _ = model.transcribe("speech.wav", language=lang, word_timestamps=True,
                                        beam_size=1, condition_on_previous_text=False)
@@ -71,10 +70,13 @@ def speech(task, opts):
 
 def work(task, opts):
     from models import selected_profile
-    if task in ("voice","ocr","transcribe","align","separate"):
-        profile=selected_profile(task)
-        if task=="voice":opts["voice"]=profile.get("voice",opts.get("voice","slt"))
-        if task=="ocr":opts["lang"]=profile.get("language",opts.get("lang","eng"))
+    profile = None
+    if task in ("voice", "ocr", "transcribe", "align", "separate"):
+        profile = selected_profile(task)
+        if task == "voice":
+            opts["voice"] = profile.get("voice", opts.get("voice", "slt"))
+        if task == "ocr":
+            opts["lang"] = profile.get("language", opts.get("lang", "eng"))
     if task == "ocr":
         language = opts.get("lang", "eng")
         if not re.fullmatch(r"[a-zA-Z_+]{2,40}", language):
@@ -97,17 +99,17 @@ def work(task, opts):
             "pan=mono|c0=0.5*c0" + sign + "0.5*c1", "-ar", "48000", "result.wav")
         return None
     if task == "separate":
-        # Use only a model explicitly provisioned by the operator.
-        model_dir = os.environ.get("MONOCUT_STEMS")
-        if not model_dir:
-            raise ValueError("Set MONOCUT_STEMS to a local Demucs model repository first.")
+        # Use only a model explicitly provisioned by the operator or selected profile.
+        model_dir = (profile or {}).get("model") or os.environ.get("MONOCUT_STEMS")
+        if not model_dir or not Path(model_dir).is_dir():
+            raise ValueError("Set MONOCUT_STEMS or configure a Demucs profile directory first.")
         run(sys.executable, "-m", "demucs", "--repo", model_dir, "-n", "htdemucs",
             "--two-stems", "vocals", "--device", "cpu", "-j", "1", "input")
         stem = "vocals" if opts.get("vocals") else "no_vocals"
         Path("separated/htdemucs/input", stem + ".wav").rename("result.wav")
         return None
     if task in ("transcribe", "align"):
-        return speech(task, opts)
+        return speech(task, opts, profile or {})
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

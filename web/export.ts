@@ -10,7 +10,7 @@ import {
   canEncodeAudio,
   type Input,
 } from 'mediabunny'
-import { type Layers, layers, lengthOf, openInput, tracksFor } from './layers'
+import { type Layers, filterCss, isAudible, layers, lengthOf, openInput, tracksFor } from './layers'
 import type { TextCue } from './project'
 import { Composite, mix, rate, visualize, type Sound, type Picture } from './mixer'
 import { SceneRenderer, type Scene } from './scenes'
@@ -144,7 +144,7 @@ export async function encode(
         if (!video) throw Error('Missing video layer.')
         pictures.push({ ...t, video, z })
       }
-      const audio = t.gain && (await input.getPrimaryAudioTrack())
+      const audio = isAudible(data, t) && (await input.getPrimaryAudioTrack())
       if (audio) sounds.push({ ...t, audio })
     }
     for (const sound of sounds)
@@ -216,6 +216,7 @@ export async function encode(
       blockTime = start - 250
     let active: TextCue[] = [],
       block: AudioBuffer | undefined
+    const colorFilter = filterCss(data, height, false)
     for (let frame = 0; (frame * 1000) / fps < end - start; frame++) {
       signal.throwIfAborted()
       const ms = start + (frame * 1000) / fps
@@ -225,7 +226,7 @@ export async function encode(
         sceneStart += scenes[sceneIndex++].durationMs
       if (scenes[sceneIndex])
         await pages.draw(ctx, scenes[sceneIndex], ms - sceneStart, scenes[sceneIndex - 1])
-      await compositor.draw(ctx, frame, data.blur)
+      await compositor.draw(ctx, frame, data.blur, colorFilter)
       if (audio && blocks && ms >= blockTime + 250) {
         block = (await blocks.next()).value || undefined
         if (block) await audio.add(block)

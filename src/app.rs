@@ -130,6 +130,10 @@ pub enum Msg {
     TrimStart(usize, TrimEdge, f64, f64),
     TrimMove(f64),
     TrimEnd,
+    AddMarker,
+    ToggleMarker,
+    SeekMarker(String),
+    RemoveMarker(String),
 }
 
 pub struct App {
@@ -174,6 +178,7 @@ pub struct App {
     pub manga_provider: String,
     pub manga_provider_busy: bool,
     pub timeline_track: NodeRef,
+    pub markers: Vec<crate::project::TimelineMarker>,
     trim_drag: Option<TrimDrag>,
     _keys: EventListener,
     _pointer_move: EventListener,
@@ -231,6 +236,7 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
     match key.as_str() {
         " " if tag != "BUTTON" => Some(Msg::Play),
         "s" => Some(Msg::Edit(Edit::Split)),
+        "m" => Some(Msg::ToggleMarker),
         "delete" | "backspace" => Some(Msg::Edit(Edit::Remove)),
         "arrowleft" => Some(Msg::Step(-1)),
         "arrowright" => Some(Msg::Step(1)),
@@ -475,6 +481,7 @@ impl Component for App {
             manga_provider: String::new(),
             manga_provider_busy: false,
             timeline_track: NodeRef::default(),
+            markers: vec![],
             trim_drag: None,
             _keys: keys,
             _pointer_move: pointer_move,
@@ -1841,12 +1848,53 @@ impl Component for App {
                     self.release_output();
                 }
             }
+            AddMarker => {
+                if self.duration() == 0 || self.markers.len() >= 500 {
+                    return false;
+                }
+                let at_ms = self.editor.track.position;
+                let n = self.markers.len() + 1;
+                self.markers.push(crate::project::TimelineMarker {
+                    id: crate::project::fresh_id("marker"),
+                    at_ms,
+                    label: format!("M{n}"),
+                });
+                self.markers.sort_by_key(|m| m.at_ms);
+                self.project_revision = self.project_revision.saturating_add(1);
+                return true;
+            }
+            ToggleMarker => {
+                let at_ms = self.editor.track.position;
+                if let Some(pos) = self.markers.iter().position(|m| m.at_ms.abs_diff(at_ms) <= 1) {
+                    self.markers.remove(pos);
+                    self.project_revision = self.project_revision.saturating_add(1);
+                    return true;
+                }
+                ctx.link().send_message(AddMarker);
+                return false;
+            }
+            SeekMarker(id) => {
+                if let Some(at_ms) = self.markers.iter().find(|m| m.id == id).map(|m| m.at_ms) {
+                    ctx.link().send_message(Seek(at_ms));
+                }
+                return false;
+            }
+            RemoveMarker(id) => {
+                let before = self.markers.len();
+                self.markers.retain(|m| m.id != id);
+                if self.markers.len() != before {
+                    self.project_revision = self.project_revision.saturating_add(1);
+                    return true;
+                }
+                return false;
+            }
             SaveProject => {
                 self.playing = false;
                 self.sync();
                 if self.sources.is_empty()
                     && self.manga.chapters.is_empty()
                     && self.text_cues.is_empty()
+                    && self.markers.is_empty()
                     && !crate::browser::has_layers()
                 {
                     return false;
@@ -1863,7 +1911,7 @@ impl Component for App {
                     "title":self.title,
                     "assets":self.sources.iter().map(|s|serde_json::json!({"id":s.id,"name":s.name,"url":s.url,"duration":s.duration})).collect::<Vec<_>>(),
                     "clips":self.editor.track.clips,"exportSettings":export_settings
-                    ,"textCues":self.text_cues,"mangaData":self.manga
+                    ,"textCues":self.text_cues,"mangaData":self.manga,"markers":self.markers
                 });
                 if let Some(o) = payload.as_object_mut() {
                     o.insert("projectMetadata".into(), project_metadata);
@@ -1932,6 +1980,8 @@ impl Component for App {
                     #[serde(default)]
                     pages: Vec<MangaPageView>,
                     manga: Option<MangaProject>,
+                    #[serde(default)]
+                    markers: Vec<crate::project::TimelineMarker>,
                 }
                 let opened: Opened = match serde_json::from_str(&json) {
                     Ok(x) => x,
@@ -2010,6 +2060,8 @@ impl Component for App {
                 self.new_manga_chapter = false;
                 self.title = opened.project.title;
                 self.text_cues = opened.project.text_cues;
+                self.markers = opened.markers;
+                self.markers.sort_by_key(|m| m.at_ms);
                 if let Ok(mut s) =
                     serde_json::from_value::<Settings>(opened.project.export_settings)
                 {
@@ -2042,6 +2094,7 @@ impl Component for App {
                 self.manga_page_start = 0;
                 self.manga_provider_busy = false;
                 self.text_cues.clear();
+                self.markers.clear();
                 self.title = "Untitled project".into();
                 self.project_id = crate::project::fresh_id("project");
                 self.project_revision = 0;

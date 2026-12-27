@@ -317,7 +317,10 @@ export const media = {
   async saveProject(json: string) {
     try {
       const p = JSON.parse(json)
-      p.projectMetadata.plugins = pluginData
+      const nextPlugins: Record<string, unknown> = { ...pluginData }
+      if (Array.isArray(p.markers) && p.markers.length) nextPlugins.markers = p.markers
+      else delete nextPlugins.markers
+      p.projectMetadata.plugins = nextPlugins
       const { project, files: assets } = await createProject({ ...p, mangaPages: p.mangaData?.pages })
       return remember(await writeProject(project, assets))
     } catch (e) {
@@ -343,7 +346,8 @@ export const media = {
       }
       const manga = project.plugins['manga-recap'] as { pages: { assetId: string }[] } | undefined
       const pages = manga?.pages.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
-      return JSON.stringify({ project, sources: stage.sources, pages, manga: manga ?? null })
+      const markers = Array.isArray(project.plugins['markers']) ? project.plugins['markers'] : []
+      return JSON.stringify({ project, sources: stage.sources, pages, manga: manga ?? null, markers })
     } catch (e) {
       finishOpen(false)
       throw String(e)

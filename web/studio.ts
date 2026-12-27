@@ -4,6 +4,7 @@ import {
   addFile,
   install,
   layers,
+  neutralColor,
   validateLayers,
   lengthOf,
   type Layers,
@@ -101,10 +102,10 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
           try {
             for (const file of list) {
               signal.throwIfAborted()
-              const t = await addFile(data, file, kind, at)
+              const id = crypto.randomUUID()
+              const t = await addFile(data, file, kind, at, id)
               if (t) at += t.to
-              if (kind === 'font')
-                document.fonts.add(data.library.get(Array.from(data.library.keys()).pop()!)!.face!)
+              if (kind === 'font') document.fonts.add(data.library.get(id)!.face!)
             }
           } finally {
             refresh()
@@ -113,6 +114,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
     )
   }
   function tracks() {
+    const color = (data.color ??= neutralColor())
     body.append(
       row(
         importer('audio'),
@@ -129,6 +131,15 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
           (v) => (data.visual = v as Layers['visual']),
         ),
         num('Video blur', data.blur, 0, 64, (v) => (data.blur = v)),
+      ),
+      row(
+        num('Brightness %', Math.round(color.brightness * 100), 10, 300, (v) => (color.brightness = v / 100)),
+        num('Contrast %', Math.round(color.contrast * 100), 10, 300, (v) => (color.contrast = v / 100)),
+        num('Saturation %', Math.round(color.saturation * 100), 0, 300, (v) => (color.saturation = v / 100)),
+        button('Reset color', () => {
+          data.color = neutralColor()
+          refresh()
+        }),
       ),
     )
     const list = panelList()
@@ -186,6 +197,14 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
       box.append(
         row(
           el('b', i + 1 + ' · ' + item.file.name),
+          check('Mute', !!t.muted, (v) => {
+            t.muted = v
+            refresh()
+          }),
+          check('Solo', !!t.solo, (v) => {
+            t.solo = v
+            refresh()
+          }),
           check('Lock', t.locked, (v) => {
             t.locked = v
             refresh()
@@ -487,7 +506,17 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
             }
           }
           const details = el('details')
-          details.append(el('summary', 'Draw polygon on source page'), outline)
+          details.append(
+            el('summary', 'Draw polygon on source page'),
+            row(
+              el('small', 'Click at least 3 points on the image to replace the crop.'),
+              button('Reset points', () => {
+                points.length = 0
+                status.textContent = 'Polygon draft cleared. Click 3 or more points to set a new crop.'
+              }),
+            ),
+            outline,
+          )
           card.append(
             details,
             button('Add camera keyframe', () => {

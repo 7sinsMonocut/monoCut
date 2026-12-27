@@ -12,11 +12,18 @@ export interface Layer {
   gain: number
   panel: string
   locked: boolean
+  muted?: boolean
+  solo?: boolean
   x: number
   y: number
   width: number
   opacity: number
   fade: number
+}
+export interface ColorGrade {
+  brightness: number
+  contrast: number
+  saturation: number
 }
 export interface LibraryItem {
   file: File
@@ -41,6 +48,7 @@ export interface Layers {
   tracks: Layer[]
   visual: 'off' | 'wave' | 'spectrum' | 'pulse'
   blur: number
+  color?: ColorGrade
   captions: boolean
   karaoke: boolean
   styles: { name: string; style: Style }[]
@@ -48,12 +56,30 @@ export interface Layers {
   hidden: string[]
   library: Map<string, LibraryItem>
 }
+export const neutralColor = (): ColorGrade => ({ brightness: 1, contrast: 1, saturation: 1 })
+export function isAudible(data: Layers, t: Layer) {
+  if (t.muted || t.gain <= 0) return false
+  const hasSolo = data.tracks.some((row) => !row.panel && row.solo)
+  return !hasSolo || !!t.solo
+}
+export function filterCss(data: Layers, heightPx: number, includeBlur: boolean) {
+  const parts: string[] = []
+  if (includeBlur && data.blur) parts.push('blur(' + (data.blur * heightPx) / 540 + 'px)')
+  const c = data.color
+  if (c) {
+    if (c.brightness !== 1) parts.push('brightness(' + c.brightness + ')')
+    if (c.contrast !== 1) parts.push('contrast(' + c.contrast + ')')
+    if (c.saturation !== 1) parts.push('saturate(' + c.saturation + ')')
+  }
+  return parts.join(' ')
+}
 export function empty(): Layers {
   return {
     version: 1,
     tracks: [],
     visual: 'off',
     blur: 0,
+    color: neutralColor(),
     captions: true,
     karaoke: false,
     styles: [],
@@ -106,6 +132,8 @@ export async function addFile(
         gain: kind === 'audio' ? 1 : 0,
         panel: '',
         locked: false,
+        muted: false,
+        solo: false,
         x: 50,
         y: 50,
         width: 50,
@@ -127,6 +155,11 @@ export function validateLayers(data: Layers) {
     !Array.isArray(data.tracks) ||
     data.tracks.length > 10000 ||
     !valid(data.blur, 0, 64) ||
+    (data.color !== undefined &&
+      (!data.color ||
+        !valid(data.color.brightness, 0.1, 3) ||
+        !valid(data.color.contrast, 0.1, 3) ||
+        !valid(data.color.saturation, 0, 3))) ||
     !['off', 'wave', 'spectrum', 'pulse'].includes(data.visual) ||
     typeof data.captions !== 'boolean' ||
     typeof data.karaoke !== 'boolean' ||
@@ -167,6 +200,8 @@ export function validateLayers(data: Layers) {
       ids.has(t.id) ||
       typeof t.panel !== 'string' ||
       typeof t.locked !== 'boolean' ||
+      (t.muted !== undefined && typeof t.muted !== 'boolean') ||
+      (t.solo !== undefined && typeof t.solo !== 'boolean') ||
       ![t.from, t.to, t.start, t.fade].every(Number.isSafeInteger) ||
       !valid(t.start, 0, 86400000) ||
       !valid(t.from, 0, t.to - 1) ||
@@ -184,7 +219,12 @@ export function validateLayers(data: Layers) {
 }
 export async function restore(project: Project, assets: Map<string, File>) {
   const raw = project.plugins['studio']
-  const data: Layers = { ...empty(), ...((raw as Partial<Layers>) ?? {}), library: new Map() }
+  const data: Layers = {
+    ...empty(),
+    ...((raw as Partial<Layers>) ?? {}),
+    color: { ...neutralColor(), ...((raw as Partial<Layers>)?.color ?? {}) },
+    library: new Map(),
+  }
   for (const a of project.assets)
     if (a.kind === 'audio' || a.kind === 'overlay' || a.kind === 'font') {
       await addFile(data, assets.get(a.id)!, a.kind, 0, a.id, true)

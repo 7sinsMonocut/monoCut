@@ -4,7 +4,7 @@ Use **Studio** in the toolbar or enter from **Text** or **Pages**. Apply transfe
 
 ## Mixing and overlays
 
-Add recordings and video layers at the time in **From ms**. Multiple files in a batch follow each other. Change the start times to overlap them. In and Out trim source media. Volume mixes into stereo, fade ramps both ends, and Snap rounds a start to an output frame. Video overlays start muted. Position is measured from the top left to the center of the overlay as percentages of the output. Width is relative to the output width. Duplicate reuses the same asset. Lock protects a row from edits. Video blur affects the primary track.
+Add recordings and video layers at the time in **From ms**. Multiple files in a batch follow each other. Change the start times to overlap them. In and Out trim source media. Volume mixes into stereo, fade ramps both ends, and Snap rounds a start to an output frame. Use **Mute** or **Solo** on any layer to isolate audio during preview and export. Video overlays start muted. Position is measured from the top left to the center of the overlay as percentages of the output. Width is relative to the output width. Duplicate reuses the same asset. Lock protects a row from edits. Video blur affects the primary track. **Brightness**, **Contrast** and **Saturation** adjust video preview and export together. **Reset color** restores neutral values.
 
 Choose a waveform, spectrum or pulse to visualize the mix. A recording can be exported on its own with a visualizer or captions. When a primary timeline or panel sequence exists it determines the end of the movie. Extra audio beyond that point is trimmed.
 

@@ -42,7 +42,7 @@ mac="$build/monoCut.app/Contents"
 mkdir -p "$mac"/{MacOS,Resources}
 install -m755 packaging/desktop/mac.sh "$mac/MacOS/monoCut"
 cp dist/{index.html,icon.icns} "$mac/Resources/"
-cat > "$mac/Info.plist" <<'PLIST'
+cat > "$mac/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>monoCut</string>

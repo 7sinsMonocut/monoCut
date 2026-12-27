@@ -1,15 +1,25 @@
-import { layers } from './layers'
+import { filterCss, isAudible, layers } from './layers'
 
-type Player = { element: HTMLMediaElement; file: File; url: string }
+type Player = { element: HTMLMediaElement; file: File; url: string; pendingSeek?: number }
 const active = new Map<string, Player>()
 let frame = 0
 let position = 0
 export function monitorTime() {
   return position
 }
+function seekElement(player: Player, second: number) {
+  const el = player.element
+  if (el.readyState < 1) {
+    player.pendingSeek = second
+    return
+  }
+  player.pendingSeek = undefined
+  el.currentTime = second
+}
 function release(id: string, player: Player) {
   const el = player.element
   el.pause()
+  el.onloadedmetadata = null
   el.removeAttribute('src')
   el.load()
   el.remove()
@@ -22,13 +32,15 @@ export function resetMonitor() {
 }
 function layersAt(box: HTMLElement, ms: number, play: boolean, force: boolean) {
   if (!layers.tracks.length && !active.size) return
+  box.style.filter = filterCss(layers, 0, false)
   const keep = new Set<string>()
   for (const [i, t] of layers.tracks.entries()) {
     const local = ms - t.start,
       duration = t.to - t.from
     if (t.panel || local < 0 || local >= duration) continue
     const item = layers.library.get(t.assetId)
-    if (!item || item.kind === 'font' || (item.kind === 'audio' && !t.gain)) continue
+    const audible = isAudible(layers, t)
+    if (!item || item.kind === 'font' || (item.kind === 'audio' && !audible)) continue
     keep.add(t.id)
     let player = active.get(t.id)
     if (player && player.file !== item.file) {
@@ -44,10 +56,18 @@ function layersAt(box: HTMLElement, ms: number, play: boolean, force: boolean) {
         box.append(element)
       }
       player = { element, file: item.file, url }
+      const entry = player
+      element.onloadedmetadata = () => {
+        if (entry.pendingSeek !== undefined) {
+          const target = Math.min(entry.pendingSeek, Number.isFinite(element.duration) ? element.duration : entry.pendingSeek)
+          entry.pendingSeek = undefined
+          element.currentTime = target
+        }
+      }
       active.set(t.id, player)
     }
     const el = player.element
-    const fade = t.fade ? Math.min(1, local / t.fade, (duration - local) / t.fade) : 1
+    const fade = t.fade ? Math.max(0, Math.min(1, local / t.fade, (duration - local) / t.fade)) : 1
     if (el instanceof HTMLVideoElement) {
       Object.assign(el.style, {
         left: t.x + '%',
@@ -57,10 +77,12 @@ function layersAt(box: HTMLElement, ms: number, play: boolean, force: boolean) {
         zIndex: String(i + 1),
       })
     }
-    el.volume = Math.min(1, t.gain * fade)
-    el.muted = t.gain === 0
+    el.volume = Math.min(1, Math.max(0, t.gain * fade))
+    el.muted = !audible
     const second = (t.from + local) / 1000
-    if (force || (!el.seeking && Math.abs(el.currentTime - second) > 0.14)) el.currentTime = second
+    if (force || (el.readyState >= 1 && !el.seeking && Math.abs(el.currentTime - second) > 0.14)) {
+      seekElement(player, second)
+    }
     if (play && el.paused && !el.error) void el.play().catch(() => {})
     if (!play && !el.paused) el.pause()
   }
@@ -84,7 +106,8 @@ export function preview(
   position = timeline
   const box = v.parentElement!.querySelector<HTMLElement>('.mix-monitor')!
   const source = Math.max(0, Math.min(at, end - 1))
-  v.style.filter = layers.blur ? 'blur(' + (layers.blur * v.clientHeight) / 540 + 'px)' : ''
+  v.style.filter = filterCss(layers, v.clientHeight, true)
+  box.style.filter = filterCss(layers, 0, false)
   if (url) {
     if (v.src !== url) v.src = url
     v.muted = muted

@@ -32,6 +32,14 @@ fn default_asset_kind() -> String {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TimelineMarker {
+    pub id: String,
+    pub at_ms: u64,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Clip {
     pub id: String,
     pub asset_id: String,
@@ -245,6 +253,22 @@ impl Project {
         if !self.plugins.is_object() {
             return Err("Plugin data must be a JSON object.".into());
         }
+        if let Some(markers) = self.plugins.get("markers") {
+            let items: Vec<TimelineMarker> = serde_json::from_value(markers.clone())
+                .map_err(|_| "Timeline markers are invalid.".to_string())?;
+            if items.len() > 500 {
+                return Err("Project exceeds supported timeline marker count.".into());
+            }
+            let mut marker_ids = HashSet::new();
+            for marker in &items {
+                if marker.id.is_empty()
+                    || !marker_ids.insert(marker.id.as_str())
+                    || marker.label.chars().count() > 80
+                {
+                    return Err("Invalid or duplicate timeline marker.".into());
+                }
+            }
+        }
         if let Some(manga) = self.plugins.get("manga-recap") {
             let data: crate::manga::MangaProject = serde_json::from_value(manga.clone())
                 .map_err(|_| "Manga Recap project data is invalid.".to_string())?;
@@ -344,6 +368,22 @@ mod tests {
         assert!(p.validate().is_err());
         p = demo();
         p.schema_version = 99;
+        assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn validates_markers_in_plugins() {
+        let mut p = demo();
+        p.plugins = serde_json::json!({
+            "markers": [{ "id": "m1", "atMs": 500, "label": "Beat" }]
+        });
+        assert!(p.validate().is_ok());
+        p.plugins = serde_json::json!({
+            "markers": [
+                { "id": "m1", "atMs": 500, "label": "A" },
+                { "id": "m1", "atMs": 900, "label": "B" }
+            ]
+        });
         assert!(p.validate().is_err());
     }
 }

@@ -109,7 +109,7 @@ export class Composite {
   ) {
     pictures.sort((a, b) => a.start - b.start)
   }
-  async draw(ctx: CanvasRenderingContext2D, frame: number, blur: number) {
+  async draw(ctx: CanvasRenderingContext2D, frame: number, blur: number, colorFilter = '') {
     const { width, height } = ctx.canvas
     const ms = this.origin + (frame * 1000) / this.fps
     while (this.next < this.pictures.length && this.pictures[this.next].start <= ms) {
@@ -135,16 +135,28 @@ export class Composite {
       ([a], [b]) => Number(!!b.primary) - Number(!!a.primary) || (a.z ?? 0) - (b.z ?? 0),
     )
     for (const [t, stream] of ordered) {
-      if (ms >= t.start + t.to - t.from) {
+      const layerEnd = t.start + t.to - t.from
+      if (ms >= layerEnd) {
         await stream.return(undefined)
         this.streams.delete(t)
         continue
       }
       const pic = (await stream.next()).value
-      if (!pic) throw Error('No decodable picture at this cut. Try trimming the source.')
+      if (!pic) {
+        // Guard against container duration rounding by up to one frame at EOF.
+        if (layerEnd - ms <= 1000 / this.fps + 2 && ms > t.start) {
+          await stream.return(undefined)
+          this.streams.delete(t)
+          continue
+        }
+        throw Error('No decodable picture at this cut. Try trimming the source.')
+      }
       ctx.save()
       ctx.globalAlpha = t.opacity * envelope(t, ms)
-      if (t.primary && blur) ctx.filter = 'blur(' + (blur * height) / 540 + 'px)'
+      const filters: string[] = []
+      if (t.primary && blur) filters.push('blur(' + (blur * height) / 540 + 'px)')
+      if (colorFilter) filters.push(colorFilter)
+      if (filters.length) ctx.filter = filters.join(' ')
       const c = pic.canvas
       ctx.drawImage(c, (width * t.x) / 100 - c.width / 2, (height * t.y) / 100 - c.height / 2)
       ctx.restore()
