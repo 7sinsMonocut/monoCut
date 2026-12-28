@@ -1,34 +1,47 @@
-/* Tokens follow Adobe Spectrum: neutral grays, one blue accent, muted label colors per kind of clip. */
+/* Tokens follow the look of Premiere Pro: near-black gaps, dark neutral panels, blue values, one label color per kind of clip. */
 @font-face { font-family:"Source Sans"; src:url("./fonts/source-sans-3-latin-wght-normal.woff2") format("woff2"); font-weight:200 900; font-display:block }
 :root {
   color-scheme: dark;
-  --bg: #101010;
-  --panel: #1d1d1d;
-  --surface: #252525;
-  --raised: #323232;
-  --hover: #3c3c3c;
-  --field: #161616;
-  --pop: #262626;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: #4a4a4a;
-  --muted: #a6a6a6;
-  --soft: #cfcfcf;
-  --white: #f3f3f3;
-  --accent: #4069fd;
-  --accent-hover: #5c80ff;
+  --bg: #0c0c0c;
+  --panel: #1b1b1b;
+  --surface: #222222;
+  --raised: #303030;
+  --hover: #3b3b3b;
+  --field: #121212;
+  --pop: #242424;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: #454545;
+  --muted: #a0a0a0;
+  --soft: #cacaca;
+  --white: #f0f0f0;
+  --accent: #1473e6;
+  --accent-hover: #2b88f7;
   --on-accent: #ffffff;
-  --accent-soft: rgba(80, 120, 255, 0.24);
-  --hot: #7da2ff;
-  --focus: #6d8fff;
-  --play: #5b8cff;
-  --clip-video: #454f91;
-  --clip-shape: #2b6580;
-  --clip-sound: #1f6a56;
-  --clip-text: #74499a;
-  --on-clip-text: #ffffff;
-  --marker: #35b38b;
+  --accent-soft: rgba(41, 134, 245, 0.26);
+  --hot: #4b9ff8;
+  --focus: #4b9ff8;
+  --play: #3f97f6;
+  /* Clip colors carry the names Premiere Pro gives them. */
+  --iris: #7299cc;
+  --cerulean: #1f9fbd;
+  --violet: #8f83d8;
+  --lavender: #bb8bd6;
+  --rose: #ea7aa5;
+  --mango: #eda63b;
+  --yellow: #d9c64a;
+  --caribbean: #2bb98a;
+  --forest: #58a54c;
+  --gray: #8d8d8d;
+  --clip-video: var(--iris);
+  --clip-shape: var(--lavender);
+  --clip-sound: var(--caribbean);
+  --clip-text: var(--rose);
+  --on-clip: #0b0b0b;
+  --on-clip-text: #0b0b0b;
+  --wave: brightness(0);
+  --marker: #39c08e;
   --bad: #ff7b72;
-  --good: #35b38b;
+  --good: #39c08e;
   --mono: "Source Sans", ui-monospace, monospace;
   font: 14px/1.4 "Source Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color: var(--white);
@@ -39,7 +52,8 @@
 :root:has(main[data-colors=mono]) {
   --accent: #e7e7e7; --accent-hover: #ffffff; --on-accent: #111111; --accent-soft: rgba(255, 255, 255, 0.14);
   --hot: #ffffff; --focus: #ffffff; --play: #ffffff; --marker: #f0f0f0; --bad: #ffffff; --good: #d0d0d0;
-  --clip-video: #3a3a3a; --clip-shape: #505050; --clip-sound: #2c2c2c; --clip-text: #ececec; --on-clip-text: #131313;
+  --clip-video: #3a3a3a; --clip-shape: #505050; --clip-sound: #2c2c2c; --clip-text: #ececec; --on-clip: #ffffff; --on-clip-text: #131313; --wave: none;
+  --iris: #6f6f6f; --cerulean: #5c5c5c; --violet: #666666; --lavender: #7a7a7a; --rose: #858585; --mango: #909090; --yellow: #9b9b9b; --caribbean: #525252; --forest: #484848; --gray: #3f3f3f;
 }
 * { box-sizing: border-box; scrollbar-color: #555 transparent; scrollbar-width: thin; }
 body, h2, p { margin: 0; }
@@ -49,7 +63,7 @@ button, a, .bar, .brand, .title, h2, header, .controls, .transport, .toast {
 }
 button, a {
   justify-content: center; flex-shrink: 0;
-  border: 1px solid transparent; border-radius: 6px;
+  border: 1px solid transparent; border-radius: 4px;
   background: transparent; min-height: 34px; padding: 0 11px;
   font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -58,7 +72,7 @@ button:hover:enabled, .subtle, button[aria-pressed=true] { background-color: var
 button:disabled { opacity: .36; cursor: default; }
 button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 svg { flex: none; }
-input, select { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--field); padding: 7px; min-width: 0; }
+input, select { border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); padding: 7px; min-width: 0; }
 input:hover:enabled, select:hover:enabled, textarea:hover { border-color: #6a6a6a; }
 b, strong, h2 { font-weight: 600; }
 h2 { font-size: 15px; font-weight: 700; }

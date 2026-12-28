@@ -20,7 +20,16 @@ pub struct Settings {
     pub frame: String,
     /// "mono" for a gray interface, anything else for the usual colors.
     pub colors: String,
+    /// "premiere" for the keys of Premiere Pro, anything else for the usual ones.
+    pub keys: String,
+    /// The person's own keys: command to keys.
+    pub own_keys: BTreeMap<String, String>,
+    /// Arrangement of the panels, empty for editing.
+    pub workspace: String,
 }
+
+/// Belong to the device and never to a project.
+pub const DEVICE: &[&str] = &["plugins", "colors", "keys", "own_keys", "workspace"];
 
 pub const FRAMES: &[(&str, u32, u32)] = &[
     ("source", 0, 0),
@@ -47,6 +56,9 @@ impl Default for Settings {
             plugins: BTreeMap::new(),
             frame: "source".into(),
             colors: String::new(),
+            keys: String::new(),
+            own_keys: BTreeMap::new(),
+            workspace: String::new(),
         }
     }
 }
@@ -58,6 +70,22 @@ impl Settings {
 
     pub fn set_plugin_enabled(&mut self, id: &str, enabled: bool) {
         self.plugins.insert(id.to_string(), enabled);
+    }
+
+    /// The settings of a project, with what belongs to this device kept.
+    pub fn on_device(self, device: &Self) -> Self {
+        Self {
+            plugins: device.plugins.clone(),
+            colors: device.colors.clone(),
+            keys: device.keys.clone(),
+            own_keys: device.own_keys.clone(),
+            workspace: device.workspace.clone(),
+            ..self
+        }
+    }
+
+    pub fn keymap(&self) -> crate::keys::Keymap {
+        crate::keys::Keymap { set: self.keys.clone(), own: self.own_keys.clone() }
     }
 
     pub fn valid(&self) -> bool {

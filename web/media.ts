@@ -373,6 +373,7 @@ export const media = {
           solo: !!t.solo,
           hidden: !!t.hidden,
           locked: t.locked,
+          label: t.look?.s?.label ?? '',
           keys: [...keys].filter((k) => k >= 0 && k <= layerSpan(t)),
         }
       })

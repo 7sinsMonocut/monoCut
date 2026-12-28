@@ -176,6 +176,8 @@ export const ANIMS: [string, string][] = [
 ]
 export const MASKS = ['', 'rect', 'ellipse', 'star', 'heart', 'path']
 const STRINGS: Record<string, (v: string) => boolean> = {
+  /** Color on the timeline. */
+  label: oneOf('', 'iris', 'violet', 'lavender', 'rose', 'mango', 'yellow', 'caribbean', 'forest', 'cerulean', 'gray'),
   blend: oneOf(...BLENDS),
   fit: oneOf('contain', 'cover', 'blur', 'stretch'),
   flipX: oneOf('', '1'),

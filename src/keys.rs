@@ -1,0 +1,331 @@
+//! Every command with its name and keys. Shortcuts, menus, tooltips, the palette and the
+//! help window all read this list, so a command is described in one place.
+use std::collections::BTreeMap;
+
+pub struct Command {
+    pub id: &'static str,
+    pub label: &'static str,
+    /// Keys as `"Ctrl Shift K"`. The first one is shown.
+    pub usual: &'static [&'static str],
+    pub premiere: &'static [&'static str],
+}
+
+const fn cmd(
+    id: &'static str,
+    label: &'static str,
+    usual: &'static [&'static str],
+    premiere: &'static [&'static str],
+) -> Command {
+    Command { id, label, usual, premiere }
+}
+/// The same keys in both sets.
+const fn both(id: &'static str, label: &'static str, keys: &'static [&'static str]) -> Command {
+    cmd(id, label, keys, keys)
+}
+const fn plain(id: &'static str, label: &'static str) -> Command {
+    both(id, label, &[])
+}
+
+/// Sections of the help window. The palette leaves out what only makes sense as a key.
+pub const COMMANDS: &[(&str, &[Command])] = &[
+    ("Playing", &[
+        both("play", "Play or pause", &["Space"]),
+        both("shuttle-back", "Play backwards, again to go faster", &["J"]),
+        both("shuttle-stop", "Stop", &["K"]),
+        both("shuttle-on", "Play forwards, again to go faster", &["L"]),
+        both("frame-back", "One frame back", &["Left", ","]),
+        both("frame-next", "One frame forward", &["Right", "."]),
+        both("step-back", "One step back", &["Shift Left"]),
+        both("step-next", "One step forward", &["Shift Right"]),
+        both("prev-edit", "Previous cut", &["Up"]),
+        both("next-edit", "Next cut", &["Down"]),
+        both("start", "Go to the start", &["Home"]),
+        both("end", "Go to the end", &["End"]),
+        both("fullscreen", "Full-screen preview", &["F"]),
+    ]),
+    ("Tools", &[
+        cmd("tool-select", "Selection tool", &["V"], &["V", "B"]),
+        both("tool-push", "Track select tool: move everything after a point", &["A"]),
+        both("tool-stretch", "Rate stretch tool: drag an end to change speed", &["R"]),
+        both("tool-razor", "Razor tool: cut where you click", &["C"]),
+        both("tool-slip", "Slip tool: move the footage inside a clip", &["Y"]),
+        cmd("tool-roll", "Rolling edit tool: move the cut between two clips", &["U"], &["N"]),
+    ]),
+    ("Cutting", &[
+        cmd("split", "Split at playhead", &["S", "Ctrl B"], &["Ctrl K"]),
+        cmd("split-all", "Split every track at playhead", &["Shift S"], &["Ctrl Shift K"]),
+        both("trim-start", "Trim start to playhead", &["Q"]),
+        both("trim-end", "Trim end to playhead", &["W"]),
+        both("delete", "Delete selected item", &["Delete"]),
+        both("lift", "Delete, keep other tracks in place", &["Shift Delete"]),
+        both("select-here", "Select the clip at the playhead", &["D"]),
+        cmd("transition", "Add or remove a crossfade before the clip", &["Shift D"], &["Ctrl D"]),
+        both("speed", "Speed of the selected item", &["Ctrl R"]),
+        plain("move-left", "Move clip earlier"),
+        plain("move-right", "Move clip later"),
+        plain("mute", "Mute or unmute"),
+        both("hide", "Hide or show the layer", &["Shift E"]),
+        plain("lock", "Lock or unlock the layer"),
+    ]),
+    ("Marks", &[
+        both("in", "Mark in", &["I"]),
+        both("out", "Mark out", &["O"]),
+        cmd("clear-range", "Clear the in and out marks", &["X"], &["Ctrl Shift X"]),
+        cmd("extract", "Remove the marked range", &["'"], &["'"]),
+        both("marker", "Add or remove a marker", &["M"]),
+        both("next-marker", "Next marker", &["Shift M"]),
+        both("prev-marker", "Previous marker", &["Ctrl Shift M"]),
+    ]),
+    ("Editing", &[
+        both("undo", "Undo last edit", &["Ctrl Z"]),
+        both("redo", "Redo edit", &["Ctrl Shift Z", "Ctrl Y"]),
+        both("copy", "Copy", &["Ctrl C"]),
+        both("cut", "Cut", &["Ctrl X"]),
+        both("paste", "Paste at playhead", &["Ctrl V"]),
+        cmd("duplicate", "Duplicate selected item", &["Ctrl D"], &["Ctrl Shift D"]),
+        both("copy-look", "Copy effects", &["Ctrl Shift C"]),
+        cmd("paste-look", "Paste effects", &["Ctrl Shift V"], &["Ctrl Alt V", "Ctrl Shift V"]),
+        plain("paste-look-all", "Paste effects on every clip"),
+    ]),
+    ("Timeline", &[
+        cmd("snap", "Snapping on or off", &["N"], &["S"]),
+        plain("ripple", "Follow cuts on or off"),
+        both("zoom-in", "Zoom in", &["=", "+"]),
+        both("zoom-out", "Zoom out", &["-"]),
+        cmd("fit", "Fit the timeline", &["Shift Z"], &["\\", "Shift Z"]),
+        both("maximize", "Fill the window with the panel under the pointer", &["`"]),
+        plain("add-video-track", "Add a video track"),
+        plain("add-audio-track", "Add an audio track"),
+    ]),
+    ("Text", &[
+        both("add-title", "Add a title", &["T"]),
+        plain("add-caption", "Add a caption"),
+        plain("captions", "Edit all captions"),
+        plain("style-all", "Use this text style everywhere"),
+        plain("import-captions", "Import a subtitle file"),
+    ]),
+    ("Clip", &[
+        plain("detach", "Detach sound from the clip"),
+        plain("freeze", "Freeze this frame"),
+        plain("reverse", "Reverse the clip"),
+        plain("silence", "Remove silent parts from the clip"),
+        plain("scenes", "Split the clip at scene changes"),
+        plain("lift-to-overlay", "Move the clip to an overlay track"),
+        plain("react", "Move with the music: turn the bass into keyframes"),
+        plain("cutout", "Remove the background with a local model"),
+    ]),
+    ("Sound", &[
+        plain("beats", "Mark the beats of the music"),
+        plain("duck", "Lower music under speech"),
+        plain("loudness", "Match loudness to −14 LUFS"),
+        plain("stems", "Separate voice and instruments"),
+        plain("record", "Record a voice-over"),
+    ]),
+    ("Make", &[
+        plain("song", "Make a music video from a song"),
+        plain("compose", "Song maker: write a song or remake one as lofi"),
+        plain("recap", "Make a manga recap"),
+        plain("images", "Make or change a picture with a local model"),
+        plain("thumbnail", "Make a thumbnail"),
+        plain("studio", "Open Studio: speech, recipes, layer list"),
+    ]),
+    ("Window", &[
+        both("space-edit", "Editing workspace", &["Alt 1"]),
+        both("space-color", "Color workspace", &["Alt 2"]),
+        both("space-effects", "Effects workspace", &["Alt 3"]),
+        both("space-audio", "Audio workspace", &["Alt 4"]),
+        both("space-text", "Text workspace", &["Alt 5"]),
+        both("space-review", "Review workspace", &["Alt 6"]),
+        plain("space-reset", "Reset the panel sizes"),
+        plain("scopes", "Show color scopes"),
+        cmd("palette", "Find a command", &["Ctrl K"], &["Ctrl F"]),
+        both("keys", "Keyboard shortcuts", &["?"]),
+        plain("extensions", "Extensions: models and optional features"),
+        both("settings", "Settings", &["Ctrl ,"]),
+    ]),
+    ("Project", &[
+        plain("home", "Back to your projects"),
+        both("open", "Open a project file", &["Ctrl O"]),
+        both("save", "Save a project file", &["Ctrl S"]),
+        both("import", "Import media", &["Ctrl I"]),
+        both("export", "Export the video", &["Ctrl M"]),
+        plain("still", "Save this frame as a picture"),
+        plain("check-file", "Check a finished video file"),
+        plain("agent", "Local AI edit controls"),
+        plain("pages", "Pages and panels"),
+    ]),
+];
+
+/// The menu bar. `-` draws a line.
+pub const MENUS: &[(&str, &[&str])] = &[
+    ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
+    ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed", "-", "mute", "hide", "lock", "-", "detach", "freeze", "reverse", "silence", "scenes", "lift-to-overlay", "-", "react", "cutout"]),
+    ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
+    ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
+    ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
+    ("Create", &["song", "compose", "recap", "images", "thumbnail", "-", "studio", "pages", "agent"]),
+    ("Window", &["space-edit", "space-color", "space-effects", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
+];
+
+fn all() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().flat_map(|(_, list)| list.iter())
+}
+pub fn find(id: &str) -> Option<&'static Command> {
+    all().find(|c| c.id == id)
+}
+
+/// The chosen key set and the person's own keys.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Keymap {
+    /// `"premiere"`, anything else for the usual keys.
+    pub set: String,
+    /// Command to keys, such as `"split": "S, Ctrl B"`. An empty text takes the keys away.
+    pub own: BTreeMap<String, String>,
+}
+
+impl Keymap {
+    fn keys(&self, c: &'static Command) -> Vec<String> {
+        match self.own.get(c.id) {
+            Some(own) => own.split(", ").map(tidy).filter(|k| !k.is_empty()).collect(),
+            None if self.set == "premiere" => c.premiere.iter().map(|k| k.to_string()).collect(),
+            None => c.usual.iter().map(|k| k.to_string()).collect(),
+        }
+    }
+    /// What a pressed chord does. The person's own keys win over a set.
+    pub fn command(&self, chord: &str) -> Option<&'static str> {
+        let has = |c: &&'static Command| self.keys(c).iter().any(|k| k == chord);
+        all()
+            .filter(|c| self.own.contains_key(c.id))
+            .find(has)
+            .or_else(|| all().find(has))
+            .map(|c| c.id)
+    }
+    /// All keys that really reach this command.
+    pub fn shown(&self, id: &str) -> Vec<String> {
+        let mut keys = find(id).map(|c| self.keys(c)).unwrap_or_default();
+        keys.retain(|k| self.command(k) == Some(id));
+        keys
+    }
+    /// `"Split at playhead (S)"`
+    pub fn tip(&self, text: &str, id: &str) -> String {
+        match self.shown(id).first() {
+            Some(key) => format!("{text} ({})", key.replace(' ', "+")),
+            None => text.into(),
+        }
+    }
+}
+
+/// `ctrl+shift+k` and `Shift Ctrl K` both become `Ctrl Shift K`.
+pub fn tidy(chord: &str) -> String {
+    let (mut ctrl, mut alt, mut shift, mut key) = (false, false, false, String::new());
+    let chord = chord.trim();
+    // A plus of its own is a key, not a separator.
+    let (body, plus) = match chord.strip_suffix('+') {
+        Some(rest) if rest.is_empty() || rest.ends_with([' ', '+']) => (rest, true),
+        _ => (chord, false),
+    };
+    for part in body.split([' ', '+']).filter(|p| !p.is_empty()) {
+        match part.to_lowercase().as_str() {
+            "ctrl" | "control" | "cmd" | "meta" => ctrl = true,
+            "alt" | "option" => alt = true,
+            "shift" => shift = true,
+            _ => {
+                let mut letters = part.chars();
+                key = letters
+                    .next()
+                    .map(|first| first.to_uppercase().chain(letters.flat_map(char::to_lowercase)).collect())
+                    .unwrap_or_default();
+            }
+        }
+    }
+    if plus {
+        key = "+".into();
+    }
+    if key.is_empty() { key } else { chord_of(&key, ctrl, alt, shift) }
+}
+
+fn chord_of(key: &str, ctrl: bool, alt: bool, shift: bool) -> String {
+    let mut out = String::new();
+    for (on, name) in [(ctrl, "Ctrl "), (alt, "Alt "), (shift, "Shift ")] {
+        if on {
+            out += name;
+        }
+    }
+    out + key
+}
+
+/// The chord of a key event. Shift is only named where it does not already change the sign.
+pub fn chord(key: &str, ctrl: bool, alt: bool, shift: bool) -> String {
+    let name = match key {
+        " " => "Space".into(),
+        "Backspace" => "Delete".into(),
+        _ => match key.strip_prefix("Arrow") {
+            Some(way) => way.to_string(),
+            None if key.chars().count() == 1 => key.to_uppercase(),
+            None => key.to_string(),
+        },
+    };
+    let sign = name.chars().count() == 1 && !name.chars().all(char::is_alphanumeric);
+    chord_of(&name, ctrl, alt, shift && !sign)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn lists_agree() {
+        let mut seen = BTreeSet::new();
+        for c in all() {
+            assert!(seen.insert(c.id), "{} is listed twice", c.id);
+            for k in c.usual.iter().chain(c.premiere) {
+                assert_eq!(&tidy(k), k, "{}", c.id);
+            }
+        }
+        for id in MENUS.iter().flat_map(|(_, list)| list.iter()).filter(|id| **id != "-") {
+            assert!(find(id).is_some(), "{id} is in a menu but not in the list");
+        }
+    }
+
+    #[test]
+    fn no_key_does_two_things() {
+        for set in ["", "premiere"] {
+            let map = Keymap { set: set.into(), ..Default::default() };
+            for c in all() {
+                assert_eq!(map.shown(c.id), map.keys(c), "{} in {set:?}", c.id);
+            }
+        }
+    }
+
+    #[test]
+    fn sets_and_own_keys() {
+        let mut map = Keymap::default();
+        assert_eq!(map.command("S"), Some("split"));
+        assert_eq!(map.tip("Undo last edit", "undo"), "Undo last edit (Ctrl+Z)");
+        map.set = "premiere".into();
+        assert_eq!(map.command("S"), Some("snap"));
+        assert_eq!(map.command("Ctrl K"), Some("split"));
+        map.own.insert("split".into(), "shift+s, S".into());
+        assert_eq!(map.command("S"), Some("split"));
+        assert_eq!(map.command("Shift S"), Some("split"));
+        assert_eq!(map.command("Ctrl K"), None);
+        assert!(map.shown("snap").is_empty(), "its key was taken");
+        map.own.insert("split".into(), String::new());
+        assert_eq!(map.command("S"), Some("snap"));
+        assert_eq!(map.tip("Split", "split"), "Split");
+    }
+
+    #[test]
+    fn events_become_chords() {
+        assert_eq!(chord("k", true, false, true), "Ctrl Shift K");
+        assert_eq!(chord("?", false, false, true), "?");
+        assert_eq!(chord("ArrowLeft", false, false, true), "Shift Left");
+        assert_eq!(chord("Backspace", false, false, false), "Delete");
+        assert_eq!(chord("1", false, true, false), "Alt 1");
+        assert_eq!(tidy("ctrl++"), "Ctrl +");
+        assert_eq!(tidy("+"), "+");
+        assert_eq!(tidy("shift+delete"), "Shift Delete");
+    }
+}

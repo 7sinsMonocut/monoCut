@@ -54,6 +54,11 @@ pub enum DragMode {
     Out,
     Roll,
     Slip,
+    /// Change the speed by dragging an end.
+    Stretch,
+    StretchIn,
+    /// Move everything from here on.
+    Push,
 }
 
 pub struct Drag {
@@ -67,6 +72,8 @@ pub struct Drag {
     /// The dragged layer as it was before the drag.
     pub(crate) item: Option<LayerItem>,
     pub drop: Option<usize>,
+    /// Layers that move along in `DragMode::Push`, with their first start.
+    pub(crate) rest: Vec<(String, u64)>,
 }
 
 /// Everything one undo step restores.
@@ -184,6 +191,10 @@ pub enum Msg {
     ReplaceTextAll,
     ExportSubtitles(String),
     Grab(Target, DragMode, f64, f64),
+    /// Cut at a screen position, through every track when true.
+    Razor(Target, f64, bool),
+    Tool(&'static str),
+    Bar(Option<&'static str>),
     PointerMove(f64, f64),
     PointerUp,
     /// The pointer went down anywhere, or was let go.
@@ -218,6 +229,10 @@ pub struct App {
     pub notice: String,
     pub shelf: &'static str,
     pub menu: Option<(f64, f64)>,
+    /// The open menu of the menu bar.
+    pub bar: Option<&'static str>,
+    /// What a press on the timeline does.
+    pub tool: &'static str,
     pub locals: Vec<LocalProject>,
     pub scroll: NodeRef,
     /// Fit the whole edit until someone zooms.
@@ -321,6 +336,11 @@ fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
 }
 
+thread_local! {
+    /// The keys in use, for the listener that has to decide at once.
+    static KEYS: std::cell::RefCell<crate::keys::Keymap> = Default::default();
+}
+
 fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
     if e.key() == "Escape" {
         return Some(Msg::Cmd("escape"));
@@ -336,70 +356,43 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
         .query_selector("[role=dialog],dialog[open]")
         .ok()?
         .is_some();
-    if typing || covered || e.alt_key() {
+    if typing || covered {
         return None;
     }
     let slider = tag == "INPUT" && kind == "range" && element.class_name() != "scrub";
-    let key = e.key().to_lowercase();
-    if e.ctrl_key() || e.meta_key() {
-        return Some(match key.as_str() {
-            "z" if !e.shift_key() => Msg::Undo,
-            "z" | "y" => Msg::Redo,
-            "c" if e.shift_key() => Msg::Cmd("copy-look"),
-            "v" if e.shift_key() => Msg::Cmd("paste-look"),
-            "c" => Msg::Cmd("copy"),
-            "x" => Msg::Cmd("cut"),
-            "v" => Msg::Cmd("paste"),
-            "d" => Msg::Cmd("duplicate"),
-            "s" => Msg::SaveProject,
-            "b" => Msg::Cmd("split"),
-            "k" => Msg::Cmd("palette"),
-            _ => return None,
-        });
+    if slider && (e.key().starts_with("Arrow") || matches!(e.key().as_str(), "Home" | "End")) {
+        return None;
     }
-    Some(match key.as_str() {
-        " " => Msg::Play,
-        "arrowleft" if !slider => {
-            if e.shift_key() {
-                Msg::Step(-1)
-            } else {
-                Msg::FrameStep(-1)
-            }
-        }
-        "arrowright" if !slider => {
-            if e.shift_key() {
-                Msg::Step(1)
-            } else {
-                Msg::FrameStep(1)
-            }
-        }
-        "arrowup" if !slider => Msg::Cmd("prev-edit"),
-        "arrowdown" if !slider => Msg::Cmd("next-edit"),
-        "home" if !slider => Msg::Seek(0),
-        "end" if !slider => Msg::Seek(u64::MAX),
-        "j" => Msg::Cmd("shuttle-back"),
-        "k" => Msg::Cmd("shuttle-stop"),
-        "l" => Msg::Cmd("shuttle-on"),
-        "s" => Msg::Cmd("split"),
-        "q" => Msg::Cmd("trim-start"),
-        "w" => Msg::Cmd("trim-end"),
-        "i" => Msg::Cmd("in"),
-        "o" => Msg::Cmd("out"),
-        "x" => Msg::Cmd("clear-range"),
-        "m" => Msg::ToggleMarker,
-        "f" => Msg::Cmd("fullscreen"),
-        "t" => Msg::Cmd("add-title"),
-        "n" => Msg::ToggleSnap,
-        "z" if e.shift_key() => Msg::Cmd("fit"),
-        "=" | "+" => Msg::Cmd("zoom-in"),
-        "-" => Msg::Cmd("zoom-out"),
-        "?" => Msg::Panel(Some(Panel::Keys)),
-        "," => Msg::FrameStep(-1),
-        "." => Msg::FrameStep(1),
-        "delete" | "backspace" if e.shift_key() => Msg::Cmd("lift"),
-        "delete" | "backspace" => Msg::Cmd("delete"),
-        _ => return None,
-    })
+    let chord = crate::keys::chord(&e.key(), e.ctrl_key() || e.meta_key(), e.alt_key(), e.shift_key());
+    KEYS.with(|k| k.borrow().command(&chord)).map(message)
+}
+
+/// The message behind a command of [`crate::keys`].
+pub fn message(id: &'static str) -> Msg {
+    match id {
+        "play" => Msg::Play,
+        "undo" => Msg::Undo,
+        "redo" => Msg::Redo,
+        "start" => Msg::Seek(0),
+        "end" => Msg::Seek(u64::MAX),
+        "frame-back" => Msg::FrameStep(-1),
+        "frame-next" => Msg::FrameStep(1),
+        "step-back" => Msg::Step(-1),
+        "step-next" => Msg::Step(1),
+        "marker" => Msg::ToggleMarker,
+        "snap" => Msg::ToggleSnap,
+        "save" => Msg::SaveProject,
+        "home" => Msg::ProjectHome,
+        "studio" => Msg::Studio,
+        "keys" => Msg::Panel(Some(Panel::Keys)),
+        "captions" => Msg::Panel(Some(Panel::Text)),
+        "agent" => Msg::Panel(Some(Panel::Agent)),
+        "pages" => Msg::Panel(Some(Panel::Manga)),
+        "export" => Msg::Panel(Some(Panel::Export)),
+        "add-video-track" => Msg::AddTimelineTrack("video"),
+        "add-audio-track" => Msg::AddTimelineTrack("audio"),
+        _ => Msg::Cmd(id),
+    }
 }
 
 fn clock() -> f64 {
@@ -585,8 +578,9 @@ impl App {
     fn payload(&self) -> serde_json::Value {
         let mut export_settings = serde_json::to_value(&self.settings).unwrap_or_default();
         if let Some(settings) = export_settings.as_object_mut() {
-            settings.remove("plugins");
-            settings.remove("colors");
+            for name in crate::settings::DEVICE {
+                settings.remove(*name);
+            }
         }
         serde_json::json!({
             "title": self.title,
@@ -864,6 +858,8 @@ impl Component for App {
             notice: String::new(),
             shelf: "Media",
             menu: None,
+            bar: None,
+            tool: "select",
             locals: vec![],
             scroll: NodeRef::default(),
             fitted: true,
@@ -930,7 +926,7 @@ impl Component for App {
         use Msg::*;
         // Playback, scrolling and scrubbing never change the document.
         let passive = match &msg {
-            PointerMove(..) | Press(_) | Seek(_) | Menu(_) | Shelf(_)
+            PointerMove(..) | Press(_) | Seek(_) | Menu(_) | Shelf(_) | Tool(_) | Bar(_)
             | Step(_) | FrameStep(_) | Play | Locals(_) | Grab(..) => true,
             Host(m) => ["tick", "ended", "notice", "error", "seek", "select", "wheel", "refit", "scrolled"]
                 .iter()
@@ -968,6 +964,7 @@ impl Component for App {
             let start = serde_json::json!({"now": self.settings, "usual": usual_settings(), "plugins": plugins});
             crate::browser::action("settings-start", &start.to_string());
         }
+        KEYS.with(|k| *k.borrow_mut() = self.settings.keymap());
         if self.home {
             return;
         }
@@ -1098,7 +1095,7 @@ impl App {
                     | Reset
                     | Error(_)
                     | Host(_)
-                    | Cmd("check")
+                    | Cmd("check" | "escape")
                     | PointerUp
                     | Press(_)
                     | SyncProject
@@ -1609,6 +1606,17 @@ impl App {
                 return true;
             }
             Grab(target, mode, x, y) => return self.grab(target, mode, x, y),
+            Razor(target, x, every) => self.razor(target, x, every),
+            Tool(name) => {
+                let changed = self.tool != name;
+                self.tool = name;
+                return changed;
+            }
+            Bar(name) => {
+                let changed = self.bar != name;
+                self.bar = name;
+                return changed;
+            }
             PointerMove(x, y) => return self.drag_to(x, y),
             PointerUp => return self.drop_item(),
             Press(down) => {
@@ -2596,13 +2604,11 @@ impl App {
                 self.text_cues = opened.project.text_cues;
                 self.markers = opened.markers;
                 self.markers.sort_by_key(|m| m.at_ms);
-                if let Ok(mut s) =
+                if let Ok(s) =
                     serde_json::from_value::<Settings>(opened.project.export_settings)
                 {
                     if s.valid() {
-                        s.plugins = self.settings.plugins.clone();
-                        s.colors = self.settings.colors.clone();
-                        self.settings = s;
+                        self.settings = s.on_device(&self.settings);
                     }
                 }
                 self.loading = false;

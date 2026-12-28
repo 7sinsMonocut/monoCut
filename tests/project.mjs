@@ -27,7 +27,7 @@ await run(async (t, page) => {
   await t.seek(500)
   assert.ok(Math.min(...(await t.color(0.25, 0.5))) > 200, 'circle kept its place after reopening')
   assert.ok((await t.color(0.8, 0.2))[0] > 200, 'media works after reopening')
-  await t.click('Projects')
+  await t.menu('File', 'Back to your projects')
   await page.getByTitle('Remove from this device').click()
   await page.waitForFunction(() => !document.querySelector('.recent-project'))
   console.log('Autosave, reload, reopen, layer undo and removal')

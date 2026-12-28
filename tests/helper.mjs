@@ -40,6 +40,10 @@ export async function run(work, { viewport = { width: 1440, height: 860 }, start
 
 function tools(page, dir) {
   const t = {
+    async menu(bar, item) {
+      await page.locator('.menu-bar').getByRole('menuitem', { name: bar, exact: true }).click()
+      await page.locator('.drop-menu button', { hasText: item }).click()
+    },
     click: (name) => page.getByRole('button', { name, exact: true }).first().click(),
     /** Solid color clip with a tone, or silent when `tone` is 0. */
     video(name, color, { tone = 440, d = 2, s = '320x180', r = 24 } = {}) {

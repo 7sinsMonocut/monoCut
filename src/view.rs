@@ -23,9 +23,20 @@ fn image_files(list: Option<FileList>) -> Msg {
     }))
 }
 
-pub fn tool(title: &'static str, glyph: &str, disabled: bool, onclick: Callback<MouseEvent>) -> Html {
-    html! {<button class="icon" {title} aria-label={title} {disabled} {onclick}>{icon(glyph)}</button>}
+pub fn tool(title: impl Into<AttrValue>, glyph: &str, disabled: bool, onclick: Callback<MouseEvent>) -> Html {
+    let title = title.into();
+    html! {<button class="icon" title={title.clone()} aria-label={title} {disabled} {onclick}>{icon(glyph)}</button>}
 }
+
+/// Arrangements of the panels: command, name, shelf to open. The stylesheet holds the sizes.
+pub const SPACES: &[(&str, &str, &str)] = &[
+    ("space-edit", "Editing", ""),
+    ("space-color", "Color", ""),
+    ("space-effects", "Effects", "Effects"),
+    ("space-audio", "Audio", "Audio"),
+    ("space-text", "Text", "Text"),
+    ("space-review", "Review", ""),
+];
 
 pub const SHELVES: &[(&str, &str)] = &[
     ("Media", "media"),
@@ -48,32 +59,14 @@ const FRAME_NAMES: &[(&str, &str)] = &[
     ("21:9", "21:9 cinema"),
 ];
 
-const KEYS: &[(&str, &str)] = &[
-    ("Space", "Play or pause"),
-    ("J  K  L", "Play backwards, stop, play forwards. Press again to go faster"),
-    ("← →", "One frame back or forward"),
-    ("Shift ← →", "One step back or forward"),
-    ("↑ ↓", "Previous or next cut"),
-    ("Home  End", "Go to the start or the end"),
-    ("S", "Split at the playhead"),
-    ("Q  W", "Trim the start or the end to the playhead"),
-    ("I  O  X", "Mark in, mark out, clear the marks"),
-    ("Delete", "Delete the selected item"),
-    ("Shift Delete", "Delete it but leave the other tracks in place"),
-    ("Ctrl C  X  V  D", "Copy, cut, paste, duplicate"),
-    ("Ctrl Shift C  V", "Copy or paste effects"),
-    ("Ctrl Z  Ctrl Shift Z", "Undo or redo"),
-    ("T", "Add a title at the playhead"),
-    ("M", "Add or remove a marker"),
-    ("N", "Snapping on or off"),
-    ("+  −  Shift Z", "Zoom the timeline in, out, or to fit"),
+/// What the mouse does on the timeline, for the help window.
+const MOUSE: &[(&str, &str)] = &[
     ("Ctrl wheel", "Zoom the timeline at the pointer"),
     ("Alt drag a clip", "Slide the footage inside the clip"),
     ("Ctrl drag a clip's end", "Move the cut between two clips"),
-    ("Esc", "Select nothing, to change the whole video"),
-    ("F", "Full-screen preview"),
-    ("Ctrl K", "Find any command"),
-    ("Ctrl S", "Save a project file"),
+    ("Shift click with the razor", "Cut every track"),
+    ("Drag a panel border", "Change the size of the panels, double-click to reset"),
+    ("Esc", "Back to the selection tool, then select nothing to change the whole video"),
 ];
 
 impl App {
@@ -149,8 +142,10 @@ impl App {
         let mut looping = self.settings.clone();
         looping.repeat = !looping.repeat;
         let (w, h) = self.size();
+        let map = self.settings.keymap();
+        let tip = |text: &str, id: &str| map.tip(text, id);
         html! {
-        <main class="editor" data-colors={self.settings.colors.clone()} ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
+        <main class="editor" data-colors={self.settings.colors.clone()} data-space={self.settings.workspace.clone()} ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
             <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.ttf,.otf,.woff,.woff2" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
@@ -175,29 +170,16 @@ impl App {
                 <button class="brand" title="Back to your projects" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true">
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
                 </svg><strong>{"monoCut"}</strong></button>
+                {self.menu_bar(ctx)}
+                <nav class="spaces" aria-label="Workspaces">{for SPACES.iter().map(|(name,label,_)| {
+                    let on = if *name=="space-edit" {self.settings.workspace.is_empty()} else {self.settings.workspace==name[6..]};
+                    html!{<button title={tip(&format!("{label} workspace"),name)} aria-pressed={on.to_string()} onclick={link.callback(move |_|Msg::Cmd(name))}>{*label}</button>}
+                })}</nav>
                 <label class="title"><input aria-label="Project name" maxlength="64" value={self.title.clone()} onchange={link.callback(|e:Event|Msg::Title(e.target_unchecked_into::<HtmlInputElement>().value()))}/>{icon("pencil")}</label>
-                <nav class="header-group header-files" aria-label="Project">
-                    <button class="text project-action" title="Return to the project manager" disabled={self.loading} onclick={link.callback(|_|Msg::ProjectHome)}>{"Projects"}</button>
-                    <button class="text project-action" title="Open a .monocut project file" disabled={self.loading} onclick={{
-                    let picker=self.project_picker.clone();Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click())
-                    }}>{"Open"}</button>
-                    <button class="text project-action" title="Save this edit as a portable .monocut project file (Ctrl+S)" disabled={self.loading} onclick={link.callback(|_|Msg::SaveProject)}>{"Save"}</button>
-                </nav>
-                <div class="space"/>
                 <nav class="header-group header-tools" aria-label="Editing tools">
-                    {tool("Undo last edit (Ctrl+Z)","undo",!self.history.can_undo(),link.callback(|_|Msg::Undo))}
-                    {tool("Redo edit (Ctrl+Shift+Z)","redo",!self.history.can_redo(),link.callback(|_|Msg::Redo))}
-                    <i class="divider"/>
-                    if self.settings.plugin_enabled("agent-control") && crate::plugins::find("agent-control").is_some_and(|p|p.compatible()) {
-                        <button class="text project-action" title="Open local AI edit controls" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Agent)))}>{"Agent"}</button>
-                    }
-                    <button class="text project-action" title="Edit titles and subtitles" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Text)))}>{"Captions"}</button>
-                    if self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p|p.compatible()) {
-                        <button class="text project-action" title="Open the optional page and panel workflow" disabled={self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Manga)))}>{"Pages"}</button>
-                    }
-                    <button class="text project-action" title="Speech tools, recipes, caption styles and the full layer list" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
-                    {tool("Find a command (Ctrl+K)","search",false,link.callback(|_|Msg::Cmd("palette")))}
-                    {tool("Keyboard shortcuts (?)","keys",false,link.callback(|_|Msg::Panel(Some(Panel::Keys))))}
+                    {tool(tip("Undo last edit","undo"),"undo",!self.history.can_undo(),link.callback(|_|Msg::Undo))}
+                    {tool(tip("Redo edit","redo"),"redo",!self.history.can_redo(),link.callback(|_|Msg::Redo))}
+                    {tool(tip("Find a command","palette"),"search",false,link.callback(|_|Msg::Cmd("palette")))}
                     {tool("Settings","settings",self.loading,link.callback(|_|Msg::Cmd("settings")))}
                 </nav>
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
@@ -207,6 +189,7 @@ impl App {
                     <nav class="shelf-tabs">{for SHELVES.iter().map(|(name,glyph)| html!{
                         <button aria-pressed={(self.shelf==*name).to_string()} onclick={link.callback(move |_|Msg::Shelf(name))}>{icon(glyph)}<span>{*name}</span></button>
                     })}</nav>
+                    <header class="panel-title" key="title"><h2>{if self.shelf=="Media" {"Project media"} else {self.shelf}}</h2></header>
                     if self.shelf=="Media" {
                     <div class="shelf-body" key="media">
                         <button class="primary wide" disabled={self.loading} onclick={pick.clone()}>{icon("add")}{if self.loading {"Opening media…"} else {"Import"}}</button>
@@ -232,7 +215,11 @@ impl App {
                         <div class="shelf-body" id="shelf" key="tools"/>
                     }
                 </aside>
+                <i class="splitter" data-size="left" aria-hidden="true"/>
                 <section class="monitor" aria-label="Preview">
+                    <header class="panel-title"><h2>{"Program"}</h2><small>{&self.title}</small><span class="space"/>
+                        if !empty {<small>{format!("{w} × {h}  ·  {} fps",self.settings.effective().fps)}</small>}
+                    </header>
                     <div class="stage" id="stage" style={format!("--ratio:{}",w as f64/h as f64)}>
                         <canvas id="monitor" aria-label="Video preview"/>
                         <div id="gizmo"/>
@@ -252,11 +239,15 @@ impl App {
                     <div class="transport">
                         <div class="clock">{time(track.position)}<span>{format!(" / {}",time(self.duration()))}</span></div>
                         <div class="controls">
+                        {tool(tip("Mark in","in"),"mark-in",empty,link.callback(|_|Msg::Cmd("in")))}
+                        {tool(tip("Mark out","out"),"mark-out",empty,link.callback(|_|Msg::Cmd("out")))}
                         {tool("Go to start (Home)","first",empty,link.callback(|_|Msg::Seek(0)))}
-                        {tool("Previous frame (,)","left",empty,link.callback(|_|Msg::FrameStep(-1)))}
+                        {tool("Previous frame (,)","frame-back",empty,link.callback(|_|Msg::FrameStep(-1)))}
                         <button class="play" title="Play or pause (Space)" aria-label={if self.playing {"Pause"}else{"Play"}} disabled={empty} onclick={link.callback(|_|Msg::Play)}>{icon(if self.playing{"pause"}else{"play"})}</button>
-                        {tool("Next frame (.)","right",empty,link.callback(|_|Msg::FrameStep(1)))}
+                        {tool("Next frame (.)","frame-next",empty,link.callback(|_|Msg::FrameStep(1)))}
                         {tool("Go to end (End)","last",empty,link.callback(|_|Msg::Seek(u64::MAX)))}
+                        {tool(tip("Next cut","next-edit"),"next-cut",empty,link.callback(|_|Msg::Cmd("next-edit")))}
+                        {tool(tip("Add marker here","marker"),"marker",empty,link.callback(|_|Msg::ToggleMarker))}
                         </div>
                         <div class="transport-end">
                             if self.rate != 1. {<small>{format!("{}×",self.rate)}</small>}
@@ -267,14 +258,57 @@ impl App {
                         </div>
                     </div>
                 </section>
-                <aside class="inspector" id="inspector" aria-label="Inspector"/>
+                <i class="splitter" data-size="right" aria-hidden="true"/>
+                <aside class="controls-panel" aria-label="Effect controls">
+                    <header class="panel-title"><h2>{"Effect controls"}</h2></header>
+                    <div class="inspector" id="inspector"/>
+                </aside>
             </div>
+            <i class="splitter across" data-size="bottom" aria-hidden="true"/>
             {self.timeline(ctx)}
             if let Some(at)=self.menu {{self.context_menu(ctx,at)}}
             if let Some(panel)=self.panel {{self.dialog(ctx,panel)}}
             else if !self.error.is_empty() {<div class="toast" role="alert">{&self.error}{tool("Dismiss","close",false,link.callback(|_|Msg::Error(String::new())))}</div>}
             else if !self.notice.is_empty() {<div class="toast calm" role="status">{&self.notice}</div>}
         </main>
+        }
+    }
+
+    /// File, Edit, Clip and so on, built from the command list.
+    fn menu_bar(&self, ctx: &Context<Self>) -> Html {
+        let link = ctx.link();
+        let map = self.settings.keymap();
+        let allowed = |id: &str| match id {
+            "agent" => self.settings.plugin_enabled("agent-control") && crate::plugins::find("agent-control").is_some_and(|p| p.compatible()),
+            "pages" => self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p| p.compatible()),
+            _ => true,
+        };
+        let checked = |id: &str| match id {
+            "snap" => Some(self.snap),
+            "ripple" => Some(self.ripple),
+            "space-edit" => Some(self.settings.workspace.is_empty()),
+            _ => SPACES.iter().find(|s| s.0 == id).map(|s| self.settings.workspace == s.0[6..]),
+        };
+        html! {
+            <nav class="menu-bar" role="menubar" aria-label="Menus">
+                if self.bar.is_some() {<div class="menu-back" onpointerdown={link.callback(|_:PointerEvent|Msg::Bar(None))}/>}
+                {for crate::keys::MENUS.iter().map(|(name, list)| {
+                    let open = self.bar == Some(*name);
+                    let other = self.bar.is_some() && !open;
+                    html!{<div class="menu-place" key={*name}>
+                        <button role="menuitem" aria-haspopup="menu" aria-expanded={open.to_string()} disabled={self.loading}
+                            onclick={link.callback(move |_|Msg::Bar((!open).then_some(*name)))}
+                            onpointerenter={link.batch_callback(move |e:PointerEvent|(other && e.pointer_type()=="mouse").then_some(Msg::Bar(Some(*name))))}>{*name}</button>
+                        if open {<div class="menu drop-menu" role="menu" aria-label={*name}>{for list.iter().filter(|id|allowed(id)).map(|id| {
+                            let Some(c) = crate::keys::find(id) else { return html!{<hr/>} };
+                            let mark = checked(id);
+                            html!{<button role={if mark.is_some() {"menuitemcheckbox"} else {"menuitem"}} aria-checked={mark.map(|m|m.to_string())}
+                                onclick={link.batch_callback(move |_|vec![Msg::Bar(None),crate::app::message(c.id)])}>
+                                <span>{c.label}</span><kbd>{map.shown(c.id).into_iter().next().unwrap_or_default()}</kbd></button>}
+                        })}</div>}
+                    </div>}
+                })}
+            </nav>
         }
     }
 
@@ -324,7 +358,19 @@ impl App {
                 if !self.error.is_empty(){<p role="alert">{&self.error}</p>}
             }
             if panel==Panel::Keys {
-                <div class="keys">{for KEYS.iter().map(|(key,what)| html!{<div><kbd>{*key}</kbd><span>{*what}</span></div>})}</div>
+                <label>{"Key set"}<select onchange={{let now=self.settings.clone();link.callback(move |e:Event|{let mut next=now.clone();next.keys=e.target_unchecked_into::<HtmlSelectElement>().value();Msg::Config(next)})}}>
+                    <option value="" selected={self.settings.keys!="premiere"}>{"monoCut"}</option>
+                    <option value="premiere" selected={self.settings.keys=="premiere"}>{"Premiere Pro"}</option>
+                </select></label>
+                <div class="keys">{for crate::keys::COMMANDS.iter().map(|(name,list)| {
+                    let map=self.settings.keymap();
+                    let rows:Vec<_>=list.iter().map(|c|(map.shown(c.id).join("   "),c.label)).filter(|r|!r.0.is_empty()).collect();
+                    if rows.is_empty() {return html!{}}
+                    html!{<><h3>{*name}</h3>{for rows.into_iter().map(|(key,what)| html!{<div><kbd>{key}</kbd><span>{what}</span></div>})}</>}
+                })}
+                <h3>{"Mouse"}</h3>{for MOUSE.iter().map(|(key,what)| html!{<div><kbd>{*key}</kbd><span>{*what}</span></div>})}
+                </div>
+                <p>{"Your own keys go into the settings as JSON, for example \"keyboard.custom\": { \"split\": \"S, Ctrl B\" }."}</p>
             } else if panel==Panel::Text {
                 <p>{"Add a title or subtitle at the playhead. Import timed SRT/WebVTT, or import a TXT script as three-second draft cues and adjust the timing."}</p>
                 <label>{"Type"}<select value={self.draft_kind.clone()} onchange={link.callback(|e:Event|Msg::DraftKind(e.target_unchecked_into::<HtmlSelectElement>().value()))}>

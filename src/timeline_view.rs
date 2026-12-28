@@ -21,21 +21,63 @@ const STEPS: &[u64] = &[
     1_800_000, 3_600_000,
 ];
 
-fn grab(ctx: &Context<App>, target: Target, mode: DragMode, chosen: bool) -> Callback<PointerEvent> {
+/// Command, icon and name of the tools beside the timeline.
+pub const TOOLS: &[(&str, &str, &str)] = &[
+    ("tool-select", "pointer", "Selection"),
+    ("tool-push", "push", "Track select: move everything from here on"),
+    ("tool-stretch", "stretch", "Rate stretch: drag an end to change the speed"),
+    ("tool-razor", "razor", "Razor: click to cut, Shift for every track"),
+    ("tool-slip", "slip", "Slip: move the footage inside a clip"),
+    ("tool-roll", "roll", "Rolling edit: move the cut between two clips"),
+];
+/// Colors a person can give an item. The values are in the stylesheet.
+const LABELS: &[(&str, &str, &str)] = &[
+    ("label-", "", "Usual color"),
+    ("label-iris", "iris", "Iris"),
+    ("label-cerulean", "cerulean", "Cerulean"),
+    ("label-violet", "violet", "Violet"),
+    ("label-lavender", "lavender", "Lavender"),
+    ("label-rose", "rose", "Rose"),
+    ("label-mango", "mango", "Mango"),
+    ("label-yellow", "yellow", "Yellow"),
+    ("label-caribbean", "caribbean", "Caribbean"),
+    ("label-forest", "forest", "Forest"),
+    ("label-gray", "gray", "Gray"),
+];
+fn label(look: &serde_json::Value) -> Option<String> {
+    look["s"]["label"].as_str().filter(|l| !l.is_empty()).map(|l| format!("label-{l}"))
+}
+
+fn grab(ctx: &Context<App>, tool: &'static str, target: Target, mode: DragMode, chosen: bool) -> Callback<PointerEvent> {
     let link = ctx.link().clone();
     Callback::from(move |e: PointerEvent| {
         if e.button() != 0 {
             return;
         }
         e.stop_propagation();
+        let (x, y) = (e.client_x() as f64, e.client_y() as f64);
+        let text = matches!(target, Target::Cue(_));
+        let mut target = target.clone();
         // Alt slides the footage inside its place, Ctrl on an edge moves the cut.
-        let mode = match (&target, mode) {
-            (Target::Clip(_), DragMode::Move) if e.alt_key() => DragMode::Slip,
-            (Target::Clip(_), DragMode::Out) if e.ctrl_key() || e.meta_key() => DragMode::Roll,
+        let mode = match (&target, mode, tool) {
+            (_, _, "razor") => {
+                link.send_message(Msg::Razor(target, x, e.shift_key()));
+                return;
+            }
+            (_, _, "push") => DragMode::Push,
+            (_, DragMode::Out, "stretch") if !text => DragMode::Stretch,
+            (_, DragMode::In, "stretch") if !text => DragMode::StretchIn,
+            (_, DragMode::Move, "slip") if !text => DragMode::Slip,
+            (Target::Clip(_), DragMode::Out, "roll") => DragMode::Roll,
+            (Target::Clip(i), DragMode::In, "roll") if *i > 0 => {
+                target = Target::Clip(i - 1);
+                DragMode::Roll
+            }
+            (Target::Clip(_), DragMode::Move, _) if e.alt_key() => DragMode::Slip,
+            (Target::Clip(_), DragMode::Out, _) if e.ctrl_key() || e.meta_key() => DragMode::Roll,
             _ => mode,
         };
-        let (x, y) = (e.client_x() as f64, e.client_y() as f64);
-        link.send_message(Msg::Grab(target.clone(), mode, x, y));
+        link.send_message(Msg::Grab(target, mode, x, y));
         // On touch screens the first press selects, so swiping still scrolls.
         if e.pointer_type() == "touch" && mode == DragMode::Move && !chosen {
             link.send_message(Msg::PointerUp);
@@ -122,6 +164,9 @@ impl App {
         let width = px(total.max(5000)) + 160.;
         let cmd = |name: &'static str| link.callback(move |_: MouseEvent| Msg::Cmd(name));
 
+        let map = self.settings.keymap();
+        let tip = |text: &str, id: &str| map.tip(text, id);
+
         let step = STEPS
             .iter()
             .copied()
@@ -162,7 +207,12 @@ impl App {
             </div>}
         };
         let lane_ref = self.timeline_track.clone();
+        let razor = self.tool == "razor";
         let seek_empty = link.batch_callback(move |e: MouseEvent| -> Vec<Msg> {
+            // The clip under a cut is a new element, so the click lands on the lane.
+            if razor {
+                return vec![];
+            }
             let lane = e.target_dyn_into::<HtmlElement>();
             if !lane.is_some_and(|l| l.class_list().contains("mt-lane")) {
                 return vec![];
@@ -195,39 +245,46 @@ impl App {
         let drop_at = self.drag.as_ref().filter(|d| d.moving).and_then(|d| d.drop).map(|i| track.offset(i));
         let range = self.range_ms();
         html! {
-        <section class="timeline" aria-label="Timeline">
+        <section class="timeline" aria-label="Timeline" data-tool={self.tool}>
             <div class="bar tools">
-                <button title="Split at playhead (S)" disabled={empty} onclick={cmd("split")}>{icon("cut")}<span>{"Split"}</span></button>
-                {tool("Delete selected (Delete)","delete",nothing,cmd("delete"))}
-                {tool("Duplicate (Ctrl+D)","copy",nothing,cmd("duplicate"))}
+                <button title={tip("Split at playhead","split")} disabled={empty} onclick={cmd("split")}>{icon("cut")}<span>{"Split"}</span></button>
+                {tool(tip("Delete selected","delete"),"delete",nothing,cmd("delete"))}
+                {tool(tip("Duplicate","duplicate"),"copy",nothing,cmd("duplicate"))}
                 {tool(if muted && has("clip") {"Unmute"} else {"Mute"},if muted && has("clip") {"mute"}else{"sound"},nothing||has("cue"),cmd("mute"))}
                 <i class="divider"/>
-                {tool("Trim start to playhead (Q)","trim-start",nothing,cmd("trim-start"))}
-                {tool("Trim end to playhead (W)","trim-end",nothing,cmd("trim-end"))}
+                {tool(tip("Trim start to playhead","trim-start"),"trim-start",nothing,cmd("trim-start"))}
+                {tool(tip("Trim end to playhead","trim-end"),"trim-end",nothing,cmd("trim-end"))}
                 {tool("Move clip earlier","left",!has("clip")||track.selected==0,cmd("move-left"))}
                 {tool("Move clip later","right",!has("clip")||track.selected+1>=track.clips.len(),cmd("move-right"))}
                 <i class="divider"/>
-                <button title="Add marker at playhead (M)" disabled={empty} onclick={link.callback(|_|Msg::ToggleMarker)}>{icon("marker")}<span>{"Marker"}</span></button>
-                <button title="Mark in (I)" disabled={empty} onclick={cmd("in")} aria-pressed={self.range.0.is_some().to_string()}>{"In"}</button>
-                <button title="Mark out (O)" disabled={empty} onclick={cmd("out")} aria-pressed={self.range.1.is_some().to_string()}>{"Out"}</button>
+                <button title={tip("Add marker at playhead","marker")} disabled={empty} onclick={link.callback(|_|Msg::ToggleMarker)}>{icon("marker")}<span>{"Marker"}</span></button>
+                <button title={tip("Mark in","in")} disabled={empty} onclick={cmd("in")} aria-pressed={self.range.0.is_some().to_string()}>{"In"}</button>
+                <button title={tip("Mark out","out")} disabled={empty} onclick={cmd("out")} aria-pressed={self.range.1.is_some().to_string()}>{"Out"}</button>
                 if self.range != (None, None) {
                     <button title="Cut the marked range out of the video" disabled={range.is_none()||track.clips.is_empty()} onclick={cmd("extract")}>{"Remove range"}</button>
-                    <button title="Clear in and out marks (X)" onclick={cmd("clear-range")}>{"Clear"}</button>
+                    <button title={tip("Clear in and out marks","clear-range")} onclick={cmd("clear-range")}>{"Clear"}</button>
                 }
                 <i class="divider"/>
-                <button title="Snap to clips, markers and text (N)" aria-pressed={self.snap.to_string()} onclick={link.callback(|_|Msg::ToggleSnap)}>{icon("magnet")}<span>{"Snap"}</span></button>
+                <button title={tip("Snap to clips, markers and text","snap")} aria-pressed={self.snap.to_string()} onclick={link.callback(|_|Msg::ToggleSnap)}>{icon("magnet")}<span>{"Snap"}</span></button>
                 <button title="Keep overlays, music and text attached to the footage while cutting" aria-pressed={self.ripple.to_string()} onclick={cmd("ripple")}>{icon("link")}<span>{"Follow cuts"}</span></button>
                 <div class="space"/>
                 <button title="Add video overlay track" onclick={link.callback(|_|Msg::AddTimelineTrack("video"))}>{"+V"}</button>
                 <button title="Add audio track" onclick={link.callback(|_|Msg::AddTimelineTrack("audio"))}>{"+A"}</button>
                 <i class="divider"/>
-                {tool("Zoom out (-)","minus",empty,cmd("zoom-out"))}
-                <button title="Fit the whole edit (Shift+Z)" aria-pressed={self.fitted.to_string()} onclick={cmd("fit")}>{"Fit"}</button>
-                {tool("Zoom in (+)","add",empty,cmd("zoom-in"))}
+                {tool(tip("Zoom out","zoom-out"),"minus",empty,cmd("zoom-out"))}
+                <button title={tip("Fit the whole edit","fit")} aria-pressed={self.fitted.to_string()} onclick={cmd("fit")}>{"Fit"}</button>
+                {tool(tip("Zoom in","zoom-in"),"add",empty,cmd("zoom-in"))}
             </div>
+            <div class="mt-body">
+            <nav class="tool-strip" aria-label="Timeline tools">{for TOOLS.iter().map(|(name,glyph,title)| {
+                let (id, title) = (&name[5..], tip(title, name));
+                html!{<button class="icon" title={title.clone()} aria-label={title} aria-pressed={(self.tool==id).to_string()} onclick={link.callback(move |_|Msg::Tool(id))}>{icon(glyph)}</button>}
+            })}
+                <button class="icon" title={tip("Type: add a title at the playhead","add-title")} aria-label="Type tool" onclick={cmd("add-title")}>{icon("text")}</button>
+            </nav>
             <div class="mt-wrap">
             <div class="mt-headers">
-                <div class="mt-ruler-spacer"/>
+                <div class="mt-ruler-spacer" title="Playhead">{time(track.position)}</div>
                 {for (2..=v_count).rev().map(|n| {
                     let tid = format!("V{n}");
                     let gone = (n > 2 && n == v_count && !used(&tid)).then_some("video");
@@ -277,20 +334,21 @@ impl App {
                         let target = Target::Cue(cue.id.clone());
                         let hidden = browser::cue_hidden(&cue.id) || flag("T1").hidden;
                         html!{
-                            <button key={cue.id.clone()} class={classes!("mt-bar", "mt-bar-text", hidden.then_some("hidden"))} aria-pressed={chosen.to_string()}
+                            <button key={cue.id.clone()} class={classes!("mt-bar", "mt-bar-text", label(&cue.look), hidden.then_some("hidden"))} aria-pressed={chosen.to_string()}
                                 style={format!("left:{:.1}px;width:{:.1}px;top:{}px",px(cue.start_ms),px(cue.end_ms-cue.start_ms).max(3.),3+26*row)}
                                 title={format!("{} · {}–{}", cue.text, time(cue.start_ms), time(cue.end_ms))}
-                                onpointerdown={grab(ctx,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}
+                                onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}
                                 ondblclick={link.callback(|_|Msg::Cmd("edit-text"))}>
-                                <i class="trim-handle trim-in" onpointerdown={grab(ctx,target.clone(),DragMode::In,true)}/>
+                                <i class="trim-handle trim-in" onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::In,true)}/>
                                 <span>{&cue.text}</span>
-                                <i class="trim-handle trim-out" onpointerdown={grab(ctx,target,DragMode::Out,true)}/>
+                                <i class="trim-handle trim-out" onpointerdown={grab(ctx,self.tool,target,DragMode::Out,true)}/>
                             </button>
                         }
                     })}
                 </div>
                 {for (1..=a_count).map(|n| html!{<div class="mt-lane mt-sound">{bars(&format!("A{n}"))}</div>})}
                 <div class="needle" style={format!("transform:translateX({:.1}px)",px(track.position))}/>
+            </div>
             </div>
             </div>
             </div>
@@ -315,14 +373,15 @@ impl App {
             let wave = (s.kind == "video").then(|| wave_style(&s.url, c.start, c.end, s.limit())).flatten();
             let trans = c.look["s"]["trans"].as_str().is_some_and(|t| !t.is_empty());
             let fx = c.look["v"].is_object() || c.look["k"].is_object() || c.look["c"].is_object();
+            let trans_width = px(c.look["v"]["transMs"].as_f64().unwrap_or(600.) as u64);
             let keys = if chosen { key_times(&c.look) } else { vec![] };
-            html! {<button key={c.id.clone()} class={classes!("clip",dragging.then_some("dragging"),c.muted.then_some("muted"))} aria-pressed={chosen.to_string()}
+            html! {<button key={c.id.clone()} class={classes!("clip",label(&c.look),dragging.then_some("dragging"),c.muted.then_some("muted"))} aria-pressed={chosen.to_string()}
                 title={format!("{} · {}",s.name,time(c.duration()))}
                 style={format!("left:{:.1}px;width:{:.1}px;--thumb:url('{}')",px(start),px(c.duration()).max(3.),s.thumb)}
-                onpointerdown={grab(ctx,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}>
+                onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}>
                 if let Some(style) = wave {<i class="wave" {style}/>}
-                if trans {<i class="trans-badge" title="Transition">{icon("transition")}</i>}
-                <span class="trim-handle trim-in" role="slider" aria-label={format!("Trim start of {}",s.name)} onpointerdown={grab(ctx,target.clone(),DragMode::In,true)}/>
+                if trans {<i class="trans-badge" title="Transition" style={format!("width:{trans_width:.1}px")}>{icon("transition")}</i>}
+                <span class="trim-handle trim-in" role="slider" aria-label={format!("Trim start of {}",s.name)} onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::In,true)}/>
                 <span class="clip-name">
                     if c.muted {{icon("mute")}}
                     if fx {<em>{"FX"}</em>}
@@ -332,7 +391,7 @@ impl App {
                 {for keys.into_iter().filter(|t| *t >= c.start && *t <= c.end).map(|t| html!{
                     <i class="key-dot" style={format!("left:{:.1}px",px(t - c.start) / c.speed)}/>
                 })}
-                <span class="trim-handle trim-out" role="slider" aria-label={format!("Trim end of {}",s.name)} onpointerdown={grab(ctx,target,DragMode::Out,true)}/>
+                <span class="trim-handle trim-out" role="slider" aria-label={format!("Trim end of {}",s.name)} onpointerdown={grab(ctx,self.tool,target,DragMode::Out,true)}/>
             </button>}
         }).collect()
     }
@@ -345,15 +404,15 @@ impl App {
         let wave = (t.kind == "audio").then(|| wave_style(&t.asset, t.from, t.to, t.limit)).flatten();
         let total = self.duration();
         html! {<button key={t.id.clone()} aria-pressed={chosen.to_string()}
-            class={classes!("mt-bar",(!t.shape.is_empty()).then_some("mt-bar-shape"),t.muted.then_some("muted"),t.solo.then_some("solo"),t.hidden.then_some("hidden"),t.locked.then_some("locked"),(t.end>total).then_some("clipped"))}
+            class={classes!("mt-bar",(!t.label.is_empty()).then(||format!("label-{}",t.label)),(!t.shape.is_empty()).then_some("mt-bar-shape"),t.muted.then_some("muted"),t.solo.then_some("solo"),t.hidden.then_some("hidden"),t.locked.then_some("locked"),(t.end>total).then_some("clipped"))}
             style={format!("left:{:.1}px;width:{:.1}px",px(t.start),px(t.end.saturating_sub(t.start)).max(3.))}
             title={format!("{} · {}–{}", t.name, time(t.start), time(t.end))}
-            onpointerdown={grab(ctx,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}>
+            onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::Move,chosen)} onclick={press(ctx,target.clone())} oncontextmenu={menu(ctx,target.clone())}>
             if let Some(style) = wave {<i class="wave" {style}/>}
-            <i class="trim-handle trim-in" onpointerdown={grab(ctx,target.clone(),DragMode::In,true)}/>
+            <i class="trim-handle trim-in" onpointerdown={grab(ctx,self.tool,target.clone(),DragMode::In,true)}/>
             <span>{&t.name}</span>
             if chosen {{for t.keys.iter().map(|k| html!{<i class="key-dot" style={format!("left:{:.1}px",px(*k))}/>})}}
-            <i class="trim-handle trim-out" onpointerdown={grab(ctx,target,DragMode::Out,true)}/>
+            <i class="trim-handle trim-out" onpointerdown={grab(ctx,self.tool,target,DragMode::Out,true)}/>
         </button>}
     }
 
@@ -361,7 +420,9 @@ impl App {
     pub fn context_menu(&self, ctx: &Context<Self>, at: (f64, f64)) -> Html {
         let link = ctx.link();
         let kind = self.selection_kind().0;
-        let item = |name: &'static str, label: &'static str, keys: &'static str| {
+        let map = self.settings.keymap();
+        let item = |name: &'static str, label: &'static str| {
+            let keys = map.shown(name).into_iter().next().unwrap_or_default();
             html! {<button role="menuitem" onclick={link.callback(move |_|Msg::Cmd(name))}><span>{label}</span><kbd>{keys}</kbd></button>}
         };
         let footage = kind == "clip"
@@ -369,39 +430,45 @@ impl App {
         html! {
             <div class="menu-back" onpointerdown={link.callback(|_:PointerEvent|Msg::Menu(None))} oncontextmenu={link.callback(|e:MouseEvent|{e.prevent_default();Msg::Menu(None)})}>
             <div class="menu" role="menu" style={format!("--x:{}px;--y:{}px",at.0,at.1)} onpointerdown={Callback::from(|e:PointerEvent|e.stop_propagation())}>
-                {item("split","Split at playhead","S")}
-                {item("trim-start","Trim start to playhead","Q")}
-                {item("trim-end","Trim end to playhead","W")}
+                {item("split","Split at playhead")}
+                {item("trim-start","Trim start to playhead")}
+                {item("trim-end","Trim end to playhead")}
                 <hr/>
-                {item("copy","Copy","Ctrl C")}
-                {item("cut","Cut","Ctrl X")}
-                {item("paste","Paste at playhead","Ctrl V")}
-                {item("duplicate","Duplicate","Ctrl D")}
+                {item("copy","Copy")}
+                {item("cut","Cut")}
+                {item("paste","Paste at playhead")}
+                {item("duplicate","Duplicate")}
                 <hr/>
-                {item("copy-look","Copy effects","Ctrl Shift C")}
-                {item("paste-look","Paste effects","Ctrl Shift V")}
+                {item("copy-look","Copy effects")}
+                {item("paste-look","Paste effects")}
                 if kind == "clip" {
-                    {item("paste-look-all","Paste effects on every clip","")}
+                    {item("paste-look-all","Paste effects on every clip")}
                     <hr/>
-                    {item("mute","Mute or unmute","")}
+                    {item("mute","Mute or unmute")}
                     if footage {
-                        {item("detach","Detach sound","")}
-                        {item("freeze","Freeze this frame","")}
-                        {item("reverse","Reverse clip","")}
-                        {item("silence","Remove silent parts","")}
-                        {item("scenes","Split at scene changes","")}
+                        {item("detach","Detach sound")}
+                        {item("freeze","Freeze this frame")}
+                        {item("reverse","Reverse clip")}
+                        {item("silence","Remove silent parts")}
+                        {item("scenes","Split at scene changes")}
                     }
-                    {item("lift-to-overlay","Move to overlay track","")}
+                    {item("lift-to-overlay","Move to overlay track")}
                 }
                 if kind == "layer" {
                     <hr/>
-                    {item("mute","Mute or unmute","")}
-                    {item("hide","Hide or show","")}
-                    {item("lock","Lock or unlock","")}
+                    {item("mute","Mute or unmute")}
+                    {item("hide","Hide or show")}
+                    {item("lock","Lock or unlock")}
+                }
+                if !kind.is_empty() {
+                    <hr/>
+                    <div class="labels" role="group" aria-label="Label color">{for LABELS.iter().map(|(name,color,title)| html!{
+                        <button role="menuitem" class={classes!("swatch",(!color.is_empty()).then(||name.to_string()))} title={*title} aria-label={*title} onclick={link.callback(move |_|Msg::Cmd(name))}/>
+                    })}</div>
                 }
                 <hr/>
-                {item("delete","Delete","Del")}
-                {item("lift","Delete, keep other tracks in place","Shift Del")}
+                {item("delete","Delete")}
+                {item("lift","Delete, keep other tracks in place")}
             </div></div>
         }
     }

@@ -2,12 +2,17 @@
 import { run, assert } from './helper.mjs'
 await run(async (t, page) => {
   await t.add(t.video('blue', 'blue', { d: 3 }), 1)
-  const agent = page.getByRole('button', { name: 'Agent', exact: true })
-  assert.equal(await agent.count(), 0)
+  const listed = async () => {
+    await page.locator('.menu-bar').getByRole('menuitem', { name: 'Create', exact: true }).click()
+    const n = await page.locator('.drop-menu button', { hasText: 'AI edit controls' }).count()
+    await page.keyboard.press('Escape')
+    return n
+  }
+  assert.equal(await listed(), 0)
   await t.click('Settings')
   await page.getByLabel(/Agent Control/).check()
   await t.click('Done')
-  await agent.click()
+  await t.menu('Create', 'AI edit controls')
   await t.click('Refresh edit context')
   const context = JSON.parse(await page.getByLabel('Edit context').inputValue())
   const batch = { apiVersion: 1, projectId: context.projectId, baseRevision: context.revision, requestId: 'smoke', commands: [{ op: 'setMute', clipId: context.clips[0].id, muted: true }] }
@@ -23,6 +28,6 @@ await run(async (t, page) => {
   await t.click('Settings')
   await page.getByLabel(/Agent Control/).uncheck()
   await t.click('Done')
-  assert.equal(await agent.count(), 0)
+  assert.equal(await listed(), 0)
   console.log('Agent permission, context, preview, apply and undo')
 })

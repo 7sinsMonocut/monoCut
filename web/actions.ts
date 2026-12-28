@@ -68,7 +68,7 @@ export function addLayer(fields: Partial<Layer>, position: number, length = 5000
   return layer
 }
 const handlers: Record<string, Handler> = {
-  palette: () => palette(),
+  palette: (c) => palette((c as unknown as { commands: Parameters<typeof palette>[0] }).commands),
   toast: () => {},
   async still() {
     save(await grab(), 'frame.png')

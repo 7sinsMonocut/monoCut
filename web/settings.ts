@@ -6,7 +6,8 @@ import { button, el } from './controls'
 import { sheet } from './jobs'
 import { connected, settingsFile } from './local'
 
-type Value = string | number | boolean
+type Value = string | number | boolean | Record<string, string>
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 export interface Setting {
   id: string
   group: string
@@ -24,7 +25,10 @@ export interface Setting {
 const pairs = (list: [Value, string][]) => () => list
 /** Feature modules add their settings here. */
 export const SETTINGS: Setting[] = [
-  { id: 'interface.colors', group: 'Interface', label: 'Interface colors', usual: '', editor: 'colors', options: pairs([['', 'Blue'], ['mono', 'Monochrome']]) },
+  { id: 'interface.colors', group: 'Interface', label: 'Interface colors', usual: '', editor: 'colors', options: pairs([['', 'Dark with blue'], ['mono', 'Monochrome']]) },
+  { id: 'interface.workspace', group: 'Interface', label: 'Workspace', note: 'How the panels are arranged.', usual: '', editor: 'workspace', options: pairs([['', 'Editing'], ['color', 'Color'], ['effects', 'Effects'], ['audio', 'Audio'], ['text', 'Text'], ['review', 'Review']]) },
+  { id: 'keyboard.set', group: 'Keyboard', label: 'Key set', note: 'The keys of Premiere Pro, or the ones of monoCut.', usual: '', editor: 'keys', options: pairs([['', 'monoCut'], ['premiere', 'Premiere Pro']]) },
+  { id: 'keyboard.custom', group: 'Keyboard', label: 'Your own keys', note: 'Written as JSON: { "split": "S, Ctrl B" }. An empty text takes the keys away.', usual: {}, editor: 'own_keys' },
   { id: 'interface.lowPower', group: 'Interface', label: 'Low power', note: 'Smaller previews and exports for slow computers.', usual: false, editor: 'eco' },
   { id: 'project.frame', group: 'Projects', label: 'Frame shape', usual: 'source', editor: 'frame', options: pairs([['source', 'Same as first clip'], ['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square'], ['4:5', '4:5 portrait'], ['4:3', '4:3 classic'], ['21:9', '21:9 cinema']]) },
   { id: 'project.autosave', group: 'Projects', label: 'Autosave on this device', note: 'Clearing the site data of this browser removes autosaved projects. Save a .monocut file for anything you want to keep.', usual: true, editor: 'autosave' },
@@ -108,6 +112,7 @@ let text = '',
   started: Promise<void> | undefined
 const fits = (s: Setting, v: unknown): v is Value =>
   s.options ? s.options().some(([o]) => o === v) || (s.id.startsWith('models.') && typeof v === 'string')
+  : typeof s.usual === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string')
   : typeof v === typeof s.usual && (typeof v !== 'number' || (Number.isFinite(v) && v >= (s.range?.[0] ?? -Infinity) && v <= (s.range?.[1] ?? Infinity)))
 export function setting(id: string): Value {
   const s = SETTINGS.find((x) => x.id === id)!
@@ -150,7 +155,7 @@ export function change(id: string, value: Value | undefined) {
     await started
     if (problem) throw Error(problem + ' Correct it with "Edit as JSON" first.')
     // The usual value needs no entry.
-    const next = patch(text, id, value === s?.usual ? undefined : value)
+    const next = patch(text, id, same(value, s?.usual) ? undefined : value)
     if (next !== text) await store(next)
   }).catch((e) => emit('error', String((e as Error)?.message ?? e))))
 }
@@ -186,7 +191,7 @@ extra['settings-start'] = (c) => (started = (async () => {
     for (const s of SETTINGS) {
       const plugin = s.editor?.startsWith('plugins.'),
         now = plugin ? (start.now.plugins as Record<string, boolean>)?.[s.editor!.slice(8)] : s.editor && start.now[s.editor]
-      if (now !== undefined && now !== s.usual && fits(s, now)) text = patch(text, s.id, now)
+      if (now !== undefined && !same(now, s.usual) && fits(s, now)) text = patch(text, s.id, now)
     }
     if (!text) return
     values = parse(text)
@@ -202,7 +207,7 @@ extra['settings-changed'] = async (c) => {
   for (const s of SETTINGS) {
     const plugins = changed.plugins as Record<string, boolean> | undefined
     const now = s.editor?.startsWith('plugins.') ? plugins && (plugins[s.editor.slice(8)] ?? false) : s.editor && changed[s.editor]
-    if (now !== undefined && fits(s, now) && now !== setting(s.id)) void change(s.id, now)
+    if (now !== undefined && fits(s, now) && !same(now, setting(s.id))) void change(s.id, now)
   }
 }
 
@@ -255,8 +260,9 @@ export function openSettings(find = '', later?: Promise<unknown>) {
       }
       const set = (v: Value | undefined) => void change(s.id, v).then(() => (mark(), v === undefined && draw()))
       const now = setting(s.id)
-      let input: HTMLInputElement | HTMLSelectElement
-      if (s.options) {
+      let input: HTMLElement
+      if (typeof s.usual === 'object') input = button('Edit as JSON', () => ((json = true), draw()))
+      else if (s.options) {
         const pick = (input = el('select')),
           options = s.options()
         options.forEach(([v, name], i) => pick.add(new Option(name, String(v), false, options[i][0] === now)))
@@ -314,7 +320,7 @@ export function openSettings(find = '', later?: Promise<unknown>) {
       names.append(el('summary', 'All settings and their values'))
       const table = el('div', '', 'settings-names')
       for (const s of SETTINGS)
-        table.append(el('code', JSON.stringify(s.id)), el('small', s.options ? s.options().map(([v]) => JSON.stringify(v)).join('  ') : typeof s.usual === 'boolean' ? 'true  false' : s.range ? s.range.join(' to ') : 'text'))
+        table.append(el('code', JSON.stringify(s.id)), el('small', s.options ? s.options().map(([v]) => JSON.stringify(v)).join('  ') : typeof s.usual === 'boolean' ? 'true  false' : typeof s.usual === 'object' ? '{ "command": "keys" }' : s.range ? s.range.join(' to ') : 'text'))
       names.append(table)
       const line = el('div', '', 'line')
       line.append(button('Save the settings', keep, true), button('Copy', () => void navigator.clipboard.writeText(area.value).then(() => toast('Settings copied'))))

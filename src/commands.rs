@@ -32,6 +32,8 @@ pub struct LayerItem {
     pub solo: bool,
     pub hidden: bool,
     pub locked: bool,
+    /// Chosen timeline color, or empty.
+    pub label: String,
     pub keys: Vec<u64>,
 }
 
@@ -50,6 +52,34 @@ pub struct Summary {
     pub flags: std::collections::BTreeMap<String, TrackFlagView>,
     pub video_tracks: usize,
     pub audio_tracks: usize,
+}
+
+/// A look that keeps the label color of another one: the color marks an item, it is no effect.
+fn labelled(mut look: Value, owner: &Value) -> Value {
+    let label = owner["s"]["label"].as_str().unwrap_or_default();
+    if let Some(s) = look.get_mut("s").and_then(Value::as_object_mut) {
+        s.remove("label");
+    }
+    if !label.is_empty() {
+        if !look.is_object() {
+            look = json!({});
+        }
+        look["s"]["label"] = label.into();
+    }
+    plain(look)
+}
+
+/// Speed that fits a piece of the source into a length on the timeline.
+fn stretched(source: u64, length: u64) -> f64 {
+    let speed = (source as f64 / length as f64).clamp(0.1, 16.);
+    (speed * 1000.).round() / 1000.
+}
+
+/// Open the file dialog of a hidden input.
+fn press(input: &yew::NodeRef) {
+    if let Some(input) = input.cast::<web_sys::HtmlElement>() {
+        input.click();
+    }
 }
 
 pub fn new_cue(text: &str, kind: &str, start_ms: u64, length: u64) -> TextCue {
@@ -177,6 +207,23 @@ impl App {
         match &self.selection {
             Selection::Layer(id) => self.summary().items.into_iter().find(|t| &t.id == id),
             _ => None,
+        }
+    }
+
+    fn set_look(&mut self, look: Value) {
+        match self.selection.clone() {
+            Selection::None => {}
+            Selection::Clip => {
+                if let Some(c) = self.track.clips.get_mut(self.track.selected) {
+                    c.look = look;
+                }
+            }
+            Selection::Cue(id) => {
+                if let Some(c) = self.text_cues.iter_mut().find(|c| c.id == id) {
+                    c.look = look;
+                }
+            }
+            Selection::Layer(id) => self.patch(&id, json!({ "look": look })),
         }
     }
 
@@ -395,7 +442,7 @@ impl App {
     }
 
     pub fn command(&mut self, ctx: &Context<Self>, name: &str) -> bool {
-        self.menu = None;
+        let menu = self.menu.take().is_some() | self.bar.take().is_some();
         self.error.clear();
         let at = self.track.position;
         match name {
@@ -441,10 +488,11 @@ impl App {
                 }
             },
             "escape" => {
-                if self.menu.is_some() {
-                    self.menu = None;
+                if menu {
                 } else if self.panel.is_some() {
                     ctx.link().send_message(Msg::Panel(None));
+                } else if self.tool != "select" {
+                    self.tool = "select";
                 } else {
                     self.selection = Selection::None;
                 }
@@ -454,26 +502,20 @@ impl App {
                 say("Effects copied");
             }
             "paste-look" => {
-                let look = self.copied_look.clone();
-                match self.selection.clone() {
-                    Selection::None => say("Select something first"),
-                    Selection::Clip => {
-                        if let Some(c) = self.track.clips.get_mut(self.track.selected) {
-                            c.look = look;
-                        }
-                    }
-                    Selection::Cue(id) => {
-                        if let Some(c) = self.text_cues.iter_mut().find(|c| c.id == id) {
-                            c.look = look;
-                        }
-                    }
-                    Selection::Layer(id) => self.patch(&id, json!({ "look": look })),
+                if self.selection == Selection::None {
+                    say("Select something first");
                 }
+                self.set_look(labelled(self.copied_look.clone(), &self.look()));
             }
             "paste-look-all" => {
                 for c in &mut self.track.clips {
-                    c.look = self.copied_look.clone();
+                    c.look = labelled(self.copied_look.clone(), &c.look);
                 }
+            }
+            _ if name.starts_with("label-") => {
+                let look = labelled(self.look(), &json!({"s": {"label": &name[6..]}}));
+                self.set_look(look);
+                self.send();
             }
             "split" => self.split(),
             "split-all" => {
@@ -578,6 +620,54 @@ impl App {
                 }
             }
             "ripple" => self.ripple = !self.ripple,
+            "next-marker" | "prev-marker" => {
+                let times = self.markers.iter().map(|m| m.at_ms);
+                let next = if name == "next-marker" {
+                    times.filter(|t| *t > at).min()
+                } else {
+                    times.filter(|t| *t < at).max()
+                };
+                if let Some(t) = next {
+                    self.go(t);
+                    self.sync();
+                }
+            }
+            "select-here" => {
+                if !self.track.clips.is_empty() {
+                    self.track.seek(at);
+                    self.selection = Selection::Clip;
+                }
+            }
+            "transition" => {
+                let i = self.track.selected;
+                if self.selection != Selection::Clip || i == 0 || i >= self.track.clips.len() {
+                    return self.refuse("Select a clip that follows another one first.");
+                }
+                let look = &mut self.track.clips[i].look;
+                if !look.is_object() {
+                    *look = json!({});
+                }
+                let none = look["s"]["trans"].as_str().unwrap_or_default().is_empty();
+                look["s"]["trans"] = if none { "dissolve" } else { "" }.into();
+                self.send();
+            }
+            "open" => press(&self.project_picker),
+            "import" => press(&self.picker),
+            "import-captions" => press(&self.text_picker),
+            _ if name.starts_with("tool-") => {
+                if let Some(tool) = crate::timeline_view::TOOLS.iter().find(|t| t.0 == name) {
+                    self.tool = &tool.0[5..];
+                }
+            }
+            _ if crate::view::SPACES.iter().any(|s| s.0 == name) => {
+                let space = crate::view::SPACES.iter().find(|s| s.0 == name).unwrap();
+                if !space.2.is_empty() {
+                    self.shelf = space.2;
+                }
+                let mut next = self.settings.clone();
+                next.workspace = if name == "space-edit" { "" } else { &name[6..] }.into();
+                ctx.link().send_message(Msg::Config(next));
+            }
             "studio" => {
                 ctx.link().send_message(Msg::Studio);
             }
@@ -598,6 +688,16 @@ impl App {
                 context["pages"] = serde_json::to_value(&self.manga_pages).unwrap_or_default();
                 context["chapter"] = self.active_chapter.clone().into();
                 browser::action(name, &context.to_string());
+            }
+            "palette" => {
+                let map = self.settings.keymap();
+                let list: Vec<_> = crate::keys::COMMANDS
+                    .iter()
+                    .flat_map(|(_, list)| list.iter())
+                    .filter(|c| c.id != "palette")
+                    .map(|c| (c.id, c.label, map.shown(c.id).join("  ")))
+                    .collect();
+                browser::action(name, &json!({ "commands": list }).to_string());
             }
             _ => browser::action(name, &self.context()),
         }
@@ -688,6 +788,16 @@ impl App {
                 before,
                 item,
                 drop: None,
+                rest: if mode == DragMode::Push {
+                    self.summary()
+                        .items
+                        .into_iter()
+                        .filter(|t| !t.locked && t.start >= start)
+                        .map(|t| (t.id, t.start))
+                        .collect()
+                } else {
+                    vec![]
+                },
             });
         }
         true
@@ -705,6 +815,12 @@ impl App {
         drag.moving = true;
         let delta = dx / self.zoom * 1000.;
         let moved = |t: u64| (t as f64 + delta).round().max(0.) as u64;
+        if drag.mode == DragMode::Push {
+            self.push_later(&drag, delta);
+            self.drag = Some(drag);
+            self.send();
+            return true;
+        }
         match drag.target.clone() {
             Target::Clip(i) => self.drag_clip(&mut drag, i, x, delta),
             Target::Layer(_) => {
@@ -715,6 +831,24 @@ impl App {
                         let step = (dy / LANE).round() as i64;
                         let lane = item.lane + if item.kind == "audio" { step } else { -step };
                         self.patch(&item.id, json!({"start": start, "lane": lane.clamp(0, 62)}));
+                    } else if drag.mode == DragMode::Slip {
+                        if !item.still {
+                            let by = (-delta * item.speed)
+                                .round()
+                                .clamp(-(item.from as f64), item.limit.saturating_sub(item.to) as f64);
+                            let shift = |t: u64| (t as f64 + by) as u64;
+                            self.patch(&item.id, json!({"from": shift(item.from), "to": shift(item.to)}));
+                        }
+                    } else if drag.mode == DragMode::Stretch && !item.still {
+                        // The other end stays put, so the length sets the speed.
+                        let end = self.snap_to(moved(item.end), &points).max(item.start + 1);
+                        let speed = stretched(item.to - item.from, end - item.start);
+                        self.patch(&item.id, json!({ "speed": speed }));
+                    } else if drag.mode == DragMode::StretchIn && !item.still {
+                        let start = self.snap_to(moved(item.start), &points).min(item.end - 1);
+                        let speed = stretched(item.to - item.from, item.end - start);
+                        let length = ((item.to - item.from) as f64 / speed).round() as u64;
+                        self.patch(&item.id, json!({"speed": speed, "start": item.end.saturating_sub(length)}));
                     } else {
                         let edge = if drag.mode == DragMode::In {
                             item.start
@@ -787,6 +921,19 @@ impl App {
             }
             DragMode::Roll => track.roll(i, delta as i64, limit),
             DragMode::Slip => track.slip(i, -delta as i64, limit),
+            DragMode::Stretch => {
+                let start = track.offset(i);
+                let end = (start + c.duration()) as f64 + delta;
+                let end = self.snap_to(end.round().max(0.) as u64, &self.still_points());
+                track.clips[i].speed = stretched(c.end - c.start, end.saturating_sub(start).max(1));
+                track.position = (start + track.clips[i].duration()).saturating_sub(1);
+            }
+            DragMode::StretchIn => {
+                let length = (c.duration() as f64 - delta).round().max(1.) as u64;
+                track.clips[i].speed = stretched(c.end - c.start, length);
+                track.position = track.offset(i);
+            }
+            DragMode::Push => return,
             DragMode::In | DragMode::Out => {
                 let start = track.offset(i);
                 let edge = if drag.mode == DragMode::In {
@@ -794,14 +941,7 @@ impl App {
                 } else {
                     start + c.duration()
                 };
-                // Later cuts move with this edge, so snap to everything else.
-                let points: Vec<u64> = self
-                    .markers
-                    .iter()
-                    .map(|m| m.at_ms)
-                    .chain(self.text_cues.iter().flat_map(|c| [c.start_ms, c.end_ms]))
-                    .chain(self.summary().items.iter().flat_map(|t| [t.start, t.end]))
-                    .collect();
+                let points = self.still_points();
                 let raw = (edge as f64 + delta).round().max(0.) as u64;
                 let by = (self.snap_to(raw, &points) as f64 - edge as f64) * c.speed;
                 let short = (MIN_CLIP as f64).min((c.end - c.start) as f64);
@@ -820,6 +960,75 @@ impl App {
         track.selected = i;
         self.track = track;
         browser::seek(self.track.position as f64);
+    }
+
+    /// Later cuts move with a dragged edge, so it snaps to everything else.
+    fn still_points(&self) -> Vec<u64> {
+        self.markers
+            .iter()
+            .map(|m| m.at_ms)
+            .chain(self.text_cues.iter().flat_map(|c| [c.start_ms, c.end_ms]))
+            .chain(self.summary().items.iter().flat_map(|t| [t.start, t.end]))
+            .collect()
+    }
+
+    /// Move every overlay, sound, text and marker from the pressed item on. The main
+    /// track has no gaps, so its clips stay.
+    fn push_later(&mut self, drag: &Drag, delta: f64) {
+        let from = match &drag.target {
+            Target::Clip(i) => self.track.offset(*i),
+            Target::Layer(_) => drag.item.as_ref().map_or(0, |t| t.start),
+            Target::Cue(id) => {
+                drag.before.cues.iter().find(|c| &c.id == id).map_or(0, |c| c.start_ms)
+            }
+        };
+        let to = self.snap_to((from as f64 + delta).round().max(0.) as u64, &self.cut_points());
+        let by = |t: u64| (t + to).saturating_sub(from);
+        for (id, start) in &drag.rest {
+            self.patch(id, json!({ "start": by(*start) }));
+        }
+        for (now, old) in self.text_cues.iter_mut().zip(&drag.before.cues) {
+            if old.start_ms >= from && !browser::cue_locked(&old.id) {
+                now.start_ms = by(old.start_ms);
+                now.end_ms = by(old.end_ms);
+            }
+        }
+    }
+
+    /// Cuts of the main track and the playhead.
+    fn cut_points(&self) -> Vec<u64> {
+        (0..=self.track.clips.len())
+            .map(|i| self.track.offset(i))
+            .chain([self.track.position])
+            .collect()
+    }
+
+    /// Cut an item where it was clicked. The playhead stays.
+    pub fn razor(&mut self, target: Target, x: f64, every: bool) {
+        self.error.clear();
+        if matches!(&target, Target::Cue(id) if browser::cue_locked(id)) && !every {
+            return;
+        }
+        let keep = self.track.position;
+        let at = self.snap_to(self.timeline_ms(x), &[self.cut_points(), self.still_points()].concat());
+        self.track.seek(at);
+        if every {
+            let _ = self.track.edit(Edit::Split);
+            for item in self.summary().items {
+                if !item.locked && item.start < at && at < item.end {
+                    browser::layer_op("split", &item.id, &at.to_string());
+                }
+            }
+        } else {
+            self.selection = match target {
+                Target::Clip(_) => Selection::Clip,
+                Target::Layer(id) => Selection::Layer(id),
+                Target::Cue(id) => Selection::Cue(id),
+            };
+            self.split();
+        }
+        self.track.seek(keep);
+        self.sync();
     }
 
     pub fn drop_item(&mut self) -> bool {
@@ -1069,9 +1278,12 @@ impl App {
                     }
                     self.project_revision += 1;
                 }
-                "cmd" => {
-                    self.command(ctx, data);
-                }
+                "cmd" => match crate::keys::find(data).map(|c| crate::app::message(c.id)) {
+                    None | Some(Msg::Cmd(_)) => {
+                        self.command(ctx, data);
+                    }
+                    Some(msg) => ctx.link().send_message(msg),
+                },
                 "title" => self.title = data.chars().take(200).collect(),
                 "wheel" => {
                     let [x, dy]: [f64; 2] = read(data)?;

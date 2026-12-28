@@ -24,7 +24,7 @@ await run(async (t, page, dir) => {
   await page.locator('input[accept*=".srt"][accept*=".txt"]').setInputFiles({ name: 'c.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) })
   await bars.nth(2).waitFor()
   const get = async (name) => {
-    await t.click('Captions')
+    await t.menu('Text', 'Edit all captions')
     await t.click('Export ' + name)
     const wait = page.waitForEvent('download')
     await page.getByText('Download subtitles').click()
