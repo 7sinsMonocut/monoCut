@@ -209,4 +209,80 @@ const Y = await import('../web/lyrics.ts')
   assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: -1 } })))
   assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1.5 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 15 } })))
 }
+{
+  // Beat edit: tempo, hits in clips, colors of lights and an order that starts calm.
+  const B = await load('./web/beatplan.ts')
+  assert.equal(B.pace(353.5), 2, 'counted twice as fast')
+  assert.equal(B.pace(700), 1)
+  const db = Array.from({ length: 200 }, (_, i) => (i < 120 ? -45 : -10 - (i - 120) * 0.4))
+  assert.ok(Math.abs(B.hit(db, 10) - 120) <= 4, 'hit at ' + B.hit(db, 10))
+  assert.equal(B.hit(Array(200).fill(-40), 10), -1, 'silence has no hit')
+  assert.equal(B.hit(Array(200).fill(-12), 10), -1, 'an even sound has no hit')
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(B.lightOf([0.5, 0.1, 0.1], [0.6, 0.1, 0.05]).slice(i, i + 2), 16))
+  assert.ok(r === 255 && g < 130 && b < 130, `a red light: ${r} ${g} ${b}`)
+  assert.match(B.lightOf([0, 0, 0], [0, 0, 0]), /^#[0-9a-f]{6}$/)
+  const shot = (clip, light, x) => ({ clip, from: 0, to: 700, first: [x, 0.5], last: [1 - x, 0.5], in: [light, light, light], out: [light, light, light], move: [0, 0], lively: light })
+  const row = [shot(0, 0.9, 0.2), shot(1, 0.1, 0.5), shot(2, 0.6, 0.8), shot(3, 0.5, 0.3)], order = B.opening(row)
+  assert.equal(order[0].clip, 1, 'the dark one carries the title')
+  assert.deepEqual(order.map((s) => s.clip).sort(), [0, 1, 2, 3])
+
+  // A flow cut: both sides meet in the middle, nothing is left far from it, and the light is brightest on it.
+  const F = await load('./web/flow.ts')
+  const clip = (at, trans, v = {}) => ({ at, dur: 1000, from: 0, to: 1000, speed: 1, look: { s: trans ? { trans } : {}, v: { transMs: 400, transGlow: 100, focusX: 30, focusY: 40, ...v } } })
+  const same = [clip(0, ''), clip(1000, 'flow-left')], two = [clip(0, ''), clip(1000, 'flow-left', { focusX: 70 })]
+  assert.equal(F.flowAt(two, 0, 700), undefined)
+  assert.equal(F.flowAt(two, 1, 1300), undefined)
+  const [before, after] = [F.flowAt(same, 0, 999).steps[0].n, F.flowAt(same, 1, 1001).steps[0].n]
+  // The shutter opens before and closes after the moment, so its start on one side mirrors its end on the other.
+  assert.ok(Math.abs(Math.abs(before.x) - Math.abs(after.x2)) < 1, `equally far: ${before.x} ${after.x2}`)
+  // The character came first: after the cut only the picture behind it still moves. The light stays when the rest is dark.
+  const lead = [clip(0, ''), clip(1000, 'flow-lead-up')]
+  assert.equal(F.flowAt(lead, 0, 950).under, undefined)
+  assert.equal(F.flowAt(lead, 1, 1050).under, true)
+  const dark = [clip(0, ''), clip(1000, 'flow-ember')], power = (i, ms) => F.flowAt(dark, i, ms).steps[1].n.power
+  assert.ok(power(0, 995) > 95 && power(1, 1005) > 95 && power(0, 850) < 40)
+  assert.equal(F.flowAt([clip(0, ''), clip(1000, 'flow-through')], 1, 1010), undefined)
+  // Whatever enters early stands exactly where its own shot begins, and ends on the cut.
+  const E = await load('./web/enter.ts'), Lk = await load('./web/look.ts')
+  const sub = { id: 'a', assetId: 'b', start: 5000, from: 200, to: 900, speed: 1, x: 50, y: 52, width: 100, opacity: 1, gain: 0, fade: 0, panel: '', locked: false, look: { v: { cutFrom: 0 }, s: { cut: 'c', shot: '1' }, k: { scale: [{ t: 200, v: 104 }, { t: 900, v: 112 }] } } }
+  for (const kind of ['up', 'down', 'left', 'right', 'near']) {
+    const l = E.leadLayer(sub, 'flow-lead-' + kind), at = (name, base) => Lk.value(l.look, name, l.to, base)
+    assert.equal(l.start + (l.to - l.from) / l.speed, 5000, 'ends on the cut')
+    assert.deepEqual([at('x', l.x), at('y', l.y), at('scale')], [50, 52, 104], kind)
+    assert.equal(l.look.s.shot, undefined)
+    Lk.validateLook(l.look)
+  }
+  const mask = (f) => E.cropped(Array.from({ length: 64 * 36 }, (_, i) => (f(i % 64, Math.floor(i / 64)) ? 255 : 0)), 64, 36)
+  assert.equal(E.wayFor(mask((x, y) => y > 10 && x > 20 && x < 40), 'up'), 'up')
+  assert.equal(E.wayFor(mask((x) => x > 20 && x < 40), 'up'), 'right', 'the head is cut off')
+  assert.equal(E.wayFor(mask(() => true), 'up'), 'near')
+  const w = E.windowLayer(sub, [70, 30])
+  assert.deepEqual([Lk.value(w.look, 'x', w.from), Lk.value(w.look, 'y', w.from), Lk.value(w.look, 'x', w.to), Lk.value(w.look, 'scale', w.to)], [70, 32, 50, 104])
+  assert.equal(w.look.s.cut, undefined)
+  Lk.validateLook(w.look)
+  const glow = (i, ms) => F.lightAt(two, i, ms)?.steps[0].n
+  assert.equal(glow(0, 500), undefined)
+  assert.ok(glow(0, 995).power > glow(0, 850).power && glow(1, 1005).power > glow(1, 1150).power)
+  assert.ok(Math.abs(glow(0, 999).x - glow(1, 1001).x) < 2, 'the light does not jump at the cut')
+  assert.ok(Math.abs(glow(0, 999).x - 50) < 2, 'half way between both points')
+}
+{
+  // Own effects: only arithmetic gets into a shader, and broken recipes are refused in words.
+  const R = await load('./web/recipe.ts')
+  assert.equal(R.formula('x*2 + sin(y*10)/3.5'), 'x*2. + sin(y*10.)/3.5')
+  assert.equal(R.formula('mix(red, 0, k)'), 'mix(red, 0., k)')
+  for (const bad of ['', 'x;', 'x}', 'tex', 'x = 2', 'x += 1', 'x++', 'texture(tex,uv)', '#define', '(x', 'x)', 'gl_FragCoord', '/* */ x', 'a'.repeat(500)]) assert.throws(() => R.formula(bad), undefined, bad)
+  const good = { id: 'myabcdef', name: 'Test', about: '', parts: [R.fresh('zoom', 'a'), R.fresh('glow', 'b')] }
+  const e = R.brew(good)
+  assert.equal(e.passes.length, 2)
+  assert.ok('strength' in e.set && 'x' in e.set && 'asize' in e.set && 'bink' in e.colors)
+  R.addRecipe(good)
+  const L = await load('./web/look.ts')
+  for (const change of [{ id: 'spark' }, { name: '' }, { parts: [] }, { parts: [{ ...good.parts[0], kind: 'constructor' }] }, { parts: [good.parts[0], good.parts[0]] }, { parts: [{ ...good.parts[0], set: { size_: { v: 1e9 } } }] }, { parts: [{ ...good.parts[0], set: { size_: { v: 100, by: 'evil' } } }] }])
+    assert.throws(() => R.checkRecipe({ ...good, ...change }), undefined, JSON.stringify(change).slice(0, 60))
+  // A setting that a later version of the effect no longer has does not lock the project.
+  const old = { s: { fx: 'spark,mygone12' }, v: { fxMygone12A: 5 } }
+  L.validateLook(old)
+  assert.deepEqual(old, { s: { fx: 'spark' }, v: {} })
+}
 console.log('Lyric clean-up, timing files and alignment')

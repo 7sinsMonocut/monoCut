@@ -244,6 +244,7 @@ impl App {
                                 <div class="empty-actions">
                                     <button class="primary" disabled={self.loading} onclick={pick}>{icon("add")}{"Import media"}</button>
                                     <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("song"))}>{"Music video"}</button>
+                                    <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("beatcut"))}>{"Beat edit"}</button>
                                     <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("recap"))}>{"Manga recap"}</button>
                                 </div>
                             </div>

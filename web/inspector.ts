@@ -1,6 +1,7 @@
 // The right-hand panel: everything about the selected item, applied live.
 import { avatarPanel } from './characters'
 import { emit } from './bus'
+import { isLead, isThrough } from './flow'
 import { el, hot } from './controls'
 import { hasPoses } from './face'
 import { family, offered } from './fonts'
@@ -21,6 +22,7 @@ import { sfxPanel } from './soundfx'
 import { channelPanel } from './mixer'
 import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
+import { canFollow, followButton } from './point'
 import { ChannelTarget, ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
 import { dynamics, equalizer, tonePicker } from './tone'
 import { visualNames } from './visualize'
@@ -503,6 +505,14 @@ function clipPanel(t: ClipTarget) {
   section(
     'Transition in', [...group('transition'), 'trans'],
     style('Style', 'trans', TRANSITIONS), prop('transMs', 'Length', [100, 3000]),
+    ...(t.text('trans').startsWith('flow-') ? [prop('transPower', 'Strength of the move'), prop('transGlow', 'Light that carries over', [0, 200]), colored('Color of that light', 'transInk', '#5ab4ff')] : []),
+    ...(isLead(t.text('trans')) || isThrough(t.text('trans')) ? [line(press(isLead(t.text('trans')) ? 'Bring the character in before the cut' : 'Open this shot inside the old one', () => emit('cmd', 'lead'), 'Makes a layer that starts in the shot before, so you can still move and change it'))] : []),
+  )
+  section(
+    'Point of interest', group('focus'),
+    el('p', 'Flow cuts bring this point of one shot to that of the next.'),
+    prop('focusX', 'From the left'), prop('focusY', 'From the top'),
+    ...(canFollow() ? [followButton('Follow something in the picture…', 'focusX', 'focusY', 'Click what the eye should follow')] : []),
   )
   if (t.clip.kind === 'video') sound()
   color()
@@ -621,9 +631,10 @@ function layerPanel(t: LayerTarget) {
     )
   }
   section(
-    'Layering', ['blend', 'parent', 'matte'],
+    'Layering', ['blend', 'parent', 'matte', 'shot'],
     style('Blend', 'blend', BLENDS.map((b): [string, string] => [b, b === 'normal' ? 'Normal' : b === 'lighter' ? 'Add' : b[0].toUpperCase() + b.slice(1).replace('-', ' ')]), 'normal'),
     pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || seen(layers.library.get(x.assetId)?.kind))).map((x): [string, string] => [x.id, x.name || x.gen || layers.library.get(x.assetId)?.file.name || 'Layer'])], () => target().text('parent'), (v) => target().setText('parent', v)),
+    style('Belongs to', 'shot', [['', 'The whole video'], ['1', 'The shot under it, and moves with its cuts']]),
     style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'By its shape'], ['luma', 'By its brightness'], ['luma-invert', 'By its darkness']]),
   )
   if (item?.hasAudio) sound()
@@ -690,6 +701,7 @@ function cuePanel(t: CueTarget) {
     style('Weight', 'weight', [['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']], '600'),
     line(flag('Italic', 'italic'), flag('Capitals', 'upper')),
     line(tick('Outline', () => cue().outline, (v) => patch({ outline: v })), tick('Box', () => cue().background, (v) => patch({ background: v }))),
+    style('Place', 'shot', [['', 'In front of everything'], ['1', 'Behind the cut-out subject, moves with the shot'], ['front', 'In front of the subject, moves with the shot']]),
     press('Use this style for every caption', () => emit('cmd', 'style-all')),
   )
   section(
@@ -729,7 +741,7 @@ function masterPanel() {
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look), !!t.look?.s?.sfx, t.layer.name] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look)])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look)])
 }
 /** Show how far each slider is along its track. */
 function fill() {

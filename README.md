@@ -40,19 +40,20 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
 - **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, track mattes, adjustment layers, motion parents, shapes and drawn paths.
 - **Pictures by AI, on your computer** — Make pictures and cut-out objects from words, remove things from a shot, put something there, extend a picture past its edges, take a character off its background.
-- **Effects and backgrounds** — 55 effects to stack, reorder and animate on clips, layers, text or the whole video, and 34 moving backgrounds drawn on your device.
+- **Effects and backgrounds** — 60 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
 - **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter, and over 30 text styles.
 - **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
 - **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project.
 - **Color** — A grading page with nodes, primary and log wheels, RGB and hue curves, color selection, tracked windows, stills with matching, camera log profiles, `.cube` LUTs, relighting, waveform, parade, vectorscope and histogram.
 - **3D** — Objects, 3D text and 3D files, lights and shadows, a camera with lens, focus and ready-made moves, and a free view with move, turn and size handles.
-- **Motion** — Keyframes with seven kinds of easing on every numeric setting, 28 transitions, animated titles.
+- **Motion** — Keyframes with seven kinds of easing on every numeric setting, 43 transitions, animated titles. Flow cuts run one camera move through a cut, let the next character enter before its shot, or keep only the light.
 - **Sound** — A mixer with buses, meters and loudness, a graphic equalizer, compressor, gate, de-esser, room, echo and tape, volume and pan curves, fades, pitch-safe speed, ducking under speech, −14 LUFS matching, beat markers, silence removal, voice-over recording.
 - **Lip sync** — A drawn mouth or a set of pictures speaks with any voice, blinks and breathes. No model needed.
 - **Avatars** — VTuber characters on the timeline, designed in monoCut from hair, eyes, clothes and colors or brought in as VRM files, with gestures, moods, lip sync and swinging hair. Steer them live with the mouse, a webcam, keys and your voice, or let them act out the captions, and get keyframes. A window of their own on one color works with OBS.
 - **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
+- **Beat edit** — A song and some clips become a fast edit on the beat, in which every shot leads into the next. [How it works](docs/editing.md#beat-edit)
 - **Export** — MP4, WebM, GIF, WAV and PNG stills, plus a check of the finished file for loudness, silence, black and frozen pictures.
 
 ### Start and manage projects

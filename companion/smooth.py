@@ -172,7 +172,9 @@ def smooth():
     cut = ["-ss", str(want["start"]), "-i", "input", "-t", str(want["length"])]
     reader = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", *SAFE, *cut, "-map", "0:v:0", "-vf", f"fps={rate:.6f},scale={w}:{h}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-    writer = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", f"{rate * times:.6f}", "-i", "-", *SAFE, *cut, "-map", "0:v", "-map", "1:a:0?",
+    # Only the sound is cut to length. Rounding can give a picture more, and a writer that stopped early would lose the whole video.
+    sound = ["-ss", str(want["start"]), "-t", str(want["length"]), "-i", "input"]
+    writer = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", f"{rate * times:.6f}", "-i", "-", *SAFE, *sound, "-map", "0:v", "-map", "1:a:0?",
                                "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                                "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-g", str(max(12, round(rate * times / 2))), "-bf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "smooth.mp4"],
                               stdin=subprocess.PIPE)

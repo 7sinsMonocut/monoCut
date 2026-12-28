@@ -34,6 +34,7 @@ class Shade {
   readonly canvas = document.createElement('canvas')
   private gl: WebGL2RenderingContext | null
   private programs = new Map<string, Program>()
+  private broken = new Set<string>()
   private source?: WebGLTexture
   private rooms: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }[] = []
   constructor() {
@@ -123,15 +124,35 @@ class Shade {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.source!)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
-    let now = this.source
-    stack.steps.forEach((s, i) => {
-      const to = this.room(gl, i % 2, w, h),
+    let now = this.source,
+      i = 0
+    for (const s of stack.steps) {
+      if (this.broken.has(s.id)) continue
+      let p: Program
+      try {
         p = this.program(gl, s.id, () => EFFECT + sourceOf(s.id))
+      } catch (e) {
+        // A formula from somewhere else may not work on this graphics card. The rest of the picture still does.
+        if (!s.id.includes('~')) throw e
+        this.broken.add(s.id)
+        console.warn(e)
+        continue
+      }
+      const to = this.room(gl, i++ % 2, w, h)
       this.pass(gl, p, now, to.fbo, w, h, { unit, time, ...s.n, ...Object.fromEntries(Object.entries(s.c).map(([k, v]) => [k, rgb(v)])) })
       now = to.tex
-    })
+    }
     this.pass(gl, this.program(gl, ':out', () => OUT), now, null, w, h, {})
     return this.canvas
+  }
+  /** What the graphics card says against a pass, or nothing when it is fine. */
+  problem(step: string): string | undefined {
+    if (!this.gl) return
+    try {
+      this.program(this.gl, step, () => EFFECT + sourceOf(step))
+    } catch (e) {
+      return (e as Error).message
+    }
   }
   /** Draw a picture from nothing. */
   scene(name: string, code: () => string, w: number, h: number, values: Values): HTMLCanvasElement | undefined {

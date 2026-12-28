@@ -2,6 +2,7 @@
 import { el } from './controls'
 import type { Look } from './look'
 import { shade } from './shade'
+import { flowPass, isFlow } from './flow'
 import { EFFECTS, only, stackAt } from './stylize'
 import { PROPS } from './look'
 import { drawBackdrop } from './backdrop'
@@ -164,6 +165,11 @@ export function transitionArt(id: string): Paint {
       [a, b] = back ? [other(), sample()] : [sample(), other()],
       u = seconds === 4 ? 0.4 : Math.min(1, Math.max(0, ((round % 1) * 1.7 - 0.35) / 0.9))
     if (!id) return ctx.drawImage(seconds === 4 || u < 0.5 ? a : b, 0, 0)
+    if (isFlow(id)) {
+      const after = u >= 0.5, image = after ? b : a, middle: [number, number] = [0, 0],
+        stack = flowPass(id, after, (ms) => (after ? 2 - 2 * u : 2 * u) + (after ? -ms : ms) / 200, 1, middle, middle)
+      return ctx.drawImage(stack ? (shade().effects(image, stack, H / 100, seconds) ?? image) : image, 0, 0)
+    }
     blend(ctx, a, b, id, u, (image, w, h, amount) => {
       // Small and large again is blur enough here.
       small ??= el('canvas')

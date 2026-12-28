@@ -100,11 +100,19 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds 55 effects with live previews: outlines, shadows and glow around a cut-out, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 60 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
 **Backgrounds** are drawn by monoCut: northern lights, rain, snow, cherry petals, focus lines, neon grid, paper and many more. They fit any size and never repeat. Colors, amount, size, speed, softness and direction are on the right. **See-through** puts rain or petals over your video. The same moment always looks the same, in the preview and in the export.
+
+**Follow something in the picture…** beside the place of an effect lets it stick to an eye, a blade or a lamp: click the thing in the preview once.
+
+### Effect maker
+
+**Effects → Make an effect…** builds an effect from blocks, without code. Start from one of six examples or from nothing, add blocks for moving, blurring, coloring, light and patterns, and put them in order. Each block can be limited to an area, and driven by time, by a beat or by a slider of your own. The *paint* block takes formulas such as `green*0.5 + blue*0.2`. The preview shows the result at once, and mistakes are explained in words.
+
+What you make appears under **Made by you**, with its own sliders and keyframes. The pencil beside it in **Added effects** opens it again. **Save as a file** writes a `.monoeffect` for somebody else. Projects carry the effects they use.
 
 ### Animations
 
@@ -150,9 +158,31 @@ Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades ever
 
 **To all clips** copies the grade, and Shift+G shows the picture without it. The diamond beside a wheel or number adds a keyframe, so a grade can change over time.
 
+**Color → Balance every clip by itself** gives all clips the same middle brightness, contrast and color balance, each with a correction of its own. Use it when clips come from different places, before you give them one look.
+
 ## Transitions
 
 Select a clip and click a transition. It plays where that clip meets the one before it. Set its length on the right. Point at a card to see it, or type in **Search transitions**. For fast cuts to music there are flash hit, whips, spin blur, glitch, shifted strips, burn through and ink in water; 200 to 400 ms suit them.
+
+**Flow cuts** are one camera move that runs through the cut. The old shot gathers speed, the new one arrives with the same speed. They bring the *point of interest* of one shot to that of the next, so the eye does not have to search. Set that point under **Point of interest** on the right, or let it follow something. **Light that carries over** adds a light that crosses the cut.
+
+Some of them take the shots apart:
+
+- **Only the light stays** — Everything goes dark except what shines near the point of interest. The next picture grows out of that light. Good from eyes to eyes, or from a blade to a lamp.
+- **Character first** — The next character enters while the old shot still runs, and then the picture behind changes. Choose it, then click **Bring the character in before the cut**. When the character is not cut out yet, that comes first and needs [Local Tools](../companion/README.md#extensions). If the picture cuts the character off on one side, monoCut takes a way on which that does not show.
+- **Through the eye** — The next shot opens inside the point of interest of the old one. Choose it, then click **Open this shot inside the old one**.
+
+What these add are ordinary layers. Move, time or change them like any other.
+
+### Depth in a flat shot
+
+**Remove the background** can keep *the background with the subject painted over*. The clip becomes an empty stage and the character a layer in front of it. With **Depth** on, both move at their own pace. Put a title, sparks or fog between them, blur or darken the back, and give the character a **Rim light**.
+
+## Beat edit
+
+**Create → Beat edit** cuts your clips to a song. It finds the beat, takes the best moments between the cuts of your clips, and puts them in an order in which movement, color and place lead from one shot to the next. The hits in the clips fall on the beats, and their own sounds stay in.
+
+With a background remover installed, the characters of up to seven shots step out of them on the strongest beats and stand in front of the title. That takes about half a minute for each on a graphics card. With smooth slow motion installed, the shots get faster and slower without stutter. The result is a normal timeline with keyframes and layers that you can go on editing.
 
 ## Sound
 

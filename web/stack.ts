@@ -4,6 +4,9 @@ import { el } from './controls'
 import { colored, prop, section, type SectionPart } from './inspector'
 import { colorsOf, EFFECTS, settingsOf, stackOf } from './stylize'
 import { PROPS } from './look'
+import { craft } from './craft'
+import { recipes } from './recipe'
+import { canFollow, followButton } from './point'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target } from './target'
 
 type Item = ReturnType<typeof stackOf>[number]
@@ -69,10 +72,16 @@ export function stackPanel() {
     head.append(
       on, name,
       small('↑', e.name + ' earlier', () => swap(i - 1), !i), small('↓', e.name + ' later', () => swap(i + 1), i === list.length - 1),
+      ...(recipes.has(item.id) ? [small('✎', 'Change how ' + e.name + ' is built', () => void craft(recipes.get(item.id)))] : []),
       small('↺', 'Reset ' + e.name, () => target().reset([...settingsOf(item.id), ...colorsOf(item.id).map(([n]) => n)])), small('×', 'Remove ' + e.name, () => drop(item.id)),
     )
     box.append(head)
-    if (item.on) box.append(...settingsOf(item.id).map((n) => prop(n, PROPS[n].label)), ...colorsOf(item.id).map(([n, label, def]) => colored(label, n, def)))
+    if (item.on) {
+      box.append(...settingsOf(item.id).map((n) => prop(n, PROPS[n].label)), ...colorsOf(item.id).map(([n, label, def]) => colored(label, n, def)))
+      const has = (key: string) => key in e.set, own = (key: string) => settingsOf(item.id)[Object.keys(e.set).indexOf(key)]
+      if (canFollow() && has('x') && has('y')) box.append(followButton('Follow something in the picture…', own('x'), own('y'), `Click what “${e.name}” should stay on`))
+      if (canFollow() && has('x2') && has('y2')) box.append(followButton('Second point follows…', own('x2'), own('y2'), 'Click the second thing to follow'))
+    }
     parts.push(box)
   })
   if (list.length) section('Added effects', [], ...parts)

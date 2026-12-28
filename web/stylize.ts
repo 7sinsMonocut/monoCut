@@ -5,14 +5,20 @@ import type { Look, Prop } from './look'
 type Setting = [label: string, def: number, min: number, max: number, step?: number, unit?: string]
 export interface Effect {
   name: string
-  group: 'Around it' | 'Distort' | 'Blur' | 'Light' | 'Style' | 'Color' | 'Screen' | 'Appear'
+  group: 'Around it' | 'Distort' | 'Blur' | 'Light' | 'Style' | 'Color' | 'Screen' | 'Appear' | 'Made by you'
   about: string
   set: Record<string, Setting>
   colors?: Record<string, [label: string, def: string]>
+  /** Used by monoCut itself and not offered in the library. */
+  inner?: true
   /** Room it needs outside of the picture, in percent of the frame height. */
   room?: (get: (key: string) => number) => number
   /** Body of `vec4 run(vec2 at)`. `at` runs from the top left corner. Colors are premultiplied. */
   code: string
+  /** Several bodies that run one after the other, each on the result of the one before. */
+  passes?: string[]
+  /** Changes whenever `passes` changes. */
+  mark?: string
 }
 const mix: Setting = ['Strength', 100, 0, 100, 1, '%'],
   angle = (def = 0): Setting => ['Angle', def, -360, 360, 1, '°'],
@@ -43,6 +49,15 @@ export const EFFECTS: Record<string, Effect> = {
     code: `vec4 c = pick(at); float a = halo(at, reach*unit)*power*.01*(1.-pulse*.005*(1.-sin(time*4.)));
       return c + vec4(ink,1.)*clamp(a,0.,1.)*(1.-c.a);`,
   },
+  rim: {
+    name: 'Rim light', group: 'Around it', about: 'A lamp behind a cut-out character lights its edge on one side.',
+    set: { way: angle(-60), width: ['Width', 1.6, 0.1, 12, 0.1, '%'], power: ['Strength', 110, 0, 400, 1, '%'], wrap: ['Around the other side', 15, 0, 100, 1, '%'], deep: ['Darken the rest', 25, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#6fb7ff'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way))); float open = 0., w = 0., far = 0., v = 0.;
+      for(int i=0;i<40;i++){ float k = (float(i)+.5)/40., q = float(i)*2.39996; vec2 e = vec2(cos(q),sin(q)); float side = max(0.,dot(e,d)), g = (1.-k*.7);
+        float hole = 1.-pick(at+e*k*width*unit/size).a; open += hole*side*side*g; w += side*side*g; far += hole*g; v += g; }
+      float edge_ = clamp(open/w*1.5,0.,1.)+far/v*wrap*.01, skin = .45+.9*dot(plain(c),LUMA); vec4 base = vec4(c.rgb*(1.-deep*.01*(1.-clamp(edge_*2.,0.,1.))), c.a);
+      return lit(base, ink*edge_*skin*power*.013);`,
+  },
   corners: {
     name: 'Round and soft edges', group: 'Around it', about: 'Rounded corners, or a border that fades out.',
     set: { round: ['Corners', 6, 0, 50, 0.5, '%'], soft: ['Soft edge', 0, 0, 40, 0.5, '%'] },
@@ -70,6 +85,16 @@ export const EFFECTS: Record<string, Effect> = {
     set: { power: ['Strength', 40, 0, 200, 1, '%'], rate: ['Beats a minute', 120, 1, 1200, 0.1], first: ['First beat', 0, 0, 3600, 0.01, 's'], fade: ['Length', 60, 1, 100, 1, '%'], blur: ['Blur', 50, 0, 100, 1, '%'], ...middle },
     code: `float u = fract((time-first)*rate/60.), k = step(first,time+.001)*pow(max(0.,1.-u/(fade*.01)),2.)*power*.0016; vec2 m = spot(x,y), p = plane(at)-m; vec4 s = vec4(0.); float j = hash(at*size);
       for(int i=0;i<14;i++) s += pick(paper(p*(1.-k*mix(1.,.45+1.1*(float(i)+j)/14.,blur*.01))+m)); return s/14.;`,
+  },
+  travel: {
+    name: 'Camera move', group: 'Distort', about: 'One moment of a flow cut.', inner: true,
+    set: {
+      mx: ['Middle X', 50, -100, 200], my: ['Middle Y', 50, -100, 200], x: ['X', 0, -400, 400], y: ['Y', 0, -400, 400], zoom: ['Zoom', 0, -400, 400], turn: ['Turn', 0, -720, 720],
+      x2: ['X after', 0, -400, 400], y2: ['Y after', 0, -400, 400], zoom2: ['Zoom after', 0, -400, 400], turn2: ['Turn after', 0, -720, 720],
+    },
+    code: `vec2 m = spot(mx,my), p = plane(at)-m, wide = vec2(size.x/size.y,1.); vec4 s = vec4(0.); float j = hash(at*size);
+      for(int i=0;i<44;i++){ float q = (float(i)+j)/44.; vec2 d = mix(vec2(x,y),vec2(x2,y2),q)*.01*wide; vec2 g = paper(rot(-radians(mix(turn,turn2,q)))*(p-d)*exp(-mix(zoom,zoom2,q)*.01)+m);
+        s += pick(1.-abs(mod(g,2.)-1.)); } return s/44.;`,
   },
   shift: {
     name: 'Shifted strips', group: 'Distort', about: 'Strips slide apart. Animate "Shift" to 0 and they snap together.',
@@ -183,6 +208,40 @@ export const EFFECTS: Record<string, Effect> = {
     name: 'Light sweep', group: 'Light', about: 'A band of light runs across, for titles and logos. Animate "Place", or give it a speed.',
     set: { power: ['Strength', 70, 0, 300, 1, '%'], place: ['Place', 50, -50, 150, 0.5, '%'], speed: ['Speed', 0, 0, 400, 1, '%'], width: ['Width', 12, 1, 100, 0.5, '%'], way: angle(20) }, colors: { ink: ['Color', '#ffffff'] },
     code: `vec4 c = pick(at); float a = radians(way), k = dot(at-.5,vec2(cos(a),sin(a)))+.5, m = speed > 0. ? fract(time*speed*.004+place*.01)*1.8-.4 : place*.01; float d = (k-m)/(width*.01); return lit(c, ink*exp(-d*d*4.)*power*.01);`,
+  },
+  spark: {
+    name: 'Light flare', group: 'Light', about: 'A flare on an eye, a blade or a lamp. Put it on the point, or on two for both eyes.',
+    set: {
+      power: ['Strength', 100, 0, 300, 1, '%'], reach: ['Size', 30, 1, 200, 1, '%'], streak: ['Long rays', 100, 0, 300, 1, '%'], flick: ['Twinkle', 20, 0, 100, 1, '%'], ...middle,
+      pair: ['Second light', 0, 0, 100, 1, '%'], x2: ['Second X', 60, -50, 150, 0.5, '%'], y2: ['Second Y', 50, -50, 150, 0.5, '%'],
+    }, colors: { ink: ['Color', '#5ab4ff'] },
+    code: `vec4 c = pick(at); vec3 add = vec3(0.); float w = reach*.01*(1.-flick*.004*(1.+sin(time*31.)*sin(time*17.3)));
+      for(int i=0;i<2;i++){ vec2 p = plane(at)-(i==0 ? spot(x,y) : spot(x2,y2)); float k = (i==0 ? 1. : pair*.01)*power*.01, r = length(p)/w;
+        float core = exp(-r*r*260.), halo_ = exp(-r*9.)*.55, line = exp(-abs(p.y)/w*150.)*exp(-abs(p.x)/w*2.2)*streak*.01, up = exp(-abs(p.x)/w*170.)*exp(-abs(p.y)/w*9.)*streak*.005;
+        add += k*(vec3(core*1.3+line*.35)+ink*(halo_+line+up+core)); }
+      return vec4(c.rgb+(1.-c.rgb)*(1.-exp(-add*1.4)), max(c.a, clamp(max(add.r,max(add.g,add.b)),0.,1.)));`,
+  },
+  beams: {
+    name: 'Light beams', group: 'Light', about: 'Beams shine out of an eye, a lamp or a window. Two points make a pair.',
+    set: {
+      power: ['Strength', 100, 0, 300, 1, '%'], way: angle(0), reach: ['Length', 90, 5, 300, 1, '%'], open: ['Width', 14, 1, 90, 0.5, '°'], dust: ['Dust in the light', 60, 0, 100, 1, '%'], speed, ...middle,
+      pair: ['Second beam', 0, 0, 100, 1, '%'], x2: ['Second X', 60, -50, 150, 0.5, '%'], y2: ['Second Y', 50, -50, 150, 0.5, '%'], split: ['Turn the second', 0, -180, 180, 1, '°'],
+    }, colors: { ink: ['Color', '#7cc4ff'] },
+    code: `vec4 c = pick(at); vec3 s = vec3(0.); for(int i=0;i<2;i++){ vec2 p = plane(at)-(i==0 ? spot(x,y) : spot(x2,y2)); float k = i==0 ? 1. : pair*.01, a = radians(i==0 ? way : way+split);
+        vec2 q = vec2(dot(p,vec2(cos(a),sin(a))), dot(p,vec2(-sin(a),cos(a)))); float r = length(p), l = reach*.01, wide = max(q.x,0.)*tan(radians(open*.5))+.004;
+        float body = exp(-q.y*q.y/(wide*wide)*1.6)*smoothstep(-.004,.03,q.x)*pow(max(0.,1.-r/l),1.3), core = exp(-q.y*q.y/(wide*wide)*14.)*smoothstep(-.004,.02,q.x)*max(0.,1.-r/l*1.6);
+        float fog = mix(1., .35+1.3*fbm(vec2(q.x*3.-time*speed*.004, q.y/wide*1.3+float(i)*9.)), dust*.01);
+        s += k*(ink*body*fog*.75+mix(ink,vec3(1.),.7)*core*.5+mix(ink,vec3(1.),.8)*exp(-r*r*2600.)); }
+      s *= power*.01; return vec4(c.rgb+(1.-c.rgb)*(1.-exp(-s*1.5)), max(c.a, clamp(max(s.r,max(s.g,s.b)),0.,1.)));`,
+  },
+  ember: {
+    name: 'Only the light', group: 'Light', about: 'Everything goes dark except what shines near a point: eyes, a blade, a lamp. Animate "Strength" to come out of it.',
+    set: { power: ['Strength', 80, 0, 100, 1, '%'], reach: ['Size', 45, 2, 200, 1, '%'], level: ['From brightness', 45, 0, 100, 1, '%'], bloom: ['Glow', 70, 0, 200, 1, '%'], ...middle },
+    code: `vec4 c = pick(at); float a = power*.01, r = length(plane(at)-spot(x,y)), top = level*.01; vec3 p = plain(c);
+      float see = dot(p,LUMA)*.6+max(p.r,max(p.g,p.b))*.4, size_ = mix(2.2, reach*.01, smoothstep(0.,.8,a)), near = exp(-r*r/(size_*size_));
+      float hot = smoothstep(mix(-.5,top*.8,a), mix(.02,top+.18,a), see), keep = mix(1., hot*near, smoothstep(0.,.55,a)); vec4 dim = vec4(c.rgb*keep, c.a);
+      vec3 s = vec3(0.); float w = 0., j = hash(at*size)*6.2832; for(int i=0;i<40;i++){ float k = sqrt((float(i)+.5)/40.), g = exp(-k*k*2.6), q = float(i)*2.39996+j; s += bright(at+vec2(cos(q),sin(q))*k*6.*unit/size, top)*g; w += g; }
+      return lit(dim, s/w*near*bloom*.016*a);`,
   },
   leak: {
     name: 'Light leak', group: 'Light', about: 'Warm light drifts over the picture, like an old camera.',
@@ -317,6 +376,19 @@ export const EFFECTS: Record<string, Effect> = {
     set: { mix, speed, spread: ['Spread', 60, 0, 400, 1, '%'], way: angle() },
     code: `vec4 c = pick(at); vec3 q = plain(c); float a = time*speed*.012+dot(plane(at),vec2(cos(radians(way)),sin(radians(way))))*spread*.06; vec3 k = vec3(.57735); vec3 z = q*cos(a)+cross(k,q)*sin(a)+k*dot(k,q)*(1.-cos(a)); return vec4(clamp(mix(q,z,mix_*.01),0.,1.)*c.a, c.a);`,
   },
+  crisp: {
+    name: 'Crisp and deep', group: 'Color', about: 'Sharp lines, deep blacks and glowing lights: the finish of anime edits. Bright parts roll off softly and never burn out.',
+    set: { mix, edges: ['Sharp lines', 35, 0, 200, 1, '%'], clear: ['Clarity', 25, 0, 200, 1, '%'], punch: ['Contrast', 30, 0, 100, 1, '%'], deep: ['Deep blacks', 15, 0, 100, 1, '%'], vivid: ['Color', 0, -100, 200, 1, '%'], glow: ['Glowing lights', 25, 0, 200, 1, '%'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c), a = vec3(0.), b = vec3(0.), l = vec3(0.); float f = max(1.,unit*.13);
+      for(int i=0;i<8;i++){ float g = float(i)*.7854; vec2 d = vec2(cos(g),sin(g)); a += plain(pick(at+d*f/size)); }
+      for(int i=0;i<24;i++){ float g = float(i)*2.39996, r = sqrt((float(i)+.5)/24.); vec3 v = plain(pick(at+vec2(cos(g),sin(g))*r*unit*5./size)); b += v; l += max(v-.62,0.)*2.; }
+      a /= 8.; b /= 24.; l /= 24.; float y = dot(q,LUMA), w = y+clamp(y-dot(a,LUMA),-.16,.16)*edges*.02+(y-dot(b,LUMA))*clear*.006;
+      w = clamp(w,0.,1.); w = mix(w, w*w*(3.-2.*w), punch*.01); w = max(w-deep*.0011,0.)/(1.-deep*.0011);
+      vec3 z = q*(w/max(y,.004)); z = mix(z, q+(w-y), .5); z += l*glow*.008*(1.-clamp(z,0.,1.));
+      float hi = max(z.r,max(z.g,z.b)), lo = min(z.r,min(z.g,z.b)); z = mix(vec3(dot(z,LUMA)), z, 1.+vivid*.01*(1.-clamp(hi-lo,0.,1.)*.6));
+      hi = max(z.r,max(z.g,z.b)); if(hi > .78) z *= (.78+.22*(1.-exp(-(hi-.78)/.22)))/hi;
+      return vec4(mix(q,clamp(z,0.,1.),mix_*.01)*c.a, c.a);`,
+  },
   negative: {
     name: 'Negative', group: 'Color', about: 'Colors turned around.', set: { mix },
     code: `vec4 c = pick(at); vec3 q = plain(c); return vec4(mix(q,1.-q,mix_*.01)*c.a, c.a);`,
@@ -379,7 +451,8 @@ export function stackAt(look: Look | null | undefined, value: (name: string) => 
     if (!on || !EFFECTS[id]) continue
     const e = EFFECTS[id],
       n = Object.fromEntries(Object.keys(e.set).map((k) => [inShader(k), value(nameOf(id, k))]))
-    steps.push({ id, n, c: Object.fromEntries(Object.entries(e.colors ?? {}).map(([k, [, def]]) => [k, look.s![nameOf(id, k)] || def])) })
+    const c = Object.fromEntries(Object.entries(e.colors ?? {}).map(([k, [, def]]) => [k, look.s![nameOf(id, k)] || def]))
+    for (const one of e.passes ? e.passes.map((_, i) => `${id}~${i}~${e.mark}`) : [id]) steps.push({ id: one, n, c })
     room = Math.max(room, 0) + (e.room?.((k) => n[inShader(k)]) ?? 0)
   }
   return steps.length ? { steps, room } : undefined
@@ -393,9 +466,9 @@ export const only = (id: string, own: Record<string, number>, colors: Record<str
   }],
   room: 0,
 })
-export const sourceOf = (id: string) => {
-  const e = EFFECTS[id]
+export const sourceOf = (step: string) => {
+  const [id, part] = step.split('~'), e = EFFECTS[id]
   return `${Object.keys(e.set).map((k) => `uniform float ${inShader(k)};`).join('')}${Object.keys(e.colors ?? {}).map((k) => `uniform vec3 ${k};`).join('')}
-vec4 run(vec2 at){ ${e.code} }
+vec4 run(vec2 at){ ${part ? e.passes![+part] : e.code} }
 void main(){ o = run(uv); }`
 }

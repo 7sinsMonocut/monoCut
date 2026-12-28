@@ -1,5 +1,6 @@
 // Remove the background of a picture or video with a model on this computer, through Local Tools.
-import { extra, type Context } from './actions'
+import { addSource, extra, type Context } from './actions'
+import { spread } from './apart'
 import { emit, toast } from './bus'
 import { button, check, el, select } from './controls'
 import { openExtensions, ready } from './extensions'
@@ -7,6 +8,7 @@ import { job, sheet, type Job } from './jobs'
 import { addFile, freeLane, isImage, layerEnd, layers, layerSpan, STILL_MS, type Layer } from './layers'
 import { connected, local } from './local'
 import { sequence } from './monitor'
+import { moved } from './slow'
 import { ClipTarget, LayerTarget, target } from './target'
 import { unzip } from './unzip'
 
@@ -19,7 +21,9 @@ export async function separate(picture: File, model: string, j: Job) {
   return { subject: named(got.get('subject.png')!, base + ' subject.png', 'image/png'), background: named(got.get('background.png')!, base + ' background.png', 'image/png') }
 }
 let model = '',
-  behind = true
+  behind = true,
+  stage: 'whole' | 'empty' | 'none' = 'whole',
+  apart = true
 async function dialog(c: Context, files: Map<string, File>) {
   if (!connected) throw Error('Removing backgrounds needs monoCut Local Tools on your computer. Without them, use "Remove a color" or draw a mask.')
   const t = target()
@@ -36,11 +40,18 @@ async function dialog(c: Context, files: Map<string, File>) {
   const still = isImage(file),
     main = t instanceof ClipTarget
   let go = false
+  const deep = check('Depth: both move at their own pace', apart, (v) => (apart = v))
+  deep.hidden = stage !== 'empty'
   await sheet('Remove the background', (body, close) => {
     body.append(
       el('p', still ? 'The subject gets a layer of its own. Move, animate and color it apart from what is behind it.' : 'The model follows the subject through this part of the video. The video itself stays as it is; you can adjust the edge afterwards.'),
       select('Model', model, list.map((e) => [e.id, e.name]), (v) => ((model = v), (note.textContent = list.find((e) => e.id === v)!.about ?? ''))),
-      check(still ? 'Keep the background as its own layer, with the subject painted over' : 'Keep the whole video underneath, to blur, darken or put text between', behind, (v) => (behind = v)),
+      ...(still || !main
+        ? [check(still ? 'Keep the background as its own layer, with the subject painted over' : 'Keep the whole video underneath, to blur, darken or put text between', behind, (v) => (behind = v))]
+        : [
+            select('Behind the subject', stage, [['whole', 'The whole video, to blur, darken or put text between'], ['empty', 'The background with the subject painted over'], ['none', 'Nothing']], (v) => ((stage = v as typeof stage), (deep.hidden = v !== 'empty'))),
+            deep,
+          ]),
     )
     const note = el('small', list.find((e) => e.id === model)!.about ?? '')
     body.querySelector('label')!.after(note)
@@ -53,9 +64,10 @@ async function dialog(c: Context, files: Map<string, File>) {
     layerTo = t instanceof LayerTarget ? t.layer.to : (t as ClipTarget).clip.to
   const made = await job('Removing the background…', async (j) => {
     if (still) return separate(file, model, j)
-    const got = await unzip(await local('cutout', { model, video: true, from: layerFrom, to: layerTo }, j.signal, file, (d, s) => j.report(d, s)))
+    const got = await unzip(await local('cutout', { model, video: true, plate: main && stage === 'empty', from: layerFrom, to: layerTo }, j.signal, file, (d, s) => j.report(d, s)))
     if (!got.has('mask.webm')) throw Error('The background remover returned nothing.')
-    return { mask: named(got.get('mask.webm')!, file.name.replace(/\.[^.]+$/, '') + ' mask.webm', 'video/webm') }
+    const base = file.name.replace(/\.[^.]+$/, '')
+    return { mask: named(got.get('mask.webm')!, base + ' mask.webm', 'video/webm'), plate: got.has('plate.mp4') ? named(got.get('plate.mp4')!, base + ' background.mp4', 'video/mp4') : undefined }
   })
   if (!made) return
   const add = async (f: File) => {
@@ -137,8 +149,15 @@ async function dialog(c: Context, files: Map<string, File>) {
         layer = over(video, clip, size.w, size.h)
       ;(layer.look!.s ??= {}).cut = cut
       ;(layer.look!.v ??= {}).cutFrom = layerFrom
+      layer.look!.s!.shot = '1'
       layers.tracks.push(layer)
-      if (!behind) emit('clip', { id: clip.id, look: { ...clip.look, v: { ...clip.look?.v, opacity: 0 } } })
+      if (made.plate) {
+        const look = moved(clip.look, clip.from, clip.to)
+        delete look.s?.fx
+        if (apart) spread(layer.look!, look, [clip.from, clip.to], [0, Math.round(clip.to - clip.from)])
+        await addSource(made.plate, { replace: clip.id, swap: { speed: clip.speed, look } })
+      }
+      if (stage === 'none') emit('clip', { id: clip.id, look: { ...clip.look, v: { ...clip.look?.v, opacity: 0 } } })
       emit('edit')
       emit('select', { kind: 'layer', id: layer.id })
     }
@@ -152,7 +171,11 @@ async function black(w: number, h: number) {
   c.getContext('2d')!.fillRect(0, 0, w, h)
   return new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
 }
-async function sizeOf(file: File) {
+export async function sizeOf(file: File) {
+  if (isImage(file)) {
+    const b = await createImageBitmap(file)
+    return { w: b.width, h: b.height }
+  }
   const v = el('video'),
     url = URL.createObjectURL(file)
   try {

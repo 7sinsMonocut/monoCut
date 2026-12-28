@@ -21,6 +21,7 @@ time.sleep(1.2)
 half = "geq=lum='if(lt(X,W/2),16,235)':cb=128:cr=128"
 if o['video']:
     ff('-f', 'lavfi', '-i', 'color=black:s=320x180:r=24:d=%f' % o['length'], '-vf', half, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', 'mask.webm')
+    if o.get('plate'): ff('-f', 'lavfi', '-i', 'color=0xc0b020:s=640x360:r=24:d=%f' % o['length'], '-c:v', 'libx264', '-pix_fmt', 'yuv420p', 'plate.mp4')
 else:
     ff('-i', 'input', '-vf', "format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(X,W/2),0,255)'", '-frames:v', '1', 'subject.png')
     ff('-i', 'input', '-vf', 'drawbox=c=blue:t=fill', '-frames:v', '1', 'background.png')
@@ -98,7 +99,8 @@ try {
     await t.add(t.video('green', '0x20a020', { d: 3 }), 2)
     await page.locator('.clip').nth(1).click()
     await tool('Remove the background')
-    await page.locator('dialog').getByLabel(/Keep the whole video/).uncheck()
+    const behind = page.locator('dialog label', { hasText: 'Behind the subject' }).locator('select')
+    await behind.selectOption('none')
     await t.click('Remove it')
     await page.locator('dialog').first().waitFor({ state: 'detached' })
     await t.seek(6500)
@@ -106,6 +108,44 @@ try {
     assert.ok(near(await t.color(0.2), [0, 0, 0]), 'cut away: ' + (await t.color(0.2)))
     assert.ok(near(await t.color(0.8), [32, 160, 32]), 'kept: ' + (await t.color(0.8)))
     assert.equal(await page.getByText('could not be autosaved').count(), 0)
+
+    // The empty background instead, and the character comes in before the cut from a side where nothing is cut off.
+    await t.add(t.video('blue', '0x2040c0', { d: 3 }), 3)
+    await page.locator('.clip').nth(2).click()
+    await tool('Remove the background')
+    await behind.selectOption('empty')
+    await t.click('Remove it')
+    await page.locator('dialog').first().waitFor({ state: 'detached' })
+    await page.waitForTimeout(700)
+    await t.seek(9500)
+    await page.waitForTimeout(900)
+    assert.ok(near(await t.color(0.2), [192, 176, 32]), 'painted full: ' + (await t.color(0.2)))
+    assert.ok(near(await t.color(0.8), [32, 64, 192]), 'in front: ' + (await t.color(0.8)))
+    await page.locator('.clip').nth(2).click()
+    const kind = page.locator('label', { hasText: 'Style' }).locator('select').filter({ has: page.locator('option[value="flow-lead-up"]') })
+    if (!(await kind.isVisible())) await page.locator('summary', { hasText: 'Transition in' }).click()
+    // The panel remembers an open section once the browser has said so.
+    await page.waitForTimeout(300)
+    await kind.selectOption('flow-lead-up')
+    await t.click('Bring the character in before the cut')
+    await page.getByText('It comes in another way').waitFor()
+    await page.locator('.mt-bar', { hasText: 'Enters first' }).first().waitFor()
+    await t.seek(7960)
+    await page.waitForTimeout(900)
+    assert.ok(near(await t.color(0.8), [32, 64, 192], 60), 'there before its shot: ' + (await t.color(0.8)))
+    await page.locator('.clip').nth(2).click()
+    assert.equal(await kind.inputValue(), 'flow-lead-left')
+    // Or the shot opens inside the point of interest of the one before.
+    await page.locator('.mt-bar', { hasText: 'Enters first' }).first().click()
+    await page.keyboard.press('Delete')
+    await page.locator('.clip').nth(2).click()
+    await kind.selectOption('flow-through')
+    await t.click('Open this shot inside the old one')
+    await page.locator('.mt-bar', { hasText: 'Opens in the eye' }).first().waitFor()
+    await t.seek(7880)
+    await page.waitForTimeout(900)
+    assert.ok(near(await t.color(0.5), [32, 64, 192], 60), 'opens in the middle: ' + (await t.color(0.5)))
+    if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 })
 
     // Movement with the bass: keys for size and position, stronger on the beat than before the song.
     const song = join(dir, 'kick.wav')
@@ -130,7 +170,7 @@ try {
     assert.ok(Math.max(...sizes) - Math.min(...sizes) > 0.5 && Math.max(...sizes) <= 100, 'shrinks with the beat: ' + sizes)
 
     const movie = await t.export('webm')
-    assert.ok(Math.abs(Number(probe(movie).format.duration) - 8) < 0.2)
+    assert.ok(Math.abs(Number(probe(movie).format.duration) - 11) < 0.2)
     assert.ok(near(t.pixel(movie, 6.5, '20:20:40:80'), [0, 0, 0]) && near(t.pixel(movie, 6.5, 'iw/8:ih/4:iw*0.8:ih/2'), [32, 160, 32]), 'the mask is in the file')
     // Kept after a restart.
     await page.waitForTimeout(1500)
@@ -159,7 +199,7 @@ try {
     assert.ok(near(await t.color(0.2, 0.35), [0, 0, 254]) && near(await t.color(0.8, 0.35), [192, 32, 32]), 'two layers: ' + (await t.color(0.2, 0.35)) + ' ' + (await t.color(0.8, 0.35)))
     assert.equal(await page.getByText('could not be autosaved').count(), 0)
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
-    console.log('Settings file with comments, extensions, cut-out picture and video, movement with the bass, character layer')
+    console.log('Settings file with comments, extensions, cut-out picture and video, empty background, characters that enter first, movement with the bass, character layer')
   }, { start: false, network: true })
 } finally {
   server.kill('SIGTERM')

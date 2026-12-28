@@ -1,7 +1,8 @@
 """Remove the background of a picture or a video with the model chosen in Extensions.
 
 A picture comes back as `subject.png`, see-through around the subject, and `background.png` with the subject painted over.
-A video comes back as `mask.webm`: white where the subject is. The video itself is not touched.
+A video comes back as `mask.webm`: white where the subject is. The video itself is not touched. When it is asked for,
+`plate.mp4` is the same part with the subject painted over, so that both can move apart.
 """
 import json
 import subprocess
@@ -43,7 +44,7 @@ def job(options):
     entry = extensions.find(options["model"]) if options.get("model") else extensions.choose("cutout")
     if not entry or entry["kind"] != "cutout" or not extensions.installed(entry):
         raise ValueError("Install a model for removing backgrounds in Extensions first.")
-    want = {"code": entry["options"].get("code", "birefnet"), "weights": str(extensions.file(entry, entry["options"]["weights"])), "video": options.get("video") is True}
+    want = {"code": entry["options"].get("code", "birefnet"), "weights": str(extensions.file(entry, entry["options"]["weights"])), "video": options.get("video") is True, "plate": options.get("plate") is True}
     if want["video"]:
         start, end = float(options.get("from") or 0) / 1000, float(options.get("to") or 0) / 1000
         if not 0 <= start < end or end - start > LONGEST:
@@ -52,7 +53,7 @@ def job(options):
     Path("cutout.json").write_text(json.dumps(want), encoding="utf8")
     ai.run(__file__, "The background could not be removed")
     with zipfile.ZipFile("result.part", "w", zipfile.ZIP_STORED) as out:
-        for name in ("subject.png", "background.png", "mask.webm"):
+        for name in ("subject.png", "background.png", "mask.webm", "plate.mp4"):
             if Path(name).is_file():
                 out.write(name, name)
     Path("result.part").replace("result.zip")
@@ -161,7 +162,7 @@ def moving(want, device):
         w, h = h, w
     up, down = map(int, seen["avg_frame_rate"].split("/"))
     rate = min(60, up / down if down else 30)
-    k = min(1, 1280 / max(w, h))
+    k = min(1, (1920 if want.get("plate") else 1280) / max(w, h))
     w, h = max(2, round(w * k / 2) * 2), max(2, round(h * k / 2) * 2)
     tell("Loading the model")
     look = network(want, device)
@@ -169,12 +170,18 @@ def moving(want, device):
                                "-vf", f"fps={rate:.4f},scale={w}:{h}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
     writer = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}", "-r", f"{rate:.4f}", "-i", "-", "-pix_fmt", "yuv420p", "-color_range", "tv",
                                "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "0", "-crf", "24", "-g", "30", "mask.webm"], stdin=subprocess.PIPE)
+    painter = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", f"{rate:.4f}", "-i", "-", *safe, "-ss", str(want["start"]), "-t", str(want["length"]), "-i", "input",
+                                "-map", "0:v", "-map", "1:a:0?", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                                "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-g", "24", "-bf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "plate.mp4"], stdin=subprocess.PIPE) if want.get("plate") else None
     total, done, near = max(1, round(want["length"] * rate)), 0, []
     memory = torch.cuda.get_device_properties(0).total_memory / 1024**3 if device == "cuda" else 0
     batch = 4 if memory > 11 else 2 if memory > 7 else 1
 
-    def write(mask):
+    def write(mask, picture):
         writer.stdin.write((mask * 255).round().byte().numpy().tobytes())
+        if painter:
+            empty = fill(picture.to(device)[None], mask.to(device)[None, None])[0]
+            painter.stdin.write((empty.permute(1, 2, 0) * 255).round().byte().cpu().numpy().tobytes())
 
     tell("Following the subject", 0)
     while True:
@@ -182,20 +189,23 @@ def moving(want, device):
         frames = np.frombuffer(raw[:len(raw) // (w * h * 3) * (w * h * 3)], np.uint8).reshape(-1, h, w, 3)
         if not len(frames):
             break
-        for mask in look(torch.from_numpy(frames.copy()).permute(0, 3, 1, 2).float() / 255)[:, 0].cpu():
+        pictures = torch.from_numpy(frames.copy()).permute(0, 3, 1, 2).float() / 255
+        for mask, picture in zip(look(pictures)[:, 0].cpu(), pictures):
             # The middle value of three frames removes parts that flicker for a moment.
-            near = [*near[-2:], mask]
+            near = [*near[-2:], (mask, picture)]
             if len(near) == 2:
-                write(near[0])
+                write(*near[0])
             elif len(near) == 3:
-                write(torch.stack(near).median(0).values)
+                write(torch.stack([m for m, _ in near]).median(0).values, near[1][1])
             done += 1
         tell(None, min(1, done / total))
     if not done:
         raise ValueError("This video could not be read.")
-    write(near[-1])
-    writer.stdin.close()
-    if writer.wait() or reader.wait():
+    write(*near[-1])
+    for out in (writer, painter):
+        if out:
+            out.stdin.close()
+    if writer.wait() or (painter and painter.wait()) or reader.wait():
         raise ValueError("The mask could not be saved.")
 
 

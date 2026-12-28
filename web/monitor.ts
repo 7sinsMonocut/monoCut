@@ -1,5 +1,6 @@
 // Live playback. Media elements supply decoded pictures and sound; the shared
 // Renderer composes them. Preview and export therefore agree frame for frame.
+import { tailOf } from './flow'
 import { channelAt, MASTER, outOf, settingsAt, worklet, type Sound, type StripSettings } from './audio'
 import { emit } from './bus'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
@@ -211,7 +212,7 @@ function needs(from: number, to: number): Need[] {
     const c = seq.clips[k],
       next = seq.clips[k + 1]
     if (c.at >= to) break
-    const tail = next && text(next.look, 'trans') ? Math.min(value(next.look, 'transMs', 0), next.dur) : 0
+    const tail = tailOf(next)
     if (c.at + c.dur + tail <= from) continue
     out.push({
       id: c.id, url: c.url, kind: c.kind, start: c.at, end: c.at + c.dur, from: c.from, to: c.to, speed: c.speed, gain: 1, fade: 0,

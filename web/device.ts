@@ -40,9 +40,10 @@ rule([TOOLS], 'cutout', 'stems', 'images', 'fill', 'compose')
 rule([MIC], 'record')
 rule([WINDOW], 'stream')
 rule([BIG], 'agent', 'keys', 'maximize', 'space-reset', 'space-review', 'space-effects', 'space-text', 'scopes', 'tab:Extensions')
+rule([STRONG, GPU], 'beatcut')
 rule([STRONG], 'recap', 'pages', 'perform', 'follow', 'grade-track', 'check-file', 'slow-motion')
 rule([STRONG, GPU], 'tab:3D', 'space-3d', 'add-camera', 'add-light', 'stand', 'spread', 'view-camera', 'view-free', 'camera-here', 'vrm')
-rule([GPU], 'tab:Effects', 'space-color', 'space-effects', 'grade-node', 'grade-auto', 'grade-white', 'grade-track', 'grade-matte', 'grade-off', 'grade-still', 'grade-all')
+rule([GPU], 'tab:Effects', 'space-color', 'space-effects', 'grade-node', 'grade-auto', 'grade-white', 'grade-track', 'grade-matte', 'grade-off', 'grade-still', 'grade-all', 'grade-each')
 
 let everything = false
 export const showEverything = (on: boolean) => (everything = on)

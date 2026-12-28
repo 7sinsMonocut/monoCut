@@ -1,3 +1,4 @@
+import { tailOf } from './flow'
 import { crowd } from './avatar'
 import {
   Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
@@ -159,7 +160,7 @@ export async function encode(
       const file = files.get(c.url)
       if (!file) throw Error('Source media unavailable. Reopen the project.')
       const next = seq.clips[i + 1]
-      const tail = next && text(next.look, 'trans') ? Math.min(value(next.look, 'transMs', 0), next.dur) : 0
+      const tail = tailOf(next)
       const range = {
         id: c.id, start: c.at, end: c.at + c.dur + tail, from: c.from, to: c.to + tail * rateAt(c, c.dur), source: (ms: number) => sourceAt(c, ms),
         max: Math.max(width, height) * largest(c.look) * (text(c.look, 'fit') === 'cover' ? 1.8 : 1),

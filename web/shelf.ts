@@ -13,6 +13,8 @@ import { bounds } from './inspector'
 import { addEffect } from './stack'
 import { animations } from './animate'
 import { avatarTab } from './characters'
+import { craft, removeEffect, useEffect } from './craft'
+import { recipes } from './recipe'
 import { STYLES, styleCard } from './titles'
 import { ownPresets, presetTools } from './presets'
 import { hear as listen, quiet, soundCards } from './soundfx'
@@ -23,6 +25,7 @@ import { addFile, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
+import { isFlow } from './flow'
 import { change, onSettings } from './settings'
 import { sources } from './sources'
 import { sourceAt, spanOf, warpOf } from './warp'
@@ -230,7 +233,19 @@ function effects() {
     ...ownPresets(['effects', 'color', 'place'], false),
     presetTools(),
     el('small', 'Added to the selected clip, layer or text, or to the whole video when nothing is selected. Change, reorder and animate them on the right.', 'shelf-note'),
-    ...grouped(EFFECTS, (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
+    heading('Made by you', 'Put blocks together, let them move on the beat, and choose the sliders.'),
+    button('Make an effect…', () => emit('cmd', 'craft'), true),
+    grid(...[...recipes.values()].filter((r) => !EFFECTS[r.id]?.inner).map((r) => {
+      const wrap = el('div', '', 'own-card'), tool = (sign: string, label: string, click: () => unknown) => {
+        const b = el('button', sign, 'icon')
+        Object.assign(b, { title: label, onclick: click })
+        b.setAttribute('aria-label', label)
+        return b
+      }
+      wrap.append(liveCard(r.name, r.about, effectArt(r.id), () => useEffect(r.id)), tool('✎', 'Change ' + r.name, () => craft(r)), tool('×', 'Remove ' + r.name + ' from the library', () => removeEffect(r.id)))
+      return wrap
+    })),
+    ...grouped(Object.fromEntries(Object.entries(EFFECTS).filter(([id, e]) => !e.inner && !recipes.has(id))), (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
     heading('Looks', 'Color and finish in one click.'),
     grid(...LOOKS.map(([name, look, css]) => {
       const c = card(name, (ctx, w, h) => {
@@ -269,7 +284,11 @@ function transitions() {
   root!.append(
     heading('Transitions', 'Applied where the selected clip starts.'),
     finder(root!, 'Search transitions'),
-    grid(...TRANSITIONS.map(([id, name]) => liveCard(name, '', transitionArt(id), () => clipOnly()?.setText('trans', id)))),
+    grid(...TRANSITIONS.map(([id, name]) => liveCard(name, '', transitionArt(id), () => clipOnly()?.change((look) => {
+      ;(look.s ??= {}).trans = id
+      // A camera move is quick by nature.
+      if (isFlow(id)) (look.v ??= {}).transMs ??= 400
+    }, 'trans')))),
     button('Use the selected clip’s transition on every cut', () => {
       const t = clipOnly()
       if (!t) return
@@ -339,6 +358,7 @@ function audio() {
 function tools() {
   const list: [string, string, string][] = [
     ['song', 'Music video', 'Song, lyrics and cover art become a finished lyric video.'],
+    ['beatcut', 'Beat edit', 'A song and clips become a fast edit: every cut on the beat, every shot leads into the next.'],
     ['lips', 'Lip sync', 'Let a picture or a drawn mouth speak with a voice.'],
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
     ['images', 'Make a picture', 'From your words, or change a picture or frame you have.'],

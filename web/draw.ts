@@ -14,6 +14,7 @@ import { drawBackdrop } from './backdrop'
 import { moveAt, type Pose } from './moves'
 import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
+import { flowAt, isFlow, lightAt } from './flow'
 import { only, stackAt, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
@@ -416,7 +417,7 @@ export class Renderer {
     const kind = text(b.look, 'trans')
     const length = Math.min(value(b.look, 'transMs', 0), b.dur)
     const u = (ms - b.at) / length
-    if (!kind || u >= 1) return this.clip(ctx, b, ms, frames, group)
+    if (!kind || isFlow(kind) || u >= 1) return this.clip(ctx, b, ms, frames, group)
     const { width: W, height: H } = ctx.canvas
     const A = this.scratch('from', W, H),
       B = this.scratch('to', W, H)
@@ -677,47 +678,63 @@ export class Renderer {
     if (primaryVisible(data) && seq.clips.length) this.primary(ctx, seq, ms, frames, group)
     if (data.blur) flush()
     if (data.blur) this.master(ctx, { v: { blur: Math.min(100, (data.blur / 540) * 625) } }, ms)
-    const shown = drawOrder(data, ms)
-    for (let i = 0; i < shown.length; i++) {
-      const t = shown[i],
-        above = shown[i + 1]
-      const matte = above && text(t.look, 'matte')
-      if (['null', 'camera', 'light'].includes(t.gen ?? '')) continue
-      if (!matte && inSpace(data, t) && ['normal', 'lighter'].includes(text(t.look, 'blend', 'normal'))) {
-        group.push(this.item(data, t, ms, frames, W, H))
-        continue
+    const cues = captionsVisible(data) ? seq.cues.filter((c) => c.startMs <= ms && ms < c.endMs && !data.hidden.includes(c.id)) : [],
+      write = (list: TextCue[]) => {
+        for (const cue of list)
+          if (text(cue.look, 'space')) group.push(this.cueItem(cue, ms, data.karaoke, W, H))
+          else (flush(), this.words(ctx, cue, ms, data.karaoke))
+        flush()
+      },
+      shown = drawOrder(data, ms)
+    const pile = (shown: Layer[]) => {
+      for (let i = 0; i < shown.length; i++) {
+        const t = shown[i],
+          above = shown[i + 1]
+        const matte = above && text(t.look, 'matte')
+        if (['null', 'camera', 'light'].includes(t.gen ?? '')) continue
+        if (!matte && inSpace(data, t) && ['normal', 'lighter'].includes(text(t.look, 'blend', 'normal'))) {
+          group.push(this.item(data, t, ms, frames, W, H))
+          continue
+        }
+        flush()
+        if (matte) {
+          const hold = this.scratch('matte', W, H),
+            cut = this.scratch('matte-cut', W, H)
+          this.layer(hold, data, t, ms, frames)
+          this.layer(cut, data, above, ms, frames)
+          if (matte === 'alpha') {
+            hold.globalCompositeOperation = 'destination-in'
+            hold.drawImage(cut.canvas, 0, 0)
+            ctx.drawImage(hold.canvas, 0, 0)
+          } else {
+            const out = this.effect(hold.canvas, W, H, { ...plain(), cut: cut.canvas, cutInvert: matte === 'luma-invert' })
+            if (out) ctx.drawImage(out, 0, 0)
+          }
+          i++
+        } else this.layer(ctx, data, t, ms, frames)
       }
       flush()
-      if (matte) {
-        const hold = this.scratch('matte', W, H),
-          cut = this.scratch('matte-cut', W, H)
-        this.layer(hold, data, t, ms, frames)
-        this.layer(cut, data, above, ms, frames)
-        if (matte === 'alpha') {
-          hold.globalCompositeOperation = 'destination-in'
-          hold.drawImage(cut.canvas, 0, 0)
-          ctx.drawImage(hold.canvas, 0, 0)
-        } else {
-          const out = this.effect(hold.canvas, W, H, { ...plain(), cut: cut.canvas, cutInvert: matte === 'luma-invert' })
-          if (out) ctx.drawImage(out, 0, 0)
-        }
-        i++
-      } else this.layer(ctx, data, t, ms, frames)
     }
-    flush()
+    const here = primaryVisible(data) ? findClip(seq.clips, ms) : -1,
+      flow = here < 0 ? undefined : flowAt(seq.clips, here, ms),
+      through = (pass?: Stack) => pass && (flush(), ctx.drawImage(this.stacked(ctx.canvas, pass, H / 100, ms), 0, 0))
+    // The character came first and stands still already: only what is behind it arrives.
+    if (flow?.under) through(flow)
+    // What belongs to the shot lies on the picture and goes along with the camera through a cut.
+    if (group.length && (shown.some((t) => text(t.look, 'shot')) || cues.some((c) => text(c.look, 'shot')))) flush()
+    write(cues.filter((c) => text(c.look, 'shot') === '1'))
+    pile(shown.filter((t) => text(t.look, 'shot')))
+    write(cues.filter((c) => text(c.look, 'shot') === 'front'))
+    if (!flow?.under) through(flow)
+    if (here >= 0) through(lightAt(seq.clips, here, ms))
+    pile(shown.filter((t) => !text(t.look, 'shot')))
     const c = data.color ?? neutralColor()
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
       this.master(ctx, { v: { brightness: c.brightness * 100, contrast: c.contrast * 100, saturation: c.saturation * 100 } }, ms)
     if (data.master) this.master(ctx, data.master, ms)
     if (data.visual !== 'off') visualize(ctx, this.heard, ms, data.visual, {}, this.paused ? undefined : this)
     extra?.after?.()
-    if (captionsVisible(data))
-      for (const cue of seq.cues)
-        if (cue.startMs <= ms && ms < cue.endMs && !data.hidden.includes(cue.id)) {
-          if (text(cue.look, 'space')) group.push(this.cueItem(cue, ms, data.karaoke, W, H))
-          else (flush(), this.words(ctx, cue, ms, data.karaoke))
-        }
-    flush()
+    write(cues.filter((c) => !text(c.look, 'shot')))
     // Pictures of items that are gone need no memory.
     if (this.pool.size > 48) for (const name of this.pool.keys()) if (name.startsWith('plane:')) this.pool.delete(name)
   }

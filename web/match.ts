@@ -99,3 +99,10 @@ export function solve(data: Uint8ClampedArray, from: Levels, to: Omit<Levels, 'c
   if (now > 0.004) out.saturation = Math.round(Math.max(40, Math.min(180, (goal / now) * 100)))
   return out
 }
+/** Correction for a shot in a row of shots: balanced levels, and color strength pulled to the same middle. */
+export function even(data: Uint8ClampedArray): Record<string, number> {
+  const now = measure(data)
+  // Night stays night, and a glare stays bright: only half of the way.
+  const to = fit(now), half = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k)
+  return solve(data, now, { low: half(now.low, to.low, 0.8), mid: half(now.mid, to.mid, 0.6), high: half(now.high, to.high, 0.45), chroma: now.chroma > 0.22 ? 0.22 + (now.chroma - 0.22) * 0.55 : now.chroma * 1.08 })
+}

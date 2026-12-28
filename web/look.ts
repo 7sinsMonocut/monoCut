@@ -141,6 +141,10 @@ export const PROPS: Record<string, Prop> = {
   deess: prop('dynamics', 'De-esser', 0, 0, 100),
   stereo: prop('audio', 'Stereo width', 100, 0, 200, 1, '%'),
   transMs: prop('transition', 'Transition length', 600, 100, 5000, 50, 'ms'),
+  transPower: prop('transition', 'Strength of the move', 100, 0, 250, 1, '%'),
+  transGlow: prop('transition', 'Light that carries over', 0, 0, 300, 1, '%'),
+  focusX: prop('focus', 'Point of interest X', 50, 0, 100, 0.5, '%'),
+  focusY: prop('focus', 'Point of interest Y', 50, 0, 100, 0.5, '%'),
   mouthOpen: prop('face', 'Mouth open', 0, 0, 100),
   mouthWide: prop('face', 'Rounded or spread', 0, -100, 100),
   blink: prop('face', 'Eyes closed', 0, 0, 100),
@@ -233,6 +237,13 @@ export const TRANSITIONS: [string, string][] = [
   ['glitch', 'Glitch'],
   ['burn', 'Burn through'],
   ['ink', 'Ink in water'],
+  // One camera move through the cut, see flow.ts.
+  ['flow-left', 'Flow left'], ['flow-right', 'Flow right'], ['flow-up', 'Flow up'], ['flow-down', 'Flow down'],
+  ['flow-in', 'Flow into it'], ['flow-out', 'Flow out of it'], ['flow-turn', 'Flow and turn'], ['flow-back', 'Flow and turn back'],
+  ['flow-ember', 'Only the light stays'], ['flow-through', 'Through the eye'],
+  // The next character enters before its shot, see lead.ts.
+  ['flow-lead-up', 'Character first, from below'], ['flow-lead-down', 'Character first, from above'],
+  ['flow-lead-left', 'Character first, from the right'], ['flow-lead-right', 'Character first, from the left'], ['flow-lead-near', 'Character first, from the front'],
 ]
 export const ANIMS: [string, string][] = [
   ['', 'None'],
@@ -292,7 +303,10 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   scene: (v) => /^[a-z]{1,20}$/.test(v),
   clear: oneOf('', '1'),
   sound: (v) => v !== 'off' && VISUALS.includes(v),
+  /** Lies on the picture, under everything else, and moves with it through a flow cut. A text can also stand in front of the cut-out subject. */
+  shot: oneOf('', '1', 'front'),
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
+  transInk: color,
   outlineColor: color,
   boxColor: color,
   /** This picture stands in 3D space and is seen by the camera. */
@@ -316,6 +330,11 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   ...dollStrings(),
   ...letterStrings(() => ANIMS),
   ...styleStrings(),
+}
+/** Settings of effects that people made themselves come in while monoCut runs. */
+export function learn(props: Record<string, Prop>, strings: Record<string, (v: string) => boolean>) {
+  Object.assign(PROPS, props)
+  Object.assign(STRINGS, strings)
 }
 export const EASES: [Ease, string][] = [
   ['linear', 'Linear'],
@@ -418,6 +437,9 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
   }
   if (typeof look !== 'object' || Array.isArray(look)) fail()
   const l = look as Look
+  // An effect that somebody made can lose a setting later, or be missing here. That must not lock a project.
+  for (const part of [l.v, l.k, l.s]) if (part && typeof part === 'object') for (const n of Object.keys(part)) if (n.startsWith('fxMy') && !Object.hasOwn(PROPS, n) && !Object.hasOwn(STRINGS, n)) delete part[n]
+  if (typeof l.s?.fx === 'string' && l.s.fx.includes('my')) l.s.fx = l.s.fx.split(',').filter((id) => !/^!?my/.test(id) || STRINGS.fx(id)).join(',')
   for (const part of [l.v, l.k, l.s, l.c])
     if (part !== undefined && (typeof part !== 'object' || !part || Array.isArray(part))) fail()
   const good = (n: string, x: unknown) =>

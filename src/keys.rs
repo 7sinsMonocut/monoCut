@@ -117,6 +117,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("react", "Move with the music: turn the bass into keyframes"),
         plain("follow", "Follow something in the video with text or a layer"),
         plain("cutout", "Remove the background with a local model"),
+        plain("lead", "Let the next character enter before the cut"),
         plain("lips", "Lip sync: let a picture or a drawn mouth speak"),
         plain("perform", "Control an avatar live…"),
         plain("act", "Let an avatar act out the captions…"),
@@ -132,6 +133,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("grade-off", "Grade on or off, to compare", &["Shift G"]),
         both("grade-still", "Grab a still with its grade", &["Ctrl Alt G"]),
         plain("grade-all", "Copy the grade to every clip"),
+        plain("grade-each", "Balance every clip by itself"),
     ]),
     ("Sound", &[
         plain("beats", "Mark the beats of the music"),
@@ -143,6 +145,8 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
     ]),
     ("Make", &[
         plain("song", "Make a music video from a song"),
+        plain("beatcut", "Beat edit: cut clips to a song"),
+        plain("craft", "Effect maker: build your own effect"),
         plain("compose", "Song maker: write a song or remake one as lofi"),
         plain("recap", "Make a manga recap"),
         plain("images", "Make or change a picture with a local model"),
@@ -190,13 +194,13 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "fill"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "lead", "fill"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
-    ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
+    ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all", "grade-each"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
-    ("Create", &["song", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
+    ("Create", &["song", "beatcut", "craft", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
 ];
 

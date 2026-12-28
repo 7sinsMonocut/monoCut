@@ -6,6 +6,7 @@ import { luts, type Lut } from './fx'
 import { validateLook, value, type Look } from './look'
 import { readModel, type Model } from './models'
 import { recipeOf, sfxId, sfxItem } from './sfx'
+import { usedRecipes } from './recipe'
 import { spanOf } from './warp'
 
 export type Kind = 'audio' | 'overlay' | 'font' | 'model'
@@ -350,6 +351,7 @@ export async function restore(project: Project, assets: Map<string, File>) {
     }
   const saved = (raw as { luts?: Record<string, { name: string; size: number; data: string }> })?.luts ?? {}
   delete (data as { luts?: unknown }).luts
+  delete (data as { effects?: unknown }).effects
   if (Object.keys(saved).length > 32) throw Error('Too many LUTs in this project.')
   for (const [id, l] of Object.entries(saved)) {
     if (!/^[-a-z0-9]{1,80}$/i.test(id) || !Number.isInteger(l?.size) || l.size < 2 || l.size > 65 || typeof l.data !== 'string')
@@ -398,8 +400,8 @@ export function pack(
 ) {
   validateLayers(layers)
   const { library, ...settings } = layers
-  const lut = usedLuts([...looks, layers.master, ...layers.tracks.map((t) => t.look)])
-  plugins.studio = Object.keys(lut).length ? { ...settings, luts: lut } : settings
+  const all = [...looks, layers.master, ...layers.tracks.map((t) => t.look)], lut = usedLuts(all), effects = usedRecipes(all)
+  plugins.studio = { ...settings, ...(Object.keys(lut).length ? { luts: lut } : {}), ...(effects.length ? { effects } : {}) }
   for (const [id, item] of library) {
     const file = item.file
     assets.push({

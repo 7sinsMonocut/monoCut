@@ -2,6 +2,7 @@ import { checksum } from './digest'
 // Portable project archives store each original asset once and the timeline as JSON.
 import { pack, STILL_MS } from './layers'
 import { validateLook, type Look } from './look'
+import { addRecipe } from './recipe'
 import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } from '@zip.js/zip.js'
 
 export interface ProjectAsset {
@@ -83,6 +84,12 @@ export function validateProject(value: unknown): asserts value is Project {
     Array.isArray(p.plugins)
   ) {
     throw Error('Unsupported or invalid monoCut project.')
+  }
+  // Effects that somebody made come with the project and have to be known before anything uses them.
+  const made = (p.plugins['studio'] as { effects?: unknown } | undefined)?.effects
+  if (made !== undefined) {
+    if (!Array.isArray(made) || made.length > 200) throw Error('Invalid effects in this project.')
+    made.forEach(addRecipe)
   }
   p.textCues ??= []
   if (!Array.isArray(p.textCues) || p.textCues.length > 100_000) throw Error('Invalid text cues.')
