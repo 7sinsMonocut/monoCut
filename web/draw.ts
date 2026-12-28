@@ -4,7 +4,8 @@ import { Effects } from './fx'
 import {
   captionsVisible, isVisible, layerEnd, layers as live, neutralColor, primaryVisible, type Layer, type Layers,
 } from './layers'
-import { ease, pixels, text, value, type Look, type Pixels, PROPS } from './look'
+import { ease, neutral, pixels, text, value, type Look, type Pixels } from './look'
+import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
 import { drawText } from './text'
 import { visualize, WINDOW } from './visualize'
@@ -121,7 +122,7 @@ export const CUT = ':cut'
 const KEPT = 6
 
 /** Settings that change nothing, to build on. */
-const plain = (): Pixels => ({ n: Object.fromEntries(Object.entries(PROPS).map(([name, p]) => [name, p.def])), curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] })
+const plain = (): Pixels => ({ n: neutral(), curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] })
 export class Renderer {
   private heard: Heard = SILENCE
   private paused = false
@@ -129,6 +130,15 @@ export class Renderer {
   private pool = new Map<string, HTMLCanvasElement>()
   /** Set when an effect was requested but this device has no WebGL2. */
   missing = false
+  /** What the grading panel wants to see of one look. Exports never set it. */
+  peek?: { look: () => Look | null | undefined; node: number; show: Peek }
+  private pixels(look: Look | undefined | null, t: number): Pixels | undefined {
+    const px = pixels(look, t),
+      peek = this.peek
+    if (!peek || !look || peek.look() !== look) return px
+    const grade = gradeAt(look, (name) => value(look, name, t), peek.node)
+    return grade ? { ...plain(), ...(peek.show === 'matte' ? px : {}), grade, peek: { node: peek.node, show: peek.show } } : px
+  }
   private scratch(name: string, w: number, h: number) {
     let c = this.pool.get(name)
     if (!c) this.pool.set(name, (c = canvas()))
@@ -156,7 +166,7 @@ export class Renderer {
     if (settled) {
       let id = this.ids.get(image)
       if (!id) this.ids.set(image, (id = ++this.nextId))
-      key = JSON.stringify([id, w, h, n, px.keyColor, px.lightColor, px.curveKey, px.lut, px.glasses])
+      key = JSON.stringify([id, w, h, n, px.keyColor, px.lightColor, px.curveKey, px.lut, px.glasses, px.peek, px.grade?.camera, px.grade?.nodes.map((q) => ({ ...q, curves: 0 }))])
       const kept = this.made.get(key)
       if (kept) {
         this.made.delete(key)
@@ -232,7 +242,7 @@ export class Renderer {
   /** Draw one picture. `size` is its untransformed box in frame pixels. */
   private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame) {
     const crop = flat ? [0, 0, 0, 0] : ['cropL', 'cropT', 'cropR', 'cropB'].map((n) => value(look, n, t) / 100)
-    const px = pixels(look, t)
+    const px = this.pixels(look, t)
     if (px && cut) px.cut = cut.image
     const mask = text(look, 'mask')
     const keep = [Math.max(0.01, 1 - crop[0] - crop[2]), Math.max(0.01, 1 - crop[1] - crop[3])]
@@ -322,7 +332,7 @@ export class Renderer {
     const alpha = (value(c.look, 'opacity', t) / 100) * envelope(c.look, ms - c.at, c.dur)
     if (text(c.look, 'fit') === 'blur') {
       const k = Math.max(W / frame.w, H / frame.h) * 1.1
-      const n = Object.fromEntries(Object.entries(PROPS).map(([name, p]) => [name, p.def]))
+      const n = neutral()
       const back = this.effect(frame.image, Math.min(W, 640), (Math.min(W, 640) * frame.h) / frame.w, {
         n: { ...n, blur: 60, brightness: value(c.look, 'backLight', t) }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1],
       })
@@ -350,7 +360,7 @@ export class Renderer {
     if (a) this.clip(A, a, ms, frames)
     this.clip(B, b, ms, frames)
     blend(ctx, A.canvas, B.canvas, kind, Math.max(0, u), (image, w, h, amount) => {
-      const n = Object.fromEntries(Object.entries(PROPS).map(([name, p]) => [name, p.def]))
+      const n = neutral()
       return this.effect(image, w, h, { n: { ...n, blur: amount }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] }) ?? image
     })
   }
@@ -462,7 +472,7 @@ export class Renderer {
         if (cue.startMs <= ms && ms < cue.endMs && !data.hidden.includes(cue.id)) drawText(ctx, cue, ms, data.karaoke)
   }
   private master(ctx: Ctx, look: Look, ms: number) {
-    const px = pixels(look, ms)
+    const px = this.pixels(look, ms)
     if (!px) return
     const { width: W, height: H } = ctx.canvas
     const out = this.effect(ctx.canvas, W, H, px)

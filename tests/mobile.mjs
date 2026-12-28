@@ -39,6 +39,9 @@ try {
   await page.getByRole('button', { name: 'Delete selected (Delete)' }).tap()
   assert.equal(await page.locator('.clip').count(), 1)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling')
+  // Nothing of the preview or its buttons hangs over the edge.
+  const outside = await page.evaluate(() => [...document.querySelectorAll('.stage, .transport button')].filter((b) => (b.getBoundingClientRect().right > innerWidth + 0.5 || b.getBoundingClientRect().left < 0)).map((b) => b.getAttribute('aria-label') ?? b.className))
+  assert.deepEqual(outside, [], 'everything fits')
   await page.locator('.export').tap()
   assert.ok(await page.getByRole('dialog').isVisible())
   await page.getByRole('button', { name: 'Start export' }).tap()

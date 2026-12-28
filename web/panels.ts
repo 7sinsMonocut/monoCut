@@ -1,6 +1,7 @@
 // Called after every editor render. Each part decides cheaply whether it changed.
 import { emit } from './bus'
 import { mountGizmo } from './gizmo'
+import { gradePanel } from './grade'
 import { inspector } from './inspector'
 import { draw, monitorCanvas } from './monitor'
 import { shelf } from './shelf'
@@ -32,6 +33,7 @@ export function panels(kind: string, id: string, tab: string) {
   }
   inspector()
   shelf(tab)
+  gradePanel()
 }
 let resize = 0
 addEventListener('resize', () => {

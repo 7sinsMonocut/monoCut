@@ -58,6 +58,7 @@ export const monitorTime = () => position
 export const isPlaying = () => playing
 export const sequence = () => seq
 export const monitorCanvas = () => document.querySelector<HTMLCanvasElement>('#monitor')
+export const fileOf = (url: string) => files.get(url)
 export const useFiles = (map: Map<string, File>) => (files = map)
 
 let sound: AudioContext | undefined,
@@ -429,6 +430,24 @@ export function resetMonitor() {
   seq = EMPTY
   position = 0
   range = null
+}
+let sampler: Renderer | undefined
+let sample: HTMLCanvasElement | undefined
+/** The picture now, small, for measuring. `peek` stops the grade of one item at a node. */
+export function capture(width = 320, peek?: Renderer['peek']) {
+  sample ??= document.createElement('canvas')
+  sample.width = width
+  sample.height = Math.max(2, Math.round((width * seq.height) / seq.width))
+  const ctx = sample.getContext('2d', { alpha: false, willReadFrequently: true })!
+  sampler ??= new Renderer()
+  sampler.peek = peek
+  sampler.render(ctx, seq, layers, position, frames, { heard, paused: true })
+  return ctx
+}
+/** Show one step of a grade in the preview, or the finished picture again. */
+export function peekAt(peek?: Renderer['peek']) {
+  renderer.peek = peek
+  draw()
 }
 /** Render one full-quality still from the current position. */
 export async function grab(type = 'image/png') {

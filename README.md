@@ -39,7 +39,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 
 - **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
 - **Picture** — Position, crop, speed, reverse, freeze, 17 blend modes, masks with feathering, chroma key, track mattes, adjustment layers, motion parents, shapes and drawn paths.
-- **Color** — Exposure to shadows, lift, gamma and gain, curves, `.cube` LUTs, relighting, waveform, parade and vectorscope.
+- **Color** — A grading page with nodes, primary and log wheels, RGB and hue curves, color selection, tracked windows, stills with matching, camera log profiles, `.cube` LUTs, relighting, waveform, parade, vectorscope and histogram.
 - **Motion** — Keyframes with seven kinds of easing on every numeric setting, 19 transitions, animated titles.
 - **Sound** — Volume and pan curves, fades, EQ, compressor, gate, echo, pitch-safe speed, ducking under speech, −14 LUFS matching, beat markers, silence removal, voice-over recording.
 - **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.

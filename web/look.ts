@@ -1,6 +1,7 @@
 // One keyframeable property model shared by clips, layers and captions, and by
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
+import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
 import { VISUALS } from './visualize'
 
 export type Ease = 'linear' | 'smooth' | 'in' | 'out' | 'hold' | 'overshoot' | 'bounce'
@@ -14,7 +15,7 @@ export interface Look {
   v?: Record<string, number>
   k?: Record<string, Key[]>
   s?: Record<string, string>
-  c?: { m?: Curve; r?: Curve; g?: Curve; b?: Curve }
+  c?: Record<string, Curve | undefined>
   p?: [number, number][]
 }
 export interface Prop {
@@ -128,6 +129,7 @@ export const PROPS: Record<string, Prop> = {
   animIn: prop('anim', 'Animate in', 400, 0, 5000, 50, 'ms'),
   animOut: prop('anim', 'Animate out', 400, 0, 5000, 50, 'ms'),
   reveal: prop('anim', 'Words shown', 100, 0, 100, 1, '%'),
+  ...nodeProps(),
 }
 const color = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
 const oneOf =
@@ -209,6 +211,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   italic: oneOf('', '1'),
   upper: oneOf('', '1'),
   anim: (v) => ANIMS.some((t) => t[0] === v),
+  ...nodeStrings(),
 }
 export const EASES: [Ease, string][] = [
   ['linear', 'Linear'],
@@ -330,48 +333,13 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
   const point = (q: unknown, lo: number, hi: number) =>
     Array.isArray(q) && q.length === 2 && q.every((x) => Number.isFinite(x) && x >= lo && x <= hi)
   for (const [n, curve] of Object.entries(l.c ?? {}))
-    if (!['m', 'r', 'g', 'b'].includes(n) || !Array.isArray(curve) || curve.length < 2 || curve.length > 16 || !curve.every((q) => point(q, 0, 1)))
+    if (!(['m', 'r', 'g', 'b'].includes(n) || isNodeCurve(n)) || !Array.isArray(curve) || curve.length < 2 || curve.length > 16 || !curve.every((q) => point(q, 0, 1)))
       fail()
   if (l.p !== undefined && (!Array.isArray(l.p) || l.p.length > 512 || !l.p.every((q) => point(q, -200, 300)))) fail()
 }
-/** Monotone cubic interpolation, so a curve never overshoots its control points. */
 export function curveTable(points: Curve | undefined): Uint8Array | undefined {
-  if (!points || points.length < 2) return
-  const p = points.slice().sort((a, b) => a[0] - b[0]).filter((q, i, a) => !i || q[0] - a[i - 1][0] > 1e-4)
-  if (p.length < 2) return
-  const n = p.length
-  const d = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0]))
-  const m = p.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2))
-  for (let i = 0; i < n - 1; i++) {
-    if (!d[i]) {
-      m[i] = m[i + 1] = 0
-      continue
-    }
-    const s = Math.hypot(m[i] / d[i], m[i + 1] / d[i])
-    if (s > 3) {
-      m[i] *= 3 / s
-      m[i + 1] *= 3 / s
-    }
-  }
-  const out = new Uint8Array(256)
-  for (let i = 0, j = 0; i < 256; i++) {
-    const x = i / 255
-    while (j < n - 2 && x > p[j + 1][0]) j++
-    let y: number
-    if (x <= p[0][0]) y = p[0][1]
-    else if (x >= p[n - 1][0]) y = p[n - 1][1]
-    else {
-      const h = p[j + 1][0] - p[j][0],
-        u = (x - p[j][0]) / h
-      y =
-        p[j][1] * (1 + 2 * u) * (1 - u) ** 2 +
-        h * m[j] * u * (1 - u) ** 2 +
-        p[j + 1][1] * u * u * (3 - 2 * u) +
-        h * m[j + 1] * u * u * (u - 1)
-    }
-    out[i] = Math.round(Math.max(0, Math.min(1, y)) * 255)
-  }
-  return out
+  const line = floats(points)
+  return line && Uint8Array.from(line, (y) => Math.round(Math.max(0, Math.min(1, y)) * 255))
 }
 /** Everything the pixel pass needs at one instant, or undefined when it is not needed. */
 export interface Pixels {
@@ -386,6 +354,9 @@ export interface Pixels {
   /** Its bright parts stay, the rest becomes see-through. */
   cut?: TexImageSource
   cutInvert?: boolean
+  grade?: Grade
+  /** Stop at one node. Only in the preview. */
+  peek?: { node: number; show: Peek }
 }
 const PIXEL = [
   'exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows',
@@ -397,10 +368,14 @@ export function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
 }
+/** Settings of the pixel pass that change nothing. */
+export const neutral = () => Object.fromEntries([...PIXEL, ...EXTRA].map((name) => [name, PROPS[name].def]))
 const curveCache = new Map<string, Uint8Array>()
 export function pixels(look: Look | null | undefined, t: number): Pixels | undefined {
   if (!look) return
-  let needed = !!(look.s?.keyColor || look.s?.lut || look.s?.cut || look.c)
+  const grade = gradeAt(look, (name) => value(look, name, t))
+  const own = look.c && (look.c.m || look.c.r || look.c.g || look.c.b) ? look.c : undefined
+  let needed = !!(look.s?.keyColor || look.s?.lut || look.s?.cut || own || grade)
   const n: Record<string, number> = {}
   for (const name of PIXEL) {
     n[name] = value(look, name, t)
@@ -410,12 +385,12 @@ export function pixels(look: Look | null | undefined, t: number): Pixels | undef
   for (const name of EXTRA) n[name] = value(look, name, t)
   let curves: Uint8Array | undefined,
     curveKey = ''
-  if (look.c) {
-    curveKey = JSON.stringify(look.c)
+  if (own) {
+    curveKey = JSON.stringify([own.m, own.r, own.g, own.b])
     curves = curveCache.get(curveKey)
     if (!curves) {
       curves = new Uint8Array(256 * 4)
-      const tables = [look.c.r, look.c.g, look.c.b, look.c.m].map(curveTable)
+      const tables = [own.r, own.g, own.b, own.m].map(curveTable)
       for (let i = 0; i < 256; i++) for (let j = 0; j < 4; j++) curves[i * 4 + j] = tables[j]?.[i] ?? i
       if (curveCache.size > 64) curveCache.clear()
       curveCache.set(curveKey, curves)
@@ -423,6 +398,7 @@ export function pixels(look: Look | null | undefined, t: number): Pixels | undef
   }
   return {
     n,
+    grade,
     curves,
     curveKey,
     keyColor: look.s?.keyColor ? rgb(look.s.keyColor) : undefined,

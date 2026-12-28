@@ -94,7 +94,8 @@ export abstract class Target {
         delete look.s?.[n]
         if (PROPS[n] && this.base(n) !== undefined) this.setBase(n, PROPS[n].def)
       }
-      if (names.includes('curves')) delete look.c
+      if (names.includes('curves')) for (const n of ['m', 'r', 'g', 'b']) delete look.c?.[n]
+      for (const n of names) if (n.includes('.')) delete look.c?.[n]
     })
   }
 }

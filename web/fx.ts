@@ -1,5 +1,6 @@
 // Pixel effects on one shared WebGL2 surface. It is only created when a project
 // uses an effect, so plain cuts never pay for a GPU context.
+import { Grader } from './gradefx'
 import type { Pixels } from './look'
 
 export interface Lut {
@@ -102,6 +103,7 @@ export class Effects {
   private cut!: WebGLTexture
   private lut!: WebGLTexture
   private lutKey = ''
+  private grader?: Grader
   constructor() {
     this.gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false })
     if (this.gl) this.setup(this.gl)
@@ -113,6 +115,7 @@ export class Effects {
       this.gl = this.canvas.getContext('webgl2')
       this.targets = []
       this.curveKey = this.lutKey = ''
+      this.grader = undefined
       if (this.gl) this.setup(this.gl)
     })
   }
@@ -199,7 +202,10 @@ export class Effects {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.source)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
-    let soft = this.source
+    // The grade comes first, so blur, glow and the look (LUT) work on the finished colors.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    const base = px.grade ? (this.grader ??= new Grader(gl)).run(this.source, w, h, px.grade, px.peek) : this.source
+    let soft = base
     if (n.blur > 0 || n.glow > 0) {
       // Radius is relative to height, so preview and export look alike.
       const radius = ((n.blur > 0 ? n.blur : 14) / 100) * h * 0.16
@@ -209,6 +215,7 @@ export class Effects {
       this.sampler(gl, this.blur, 'tex', 0)
       this.set(gl, this.blur, 'radius', radius)
       // The samples lie apart on a wide blur. Smaller copies of the picture cover what is between them.
+      gl.bindTexture(gl.TEXTURE_2D, base)
       gl.generateMipmap(gl.TEXTURE_2D)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       gl.viewport(0, 0, bw, bh)
@@ -222,7 +229,7 @@ export class Effects {
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         soft = t.tex
       }
-      gl.bindTexture(gl.TEXTURE_2D, this.source)
+      gl.bindTexture(gl.TEXTURE_2D, base)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     }
     const p = this.main
@@ -251,7 +258,7 @@ export class Effects {
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, soft)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.source)
+    gl.bindTexture(gl.TEXTURE_2D, base)
     this.sampler(gl, p, 'tex', 0)
     this.sampler(gl, p, 'soft', 1)
     this.sampler(gl, p, 'curveTex', 2)

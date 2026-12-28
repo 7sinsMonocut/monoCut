@@ -185,7 +185,13 @@ impl App {
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
             <div class="work">
-                <aside class="shelf" aria-label="Library">
+                if self.settings.workspace=="color" {
+                <aside class="shelf stills" key="stills" aria-label="Gallery">
+                    <header class="panel-title"><h2>{"Gallery"}</h2></header>
+                    <div class="shelf-body" id="stills"/>
+                </aside>
+                } else {
+                <aside class="shelf" key="shelf" aria-label="Library">
                     <nav class="shelf-tabs">{for SHELVES.iter().map(|(name,glyph)| html!{
                         <button aria-pressed={(self.shelf==*name).to_string()} onclick={link.callback(move |_|Msg::Shelf(name))}>{icon(glyph)}<span>{*name}</span></button>
                     })}</nav>
@@ -215,6 +221,7 @@ impl App {
                         <div class="shelf-body" id="shelf" key="tools"/>
                     }
                 </aside>
+                }
                 <i class="splitter" data-size="left" aria-hidden="true"/>
                 <section class="monitor" aria-label="Preview">
                     <header class="panel-title"><h2>{"Program"}</h2><small>{&self.title}</small><span class="space"/>
@@ -264,6 +271,7 @@ impl App {
                     <div class="inspector" id="inspector"/>
                 </aside>
             </div>
+            if self.settings.workspace=="color" {<section class="grade" id="grade" aria-label="Color grading"/>}
             <i class="splitter across" data-size="bottom" aria-hidden="true"/>
             {self.timeline(ctx)}
             if let Some(at)=self.menu {{self.context_menu(ctx,at)}}

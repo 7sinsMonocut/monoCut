@@ -20,13 +20,13 @@ const node = (tag: string, attrs: Record<string, string | number>) => {
   return n
 }
 /** Where the picture sits inside the stage, in CSS pixels. */
-function view() {
+export function view() {
   const r = root!.getBoundingClientRect(),
     { width: w, height: h } = sequence()
   const k = Math.min(r.width / w, r.height / h) || 1
   return { left: r.left + (r.width - w * k) / 2, top: r.top + (r.height - h * k) / 2, k, w, h, x: (r.width - w * k) / 2, y: (r.height - h * k) / 2 }
 }
-function boxOf(t: Target): Box | undefined {
+export function boxOf(t: Target): Box | undefined {
   const seq = sequence(),
     ms = monitorTime()
   if (t instanceof ClipTarget) {

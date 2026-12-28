@@ -145,7 +145,7 @@ function section(name: string, names: string[], ...nodes: (HTMLElement | false |
     // Show which closed sections are in use.
     syncs.push(() => {
       const look = target().look
-      const used = names.some((n) => look?.v?.[n] !== undefined || look?.k?.[n] || look?.s?.[n]) || (names.includes('curves') && !!look?.c)
+      const used = names.some((n) => look?.v?.[n] !== undefined || look?.k?.[n] || look?.s?.[n]) || (names.includes('curves') && ['m', 'r', 'g', 'b'].some((n) => look?.c?.[n]))
       d.classList.toggle('used', used)
     })
   }
@@ -356,6 +356,7 @@ function backLight() {
 }
 const beat = () => {
   const l = line(press('Move with the music…', () => emit('cmd', 'react'), 'Turns the bass of the song into keyframes for size, position and colors'))
+  if (!(target() instanceof ClipTarget)) l.append(press('Follow the video…', () => emit('cmd', 'follow'), 'Click something in the video and this item moves with it'))
   l.classList.add('beat')
   return l
 }
@@ -624,7 +625,7 @@ function cuePanel(t: CueTarget) {
     ),
   )
   section('Animation', ['anim', ...group('anim')], style('Style', 'anim', ANIMS), prop('animIn', 'In', [0, 2000]), prop('animOut', 'Out', [0, 2000]), prop('reveal'))
-  root!.append(easing())
+  root!.append(easing(), beat())
   transform()
   section(
     'Text details', [...group('type'), 'outlineColor', 'boxColor'],

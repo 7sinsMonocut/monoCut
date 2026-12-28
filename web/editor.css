@@ -46,7 +46,79 @@
 .shelf-tabs { grid-row:1/3 }
 
 /* Workspaces */
-[data-space=color] .work { grid-template-columns:var(--left,190px) 4px minmax(0,1fr) 4px var(--right,clamp(340px,29vw,460px)) }
+[data-space=color].editor { grid-template-rows:auto minmax(0,1fr) auto auto auto }
+[data-space=color] .work { grid-template-columns:var(--left,230px) 4px minmax(0,1fr) 4px var(--right,clamp(250px,18vw,300px)) }
+[data-space=color] .tools { display:none }
+[data-space=color] :is(.mt-wrap, .tool-strip) { max-height:var(--bottom,120px) }
+.shelf.stills { grid-template-columns:minmax(0,1fr) }
+
+/* Grading */
+.grade { margin-top:4px; background:var(--panel); border-radius:4px; min-width:0; overflow:hidden }
+.grade button { min-height:25px; padding:0 9px; font-size:12.5px; font-weight:500 }
+.grade button.subtle { background:var(--surface) }
+.grade button.subtle:hover:enabled { background:var(--raised) }
+.grade button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
+.grade .key { width:18px; min-height:18px; padding:0; background:transparent }
+.grade .key[aria-pressed=true] { background:transparent }
+.grade select { padding:3px 6px; font-size:12.5px; max-width:190px }
+.grade-bar { display:flex; align-items:center; gap:6px; min-height:36px; padding:0 10px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none }
+.grade-tabs { display:flex; flex-wrap:wrap; gap:2px; align-items:center }
+.grade-bar .grade-tabs { flex-wrap:nowrap; margin-right:6px }
+.grade-tabs button.subtle { background:transparent; color:var(--muted) }
+.grade-tabs button.subtle[aria-pressed=true] { background:var(--raised); color:var(--white) }
+.node-chain { display:flex; align-items:center }
+.grade .node { position:relative; gap:7px; min-height:26px; margin-right:13px; padding:0 9px; background:var(--field); border-color:var(--line-strong); color:var(--soft); overflow:visible }
+.grade .node b { font-variant-numeric:tabular-nums; color:var(--muted) }
+.grade .node.used b { color:var(--good) }
+.grade .node:not(:last-child):after { content:""; position:absolute; left:100%; top:50%; width:14px; border-top:1px solid var(--muted) }
+.grade .node[aria-pressed=true] { background:var(--field); color:var(--white); border-color:var(--hot); box-shadow:0 0 0 1px var(--hot) }
+.grade .node.off { opacity:.45; text-decoration:line-through }
+.grade-body { display:grid; grid-template-columns:minmax(500px,1.75fr) minmax(250px,1fr) minmax(290px,1fr) minmax(180px,.75fr); overflow-x:auto }
+.grade-box { min-width:0; padding:7px 10px 9px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:7px }
+.grade-box:last-child { border:0 }
+.grade-wheels { display:flex; justify-content:space-around; gap:8px }
+.grade-wheel { display:grid; justify-items:center; gap:4px; flex:0 1 150px; min-width:0 }
+.grade-wheel header { display:flex; align-items:center; justify-content:space-between; width:100%; font-size:12.5px }
+.grade-wheel canvas { width:min(118px,100%,13dvh); aspect-ratio:1; touch-action:none; cursor:grab }
+.grade-wheel canvas:active { cursor:grabbing }
+.grade-wheel input[type=range] { width:100%; padding:0; border:0; height:14px; appearance:none; background:linear-gradient(90deg,#000,#777) 50%/100% 5px no-repeat }
+.grade-wheel input[type=range]::-webkit-slider-thumb { appearance:none; width:9px; height:14px; border-radius:2px; background:var(--soft) }
+.grade-wheel input[type=range]::-moz-range-thumb { width:9px; height:14px; border:0; border-radius:2px; background:var(--soft) }
+.wheel-values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; width:100% }
+.grade-number { display:flex; align-items:center; justify-content:space-between; gap:4px; min-width:0; font-size:12px; color:var(--muted) }
+.grade-number.changed { color:var(--white) }
+.grade-number input { width:46px; padding:1px 2px; border-color:transparent; background:transparent; appearance:textfield; font-size:12.5px; font-variant-numeric:tabular-nums; text-align:right; color:var(--hot) }
+.grade-number input::-webkit-inner-spin-button { appearance:none }
+.grade-number.keyed input { text-decoration:underline }
+.wheel-values .grade-number { flex-direction:column; gap:0; font-size:11px }
+.wheel-values .grade-number input { width:100%; text-align:center }
+.grade-numbers { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:0 14px }
+.grade-numbers .grade-number { min-height:20px }
+.grade-row { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center }
+.grade-curve { width:100%; flex:1; min-height:130px; height:0; border:1px solid var(--line); border-radius:3px; background:var(--field); touch-action:none; cursor:crosshair }
+.grade-strip { display:grid; grid-template-columns:62px minmax(0,1fr) 78px; align-items:center; gap:8px }
+.grade-range { width:100%; height:18px; border-radius:3px; touch-action:none; cursor:ew-resize }
+.scope { display:flex; flex-direction:column; gap:6px; height:100% }
+.scope canvas { width:100%; flex:1; min-height:120px; height:0; background:#000; border-radius:3px; image-rendering:auto }
+.grade-window { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; z-index:2 }
+.grade-window .edge { fill:none; stroke:#fff; stroke-width:1.5; filter:drop-shadow(0 0 1px #000) }
+.grade-window .soft { fill:none; stroke:#fff9; stroke-width:1; stroke-dasharray:4 4 }
+.grade-window [data-grip] { fill:var(--hot); stroke:#fff; stroke-width:1.5; pointer-events:auto; cursor:move }
+.grade-window [data-grip=wide] { cursor:ew-resize }
+.grade-window [data-grip=tall] { cursor:ns-resize }
+.grade-window [data-grip=turn] { cursor:grab }
+.grade-looks { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.grade-looks canvas { aspect-ratio:auto }
+#stills h3 { margin:8px 0 0; font-size:13px }
+.grade-stills { display:grid; gap:10px }
+.grade-stills figure { margin:0; display:grid; gap:4px }
+.grade-stills img { width:100%; border-radius:4px; display:block }
+.grade-stills figcaption { font-size:12px; color:var(--muted) }
+.grade-stills figure > div { display:flex; gap:3px }
+.grade-stills button { flex:1 1 auto; min-height:24px; padding:0 4px; font-size:12px }
+.wipe { position:absolute; pointer-events:none; z-index:1 }
+.wipe img { width:100%; height:100%; clip-path:inset(0 calc(100% - var(--wipe)) 0 0) }
+.wipe i { position:absolute; top:0; bottom:0; left:calc(var(--wipe) - 6px); width:12px; pointer-events:auto; touch-action:none; cursor:ew-resize; background:linear-gradient(#fff,#fff) 50%/2px 100% no-repeat }
 [data-space=effects] .work { grid-template-columns:var(--left,clamp(280px,23vw,360px)) 4px minmax(0,1fr) 4px var(--right,clamp(320px,26vw,420px)) }
 [data-space=audio] .mt-wrap { max-height:var(--bottom,52dvh); height:var(--bottom,52dvh) }
 [data-space=text] .work { grid-template-columns:var(--left,clamp(300px,26vw,400px)) 4px minmax(0,1fr) 4px var(--right,clamp(290px,23vw,360px)) }
@@ -92,7 +164,7 @@
 .tool-row small { font-weight:400; line-height:1.4 }
 
 /* Preview */
-.monitor { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0 }
+.monitor { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0 }
 .stage { position:relative; min-height:0; margin:8px 10px 4px; overflow:hidden }
 .stage:fullscreen { margin:0; background:#000 }
 #monitor { position:absolute; inset:0; width:100%; height:100%; object-fit:contain }
@@ -330,6 +402,13 @@ kbd { font:12.5px var(--mono); color:var(--muted) }
   .menu-place { position:static }
   .menu-place > button { min-height:38px }
   .drop-menu.menu { left:8px; right:8px; top:100%; width:auto; max-height:60dvh }
+  .grade-body { grid-template-columns:minmax(0,1fr) }
+  .grade-wheels { flex-wrap:wrap }
+  .grade > :first-child { overflow-x:auto; scrollbar-width:none }
+  .grade > :first-child > * { flex:none }
+  .grade-box { border-right:0; border-bottom:1px solid var(--line) }
+  .grade-curve, .scope canvas { height:170px; flex:none }
+  .grade { order:2 }
   .spaces, .splitter, .monitor .panel-title, .controls-panel .panel-title { display:none }
   .work { display:contents }
   .mt-body { flex-direction:column }
@@ -359,9 +438,11 @@ kbd { font:12.5px var(--mono); color:var(--muted) }
   .prop { grid-template-columns:96px minmax(0,1fr) 58px 30px; min-height:40px }
   .key { width:30px; min-height:30px }
 }
-@media (max-width:420px) {
-  .clock { font-size:12.5px }
-  .clock span { display:block }
+@media (max-width:600px) {
+  /* Two rows: time and view on top, every transport button below. */
+  .transport { grid-template-columns:auto 1fr }
+  .transport .controls { grid-row:2; grid-column:1/-1; display:flex; justify-content:space-between }
+  .clock { align-self:center; font-size:14px }
 }
 @media (pointer:coarse) {
   button, a { touch-action:manipulation }

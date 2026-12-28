@@ -44,9 +44,9 @@ def fetch(url, digest, target, report=None):
             if getattr(error, "code", None) == 416:
                 break       # Everything was there already.
             failures += 1
-            if failures > 5 or getattr(error, "code", 500) < 500:
+            if failures > 10 or getattr(error, "code", 500) < 500:
                 raise ValueError(f"The download stopped: {error}. Start it again to continue where it stopped.") from error
-            time.sleep(2 * failures)
+            time.sleep(min(60, 2**failures))
     seen = hashlib.sha256()
     with part.open("rb") as src:
         while block := src.read(1 << 20):

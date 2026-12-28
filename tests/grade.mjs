@@ -1,0 +1,129 @@
+// Color grading: wheels, curves, color selection, windows, nodes, balance, matching, keyframes, stills, export and reopening.
+import { join } from 'node:path'
+import { ffmpeg, run, assert } from './helper.mjs'
+await run(async (t, page, dir) => {
+  // Left half dull red, right half dull blue, with a gray bar in the middle.
+  const file = join(dir, 'two.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=0x804040:s=320x180:r=24:d=3', '-vf', 'drawbox=x=160:y=0:w=160:h=180:color=0x404080:t=fill,drawbox=x=140:y=0:w=40:h=180:color=0x808080:t=fill', '-c:v', 'libx264', '-crf', '4', '-pix_fmt', 'yuv444p', file)
+  const plain = t.image('gray', '0x506070')
+  await t.add([file, plain], 2)
+  await page.locator('.clip').first().click()
+  await t.seek(300)
+  await page.keyboard.press('Alt+2')
+  await page.locator('#grade .node').waitFor()
+  const near = (a, b, d, what) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= d), `${what}: ${a} should be near ${b}`)
+  const left = () => t.color(0.2), right = () => t.color(0.8), middle = () => t.color(0.5)
+  const box = (label) => page.locator('#grade').getByLabel(label, { exact: true }).first()
+  const type = async (label, v) => (await box(label).fill(String(v)), await box(label).press('Tab'))
+  const [red, blue, gray] = [await left(), await right(), await middle()]
+  near(red, [128, 64, 64], 8, 'left')
+
+  // Gain doubles at 83.3, saturation 0 is gray.
+  await type('Gain level', 41.7)
+  near(await middle(), gray.map((v) => v * 1.414), 6, 'gain')
+  await page.keyboard.press('Control+z')
+  near(await middle(), gray, 2, 'undone')
+  await type('Saturation', 0)
+  const flat = await left()
+  assert.ok(Math.max(...flat) - Math.min(...flat) < 4, 'no color left: ' + flat)
+  await page.keyboard.press('Control+z')
+
+  // Dragging a wheel towards red.
+  const wheel = await page.locator('.grade-wheel canvas').nth(1).boundingBox()
+  await page.mouse.move(wheel.x + wheel.width / 2, wheel.y + wheel.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(wheel.x + wheel.width / 2 + 20, wheel.y + wheel.height / 2)
+  await page.mouse.move(wheel.x + wheel.width / 2 + 40, wheel.y + wheel.height / 2)
+  await page.mouse.up()
+  const warm = await middle()
+  assert.ok(warm[0] > gray[0] + 8 && warm[2] < gray[2], 'warmer middle: ' + warm)
+  await page.keyboard.press('Control+z')
+  near(await middle(), gray, 2, 'one step for one drag')
+
+  // Pick the red half and turn only that one.
+  const stage = await page.locator('#stage').boundingBox()
+  const frame = await page.locator('#monitor').evaluate((c) => c.width / c.height)
+  const h = Math.min(stage.height, stage.width / frame), w = h * frame
+  const spot = (x, y) => [stage.x + stage.width / 2 + (x - 0.5) * w, stage.y + stage.height / 2 + (y - 0.5) * h]
+  await page.locator('#grade').getByRole('button', { name: 'Pick', exact: true }).last().click()
+  await page.mouse.click(...spot(0.2, 0.5))
+  await page.locator('#grade button[aria-pressed=true]', { hasText: /^On$/ }).waitFor()
+  await type('Saturation', 0)
+  const only = await left()
+  assert.ok(Math.max(...only) - Math.min(...only) < 12, 'red lost its color: ' + only)
+  near(await right(), blue, 4, 'blue is untouched')
+  await page.locator('#grade').getByRole('button', { name: 'Show', exact: true }).click()
+  near(await left(), red, 8, 'selection shows the original')
+  const hidden = await right()
+  assert.ok(Math.max(...hidden) - Math.min(...hidden) < 6, 'the rest is gray: ' + hidden)
+  await page.locator('#grade').getByRole('button', { name: 'Show', exact: true }).click()
+
+  // A second node with a window on the right half.
+  await t.click('Add a node after this one')
+  await page.locator('#grade .node').nth(1).waitFor()
+  await page.locator('#grade').getByRole('button', { name: 'Window', exact: true }).click()
+  await page.locator('#grade').getByRole('button', { name: 'Box', exact: true }).click()
+  for (const [name, v] of [['Window X', 80], ['Window width', 30], ['Window height', 300], ['Window softness', 0]]) await type(name, v)
+  await type('Exposure', 1)
+  near(await right(), blue.map((v) => Math.min(255, v * 2)), 8, 'brighter in the window')
+  near(await middle(), gray, 3, 'nothing outside')
+  await page.locator('.grade-window [data-grip=move]').waitFor()
+  // Bypass one node, then the whole grade.
+  await page.locator('#grade .node').nth(1).dblclick()
+  near(await right(), blue, 4, 'node off')
+  await page.locator('#grade .node').nth(1).dblclick()
+  await page.keyboard.press('Shift+G')
+  near(await left(), red, 4, 'grade off')
+  await page.keyboard.press('Shift+G')
+
+  // Hue against saturation through the curve: every blue gets stronger.
+  await page.getByLabel('Curve').selectOption('hs')
+  await page.locator('#grade').getByRole('button', { name: 'Pick', exact: true }).first().click()
+  await page.mouse.click(...spot(0.8, 0.5))
+  const curve = await page.locator('.grade-curve').boundingBox()
+  await page.waitForTimeout(200)
+  await page.mouse.move(curve.x + curve.width * 0.667, curve.y + curve.height * 0.47)
+  await page.mouse.down()
+  await page.mouse.move(curve.x + curve.width * 0.667, curve.y + 10, { steps: 4 })
+  await page.mouse.up()
+  const strong = await right()
+  assert.ok(strong[0] < blue[0] * 2 - 6 && strong[2] > 250, 'stronger blue: ' + strong)
+
+  // Keep a still, use it on the other clip, match, and take the grade to every clip.
+  await t.click('Grab a still')
+  await page.locator('.grade-stills figure').waitFor()
+  const graded = await left()
+  await t.seek(4000)
+  await page.locator('.clip').nth(1).click()
+  const dull = await middle()
+  await t.click('Auto')
+  const balanced = await middle()
+  assert.ok(Math.max(...balanced) - Math.min(...balanced) < Math.max(...dull) - Math.min(...dull), `less of a color cast: ${dull} to ${balanced}`)
+  await page.keyboard.press('Control+z')
+  await page.locator('.grade-stills').getByRole('button', { name: 'Apply', exact: true }).click()
+  await page.locator('#grade .node').nth(1).waitFor()
+
+  // Keyframes on a wheel.
+  await t.seek(300)
+  await page.locator('.clip').first().click()
+  await page.locator('#grade .node').first().click()
+  await t.seek(300)
+  await page.getByLabel('Keyframe for Offset here').click()
+  await t.seek(2300)
+  await type('Offset level', 60)
+  const late = await left()
+  await t.seek(300)
+  near(await left(), graded, 4, 'start of the animation')
+  assert.ok(late[0] > graded[0] + 30, 'end of the animation: ' + late)
+
+  // Export and reopen show the same picture.
+  const out = await t.export('mp4')
+  near(t.pixel(out, 0.3, 'iw/8:ih/2:iw/8:ih/4'), graded, 9, 'exported left')
+  await page.waitForTimeout(1300)
+  await page.reload()
+  await page.locator('.recent-open').first().click()
+  await page.locator('#grade .node').nth(1).waitFor()
+  await t.seek(300)
+  near(await left(), graded, 3, 'reopened')
+  console.log('Wheels, curves, color selection, windows, nodes, stills, balance, keyframes, export and reopening')
+})

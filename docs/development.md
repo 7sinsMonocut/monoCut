@@ -18,6 +18,9 @@
 | `web/recap.ts`, `web/strip.ts`, `web/story.ts` | Manga recap window, panel finding, prompt and answer checking |
 | `web/song.ts`, `web/lyrics.ts` | Music video window and lyric timing |
 | `web/compose.ts`, `web/hear.ts` | Song maker window (`REMAKES` lists the styles) and listening for words |
+| `web/nodes.ts`, `web/gradefx.ts` | Grade settings inside a look, and the shaders that draw them |
+| `web/grade.ts`, `web/stills.ts`, `web/match.ts` | Color page, gallery, automatic balance and matching |
+| `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |
 | `web/extensions.ts` | Extensions tab. The catalogue itself is `companion/extensions.py` and one JSON file per model |

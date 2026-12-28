@@ -52,7 +52,7 @@ Drag the picture in the preview to move it, its corners to scale it and the top 
 
 ## Color and effects
 
-Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade and vectorscope.
+Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade, vectorscope and histogram.
 
 Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte, by its shape, its brightness or its darkness.
 
@@ -63,6 +63,23 @@ Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse,
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 
 **Move with the music** turns the bass of your song into keyframes for the selected clip, layer or text: size, position and 3D glasses colors. Change or delete the keyframes like any others.
+
+**Follow the video…** makes the selected text or layer stick to something that moves. Click the thing in the preview; the result is keyframes.
+
+## Color grading
+
+Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades everything at once.
+
+- **Nodes** — A grade is a row of up to eight steps, each working on the result of the one before. **+** adds one, a double-click switches it off and on. **Strength** fades a node.
+- **Wheels** — Drag the point towards a color. Lift changes the dark parts most, Gamma the middle, Gain the bright parts, Offset everything. The bar below changes the level. **Log wheels** keep the three ranges apart more strictly.
+- **Curves** — For all colors, or red, green and blue alone. The other curves change one thing depending on another, such as the saturation of a single hue. **Pick** marks the color you click in the preview.
+- **Color selection** — Click **Pick**, then a color in the preview, and the node changes only that color. **Add** widens the selection and **Show** displays it on gray.
+- **Window** — Limits a node to a circle, box or gradient. Put it around a face and click **Track**: it follows forwards and backwards through the clip, with size and turn.
+- **Auto** evens out the levels and part of a color cast. **White** does it from something you click that should be gray.
+- **Camera** — Turns flat S-Log3, LogC3 and V-Log pictures into ordinary ones before the first node.
+- **Gallery** — **Grab a still** keeps the picture with its grade. **Apply** uses the grade on another clip, **Match** finds one that makes the clip look like the still, **Compare** lays the still over half of the preview. Stills stay on this device and are not part of the project file.
+
+**To all clips** copies the grade, and Shift+G shows the picture without it. The diamond beside a wheel or number adds a keyframe, so a grade can change over time.
 
 ## Transitions
 

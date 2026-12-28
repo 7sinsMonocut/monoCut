@@ -7,7 +7,7 @@ The stable release is v0.1.0 and the last published preview is [v0.7.1](https://
 | Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, whole-document undo, autosave | Nested sequences, multicamera, sync by sound, grouping, source monitor, bins |
 | Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal by model, adjustment layers, motion parents | Combining several masks, motion blur, stabilization, 3D |
 | Motion | Keyframes with easing on every number, animated titles, transitions, movement from the bass of a song | Graph editor, motion paths, saved presets |
-| Color | Primaries, wheels, curves, LUTs, relighting, scopes | Selective color, before and after view |
+| Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
 | Sound | EQ, compressor, gate, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Buses, noise reduction by model |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
 | Manga recap | Panel finding, strip joining, AI hand-off with checks, takes, captions, thumbnails | Non-rectangular panel finding, online source checks |
