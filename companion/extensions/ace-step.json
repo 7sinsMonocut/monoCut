@@ -1,0 +1,22 @@
+{
+  "id": "ace-step",
+  "kind": "song",
+  "engine": "pack",
+  "name": "ACE-Step 1.5",
+  "version": "1.5",
+  "by": "ACE Studio",
+  "license": "MIT",
+  "link": "https://github.com/ace-step/ACE-Step-1.5",
+  "about": "Writes songs, remakes one in another style and hears its words.",
+  "rank": 80,
+  "needs": {
+    "graphics": 8,
+    "graphicsFull": 16,
+    "memory": 16
+  },
+  "size": 12600,
+  "options": {
+    "module": "compose"
+  },
+  "files": []
+}

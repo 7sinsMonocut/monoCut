@@ -56,7 +56,10 @@ impl<'a> TimeMap<'a> {
             .or_else(|| {
                 // Trimmed past the anchor: stay at the nearest edge of the clip.
                 starts(self.new).find(|(_, c)| c.id == clip.id).map(|(s, c)| {
-                    if source < c.start {
+                    if c.source != clip.source {
+                        // Other footage in the same place: keep the distance to its start.
+                        s + (time - start).min(c.duration().saturating_sub(1))
+                    } else if source < c.start {
                         s
                     } else {
                         s + c.duration().saturating_sub(1)
@@ -116,6 +119,19 @@ mod tests {
             link: link.map(Into::into),
             sync,
         }
+    }
+
+    #[test]
+    fn overlays_stay_in_place_when_the_footage_is_replaced() {
+        let old = track();
+        let mut new = old.clone();
+        new.select(1);
+        new.edit(Edit::Replace(2, 0, 2000)).unwrap();
+        let map = TimeMap::new(&old.clips, &new.clips);
+        assert_eq!(map.time(4000), Some(4000));
+        assert_eq!(map.time(4500), Some(4500));
+        assert_eq!(map.time(7900), Some(5999));
+        assert_eq!(map.time(1200), Some(1200));
     }
 
     #[test]

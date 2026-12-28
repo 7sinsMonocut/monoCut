@@ -62,6 +62,15 @@ def setup(kind):
     return state()
 
 
+def uninstall(kind):
+    """Remove the models of one kind, and the software with the last of them."""
+    for file in MODELS.glob("2x_*.pth" if kind == "manga" else ANIME):
+        file.unlink()
+    if not any(state().values()):
+        shutil.rmtree(HOME / "env", ignore_errors=True)
+    return state()
+
+
 def job(options):
     """Called by the worker: `input` is a zip of pictures, `result.zip` holds the enlarged ones."""
     if not state().get(options.get("model")):

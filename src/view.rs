@@ -27,7 +27,7 @@ pub fn tool(title: &'static str, glyph: &str, disabled: bool, onclick: Callback<
     html! {<button class="icon" {title} aria-label={title} {disabled} {onclick}>{icon(glyph)}</button>}
 }
 
-const SHELVES: &[(&str, &str)] = &[
+pub const SHELVES: &[(&str, &str)] = &[
     ("Media", "media"),
     ("Audio", "sound"),
     ("Text", "text"),
@@ -35,6 +35,7 @@ const SHELVES: &[(&str, &str)] = &[
     ("Effects", "effects"),
     ("Transitions", "transition"),
     ("Tools", "tools"),
+    ("Extensions", "extensions"),
 ];
 
 const FRAME_NAMES: &[(&str, &str)] = &[
@@ -91,7 +92,7 @@ impl App {
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true"><path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/></svg><strong>{"monoCut"}</strong></div>
                 <span class="home-product">{"PROJECT MANAGER"}</span>
                 <div class="space"/>
-                
+                {tool("Settings","settings",false,link.callback(|_|Msg::Cmd("settings")))}
             </header>
             <section class="home-content">
                 <div class="home-intro"><small>{"VIDEO EDITOR"}</small><h1>{"Start a project"}</h1><p>{"Create an edit or open a portable monoCut project."}</p>
@@ -197,7 +198,7 @@ impl App {
                     <button class="text project-action" title="Speech tools, recipes, caption styles and the full layer list" disabled={self.loading} onclick={link.callback(|_|Msg::Studio)}>{"Studio"}</button>
                     {tool("Find a command (Ctrl+K)","search",false,link.callback(|_|Msg::Cmd("palette")))}
                     {tool("Keyboard shortcuts (?)","keys",false,link.callback(|_|Msg::Panel(Some(Panel::Keys))))}
-                    {tool("Settings","settings",self.loading,link.callback(|_|Msg::Panel(Some(Panel::Settings))))}
+                    {tool("Settings","settings",self.loading,link.callback(|_|Msg::Cmd("settings")))}
                 </nav>
                 <button class="primary export" disabled={empty||self.loading} onclick={link.callback(|_|Msg::Panel(Some(Panel::Export)))}>{icon("upload")}{"Export"}</button>
             </header>
@@ -292,10 +293,6 @@ impl App {
                 Msg::Config(s)
             })}>{for opts.into_iter().map(|(id,text)|html!{<option value={id} selected={id==value}>{text}</option>})}</select></label>}
         };
-        let mut repeat = s.clone();
-        repeat.repeat = !repeat.repeat;
-        let mut append = s.clone();
-        append.append = !append.append;
         let mut eco = s.clone();
         eco.eco = !eco.eco;
         let low_power = html! {<label>{"Low power"}<input type="checkbox" checked={s.eco} onchange={link.callback(move |_|Msg::Config(eco.clone()))}/></label>};
@@ -304,7 +301,6 @@ impl App {
             else {format!("{}.{}", self.title.trim(), s.format)};
         let pending_new=self.pending_new_title.is_some();
         let title = match panel {
-            Panel::Settings => "Settings",
             Panel::Export => "Export video",
             Panel::Busy => "Exporting…",
             Panel::Saving => "Saving project…",
@@ -327,28 +323,7 @@ impl App {
                 <button class="subtle" onclick={link.callback(|_|Msg::Studio)}>{if panel==Panel::Text{"Fonts, styles and timing"}else{"Compose, narrate and preview"}}</button>
                 if !self.error.is_empty(){<p role="alert">{&self.error}</p>}
             }
-            if panel==Panel::Settings {
-                {low_power.clone()}
-                <label>{"Add imports to timeline"}<input type="checkbox" checked={s.append} onchange={link.callback(move |_|Msg::Config(append.clone()))}/></label>
-                <label>{"Autosave on this device"}<input type="checkbox" checked={s.autosave} onchange={link.callback({let mut s=s.clone();s.autosave = !s.autosave;move |_|Msg::Config(s.clone())})}/></label>
-                {select("Interface colors",vec![("","Blue"),("mono","Monochrome")],s.colors.clone(),|s,v|s.colors=v)}
-                {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
-                <label>{"Loop playback"}<input type="checkbox" checked={s.repeat} onchange={link.callback(move |_|Msg::Config(repeat.clone()))}/></label>
-                <h3>{"Plugins"}</h3>
-                {for crate::plugins::BUILTINS.iter().map(|plugin| {
-                    let id=plugin.id.to_string();
-                    let mut updated=s.clone();
-                    updated.set_plugin_enabled(&id,!s.plugin_enabled(&id));
-                    let compatible=plugin.compatible();
-                    html! {<label title={plugin.permission}>{format!("{} · v{}",plugin.name,plugin.version)}
-                        <input type="checkbox" checked={s.plugin_enabled(&id)} disabled={!compatible}
-                            onchange={link.callback(move |_|Msg::Config(updated.clone()))}/></label>}
-                })}
-                <p>{"Plugin permissions stay on this device. Agent Control uses a local edit context and does not send data to a service."}</p>
-                {select("Arrow key step",vec![("1","1 second"),("5","5 seconds"),("10","10 seconds")],s.step.to_string(),|s,v|s.step=v.parse().unwrap_or(1))}
-                <p>{"Settings and autosaved projects stay on this device. Clearing this browser's site data removes them, so save a .monocut file for anything you want to keep."}</p>
-                <button class="primary" onclick={link.callback(|_|Msg::Panel(None))}>{"Done"}</button>
-            } else if panel==Panel::Keys {
+            if panel==Panel::Keys {
                 <div class="keys">{for KEYS.iter().map(|(key,what)| html!{<div><kbd>{*key}</kbd><span>{*what}</span></div>})}</div>
             } else if panel==Panel::Text {
                 <p>{"Add a title or subtitle at the playhead. Import timed SRT/WebVTT, or import a TXT script as three-second draft cues and adjust the timing."}</p>

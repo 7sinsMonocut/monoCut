@@ -2,7 +2,7 @@
 
 The normal monoCut editor is self-contained. The desktop companion adds optional processing on your computer and online catalogue access. Extract the entire Local Tools zip, then run `python3 start.py` (Windows `py start.py`). On Linux a source install adds the `monocut-tools` command. Keep its terminal open while working. Save the project before stopping the server with Ctrl+C. Use the browser window the command opens.
 
-The server binds only to 127.0.0.1 on a temporary port. The editor passes a session token on each job. Settings and installed recipes belong to that browser origin, so re-enable plugins when you start a fresh session. Imported projects never turn on an agent connection. The page itself opens without the token and holds nothing private. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
+The server binds only to 127.0.0.1. It keeps the same port from start to start, so your browser finds its autosaved projects again. If another program uses that port, it takes a new one and projects autosaved under the old address do not appear until the old port is free. The editor passes a session token on each job. Settings are kept in `~/.monocut/settings.json`. Imported projects never turn on an agent connection. The page itself opens without the token and holds nothing private. A worker handles one job at a time in temporary storage. Media jobs accept files up to 512 MiB. Cancel stops the active local process on supported systems.
 
 ## Desktop dependencies
 
@@ -10,6 +10,25 @@ The server binds only to 127.0.0.1 on a temporary port. The editor passes a sess
 - OCR uses Tesseract. Install language packs separately. Use `eng`, `jpn` or another installed Tesseract code.
 - For local speech, install `faster-whisper==1.2.1` in the Python environment used to start the app. Set `MONOCUT_WHISPER` to a local CTranslate2 Whisper model directory or populate the faster-whisper small cache first. For example, provision the model once using `python3 -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"`. This step downloads roughly 0.5 GB. The editor itself loads only cached files. CPU inference uses INT8 and up to four threads.
 - Stereo mid/side splitting uses FFmpeg. Neural stems require a separate Demucs install and `MONOCUT_STEMS` pointing to a local Demucs repository with htdemucs weights and configuration. It can require several GB of memory.
+
+## Extensions
+
+Open **Extensions** on the left to install, choose and remove models. monoCut looks at your graphics card, memory and free disk space and says which models suit your computer. Nothing is downloaded until you choose **Install**, and you can go on editing while it downloads. Every file is checked against its SHA-256.
+
+| For | Models |
+| --- | --- |
+| Separating voice and instruments | BS PolarFormer, Mel-Band RoFormer, Hybrid Demucs |
+| Removing backgrounds | ToonOut for drawings, BiRefNet, BiRefNet lite |
+| Pictures | FLUX.2 klein 4B, Z-Anime, Animagine XL 4 |
+| Songs, voices, larger pictures | ACE-Step, Qwen3-TTS, MangaJaNai, Real-ESRGAN |
+
+The details of each model show its maker, licence, size and needs. Separating sound and making pictures work through Local Tools already, but the editor has no window for them yet.
+
+- One model works at a time. Each job is a program of its own, so its model leaves the memory when the job ends or is cancelled.
+- A job is stopped before the computer runs out of memory. **Settings → Local models** changes how much of the computer may be used.
+- The first model also installs PyTorch and its libraries in `~/.monocut/ai`, about 6 GB. The other models share them. Models are in `~/.monocut/models`.
+
+**Add your own model:** put a JSON file in `~/.monocut/extensions`. It names one of the engines `roformer`, `hdemucs`, `birefnet` or `diffusers` and the files to use, either as an `https` address with its SHA-256 or as a `path` on your computer. The files in [extensions](extensions) are examples, and the start of [extensions.py](extensions.py) explains each entry. An entry never holds program code.
 
 ## Cloned voice
 

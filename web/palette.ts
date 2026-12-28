@@ -24,6 +24,8 @@ export const COMMANDS: [string, string, string?][] = [
   ['freeze', 'Freeze this frame'],
   ['reverse', 'Reverse the clip'],
   ['lift-to-overlay', 'Move the clip to an overlay track'],
+  ['cutout', 'Remove the background with a local model'],
+  ['react', 'Move with the music: turn the bass into keyframes'],
   ['record', 'Record a voice-over'],
   ['still', 'Save this frame as a picture'],
   ['scopes', 'Show color scopes'],
@@ -39,6 +41,8 @@ export const COMMANDS: [string, string, string?][] = [
   ['fit', 'Fit the timeline', 'Shift Z'],
   ['fullscreen', 'Full-screen preview', 'F'],
   ['studio', 'Open Studio: speech, recipes, layer list'],
+  ['extensions', 'Extensions: models and optional features'],
+  ['settings', 'Settings'],
   ['save', 'Save a project file', 'Ctrl S'],
   ['export', 'Export the video'],
 ]

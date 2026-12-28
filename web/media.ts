@@ -316,6 +316,8 @@ function layerOp(op: string, id: string, json: string): string {
     if (t.sync && ('from' in patch || 'to' in patch)) t.sync = false
     Object.assign(t, patch)
     if (patch.look === null) delete t.look
+    // Rust writes a missing link as null, which a saved project must not hold.
+    if (!t.link) delete t.link
   }
   if (op === 'split') {
     const at = Number(json)

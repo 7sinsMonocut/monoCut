@@ -4,7 +4,7 @@ import {
 } from 'mediabunny'
 import { soundCodec } from './codec'
 import { mix, rate } from './audio'
-import { Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
+import { CUT, Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
 import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
 import { soundsOf } from './listen'
@@ -187,6 +187,16 @@ export async function encode(
           const video = await source(item.file).getPrimaryVideoTrack()
           if (!video) throw Error('Missing video layer.')
           pictures.push({ ...range, video })
+        }
+        const cut = t.look?.s?.cut ? data.library.get(t.look.s.cut) : undefined
+        if (cut) {
+          const late = value(t.look, 'cutFrom', 0), mask = { ...range, id: t.id + CUT, from: t.from - late, to: Math.max(1, t.to - late) }
+          if (cut.image) pictures.push({ ...mask, image: cut.image })
+          else {
+            const video = await source(cut.file).getPrimaryVideoTrack()
+            if (!video) throw Error('The mask of a layer is missing.')
+            pictures.push({ ...mask, video })
+          }
         }
       }
     }

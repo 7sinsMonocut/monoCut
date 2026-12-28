@@ -1,0 +1,23 @@
+{
+  "id": "qwen3-tts",
+  "kind": "voice",
+  "engine": "pack",
+  "name": "Qwen3-TTS",
+  "version": "1.7B",
+  "by": "Qwen",
+  "license": "Apache-2.0",
+  "link": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+  "about": "Reads your lines aloud in a voice copied from a short recording. Saved voices stay when you remove it.",
+  "rank": 80,
+  "needs": {
+    "graphics": 6,
+    "graphicsFull": 12,
+    "memory": 12,
+    "processor": true
+  },
+  "size": 4600,
+  "options": {
+    "module": "clone"
+  },
+  "files": []
+}

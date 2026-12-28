@@ -33,8 +33,12 @@ Choose a song. Title, artist and cover are read from the file when present. Past
 Choose a layout, a sound and the frame shape, then build.
 
 - **Full picture** and **Cover card** put the words over the picture or beside the cover.
-- **Nightcore: lyric bar, 3D glasses colors and skyline** puts the words in a blurred bar at the top and the names on a glowing skyline at the bottom. The picture drifts slowly and its red and blue edges move apart. It picks the nightcore sound for you.
+- **Nightcore: lyric bar, 3D glasses colors and skyline** puts the words in a blurred bar at the top and the names on a glowing skyline at the bottom. The picture moves with the bass, and on each beat red slides away from green and blue as in 3D glasses. The words stay sharp. It picks the nightcore sound for you.
 - **Lofi: small swinging picture, handwriting and a singing line** is a quiet layout for calm songs. A flat color comes from the picture. Each word appears when it is sung, and the line at the bottom rises at the notes of the voice. ♪♪♪ stands where nobody sings for a while. A picture with a see-through background hangs freely; any other gets a paper edge. **Gentle movement** makes it swing. The layout keeps the sound you chose.
+
+**Character and background apart** puts the character on a layer of its own that moves a little more than what is behind it. The background is painted in where the character was, or choose another picture or a video to go behind. This needs [Local Tools](../companion/README.md#extensions) with a background remover, or a picture that is already cut out.
+
+**Move with the beat** turns the bass of the song into keyframes for size and position. It works with **Full picture**, **Cover card** and the nightcore layout.
 
 **Speed** changes how much faster or slower the song plays. The glow color comes from the picture.
 

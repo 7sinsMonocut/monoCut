@@ -19,6 +19,9 @@
 | `web/song.ts`, `web/lyrics.ts` | Music video window and lyric timing |
 | `web/compose.ts`, `web/hear.ts` | Song maker window (`REMAKES` lists the styles) and listening for words |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
+| `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |
+| `web/extensions.ts` | Extensions tab. The catalogue itself is `companion/extensions.py` and one JSON file per model |
+| `web/cutout.ts`, `web/react.ts` | Background removal, and keyframes made from the bass of a song |
 | `web/project.ts`, `web/autosave.ts`, `web/save.ts` | Archives and checksums, the copy kept on the device, downloads |
 | `packaging/` | Android Activity, desktop launchers and offline web app |
 
@@ -27,6 +30,8 @@ TypeScript sends events to Rust with `emit(type, data)` from `web/bus.ts`, handl
 Every change goes through `App::update`, which compares the document before and after and records one undo step. A slider drag counts as one step. A failed edit leaves the document and history as they were.
 
 To add a setting, add a line to `PROPS` in `web/look.ts` and use it in the compositor or the sound chain. The inspector, keyframes, undo, saving and export then follow from that. Values at their default are not stored, so older projects stay valid. The schema version is still 1.
+
+To add a preference, push an entry to `SETTINGS`. It then appears in the window, in the JSON text and in search. To add a model, add a JSON file to `companion/extensions`. A new kind of model needs an engine: a module in `companion` with `ready()`, `prepare()` and `job()`, listed in `ENGINES`.
 
 `strip.ts`, `story.ts`, `lyrics.ts` and `dsp.ts` import nothing at run time, so Node tests them directly.
 

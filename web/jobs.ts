@@ -23,6 +23,7 @@ export async function job<T>(title: string, fn: (job: Job) => Promise<T>): Promi
     stop.abort()
   }
   dialog.onkeydown = (e) => e.stopPropagation()
+  note.style.whiteSpace = 'pre-line'
   dialog.append(el('h2', title), bar, note, cancel)
   document.body.append(dialog)
   // Quick jobs finish without flashing a dialog.

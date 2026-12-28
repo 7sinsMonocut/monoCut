@@ -134,6 +134,9 @@ struct SourceEvent {
     /// Replace this clip with the new source.
     #[serde(default)]
     replace: Option<String>,
+    /// The new source stands in for the old one: same length, speed and look, without sound.
+    #[serde(default)]
+    keep: bool,
 }
 
 /// Short message that clears itself.
@@ -949,7 +952,12 @@ impl App {
                     if let Some(id) = e.replace {
                         let i = self.track.clips.iter().position(|c| c.id == id);
                         self.track.selected = i.ok_or("That clip is no longer on the timeline.")?;
+                        let old = self.track.clips[self.track.selected].clone();
                         self.track.edit(Edit::Replace(index, 0, length))?;
+                        if e.keep && old.end <= length {
+                            let i = self.track.selected;
+                            self.track.clips[i] = Clip { source: index, muted: true, ..old };
+                        }
                     } else if e.insert {
                         self.track.edit(Edit::Insert(index, length))?;
                     }
@@ -1011,6 +1019,11 @@ impl App {
                     self.sync();
                 }
                 "extract" => self.extract(read(data)?),
+                "shelf" => {
+                    if let Some(shelf) = crate::view::SHELVES.iter().find(|s| s.0 == data) {
+                        ctx.link().send_message(Msg::Shelf(shelf.0));
+                    }
+                }
                 "splits" => {
                     let times: Vec<u64> = read(data)?;
                     let at = self.track.position;

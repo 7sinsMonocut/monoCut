@@ -4,6 +4,7 @@ import { bundled } from './fonts'
 import { addFile, layers, STILL_MS, type Layer } from './layers'
 import type { Key, Look } from './look'
 import type { TextCue } from './project'
+import { around, scaled, type Movement } from './react'
 import { fontOf } from './text'
 
 export interface Stage {
@@ -20,6 +21,10 @@ export interface Stage {
   glow: string
   /** Move the picture gently. */
   drift: boolean
+  /** The character on its own, see-through around it. `art` is then what is behind it. */
+  subject?: File
+  /** Movement that follows the bass of the song. */
+  move?: Movement
 }
 export interface Placed {
   clip: Look
@@ -31,10 +36,12 @@ export interface Placed {
   pause?: string
   names: Partial<TextCue>[]
 }
+/** What is behind the character moves less than the character, which gives depth. */
+export const DEPTH = { sway: 0.6, zoom: 0.7 }
 export interface Layout {
   name: string
   /** Choices that fit this layout, set when it is picked. */
-  choose?: { visual?: string; style?: string; sweep?: boolean }
+  choose?: { visual?: string; style?: string; sweep?: boolean; beat?: boolean }
   place(s: Stage): Promise<Placed>
 }
 export const layer = (fields: Partial<Layer>): Layer => ({
@@ -69,7 +76,7 @@ export function revealKeys(times: number[]): Key[] {
   return out
 }
 /** The picture was cut out: much of it, and at least two corners, can be seen through. */
-function cutOut(image: ImageBitmap) {
+export function cutOut(image: ImageBitmap) {
   const c = document.createElement('canvas'), n = 48
   c.width = c.height = n
   const ctx = c.getContext('2d', { willReadFrequently: true })!
@@ -138,6 +145,21 @@ const soundPicture = (s: Stage, look: Look = {}): Layer[] =>
   s.visual === 'off' ? [] : [layer({
     gen: 'sound', name: 'Sound picture', to: s.total, look: { ...look, s: { sound: s.visual, ...look.s }, v: { ratio: (s.height / s.width) * 100, fadeIn: 700, fadeOut: 1500, ...look.v } },
   })]
+/** The character as a layer that covers the frame exactly like the picture it was cut from. */
+async function character(s: Stage, lane: number, zoom: number): Promise<Layer[]> {
+  if (!s.subject) return []
+  const id = crypto.randomUUID()
+  await addFile(layers, s.subject, 'overlay', 0, id, true)
+  const image = layers.library.get(id)!.image!,
+    k = Math.max(s.width / image.width, s.height / image.height)
+  const keys: Look['k'] = s.move
+    ? { x: around(s.move.x, 50), y: around(s.move.y, 50), scale: scaled(s.move.scale, zoom) }
+    : s.drift ? { x: wander(s.total, 50, 1.1, [5300, 14700], 2), y: wander(s.total, 50, 1.3, [4700, 12900], 3) } : undefined
+  return [layer({
+    assetId: id, name: 'Character', to: Math.min(STILL_MS, s.total), lane, width: Math.min(400, ((image.width * k) / s.width) * 100),
+    look: { v: { scale: zoom, fadeIn: 700, fadeOut: 1500 }, ...(keys ? { k: keys } : {}) },
+  })]
+}
 const together = (s: Stage) => [s.title, s.artist].filter(Boolean).join('\n')
 const fading = (s: Stage): Record<string, number> => (s.moving ? {} : { fadeIn: 700, fadeOut: 1500 })
 
@@ -149,7 +171,8 @@ export const LAYOUTS: Record<string, Layout> = {
       const wide = s.width > s.height
       return {
         clip: { s: { fit: 'cover' }, v: { brightness: 62, vignette: 35, scale: 106, ...fading(s) } },
-        layers: soundPicture(s),
+        // The sound picture shines from behind the character.
+        layers: [...soundPicture(s), ...(await character(s, 1, 106))],
         lyric: () => ({ fontSize: wide ? 40 : 34, positionY: 48 }),
         names: together(s) ? [{ text: together(s), positionY: wide ? 10 : 8, maxWidth: 80 }] : [],
       }
@@ -184,7 +207,7 @@ export const LAYOUTS: Record<string, Layout> = {
       const picture: Layer[] = []
       if (!s.moving) {
         const id = crypto.randomUUID()
-        await addFile(layers, s.art, 'overlay', 0, id, true)
+        await addFile(layers, s.subject ?? s.art, 'overlay', 0, id, true)
         const image = layers.library.get(id)!.image!,
           loose = cutOut(image),
           // At most this wide, and at most this much of the height.
@@ -216,7 +239,7 @@ export const LAYOUTS: Record<string, Layout> = {
   },
   skyline: {
     name: 'Nightcore: lyric bar, 3D glasses colors and skyline',
-    choose: { visual: 'skyline', style: 'nightcore', sweep: false },
+    choose: { visual: 'skyline', style: 'nightcore', sweep: false, beat: true },
     async place(s) {
       const { width: w, height: h, total } = s,
         // Everything is sized by the short side, so tall and square videos look related.
@@ -240,18 +263,21 @@ export const LAYOUTS: Record<string, Layout> = {
         look: { s: { weight: '600', upper: '1' }, v: { spacing: 5, fadeIn: 700, y: 100 - 3.3 * u } },
       }
       if (!s.artist) (title.look!.v!.y = 100 - 5.2 * u), (title.positionY = Math.round(100 - 5.2 * u))
+      const front = await character(s, 0, 107),
+        up = front.length
       return {
         clip: { s: { fit: 'cover' }, v: { scale: 107, ...fading(s) } },
         layers: [
-          ...soundPicture(s, { s: { fill: colors.glow, fill2: colors.body } }),
+          ...front,
+          ...soundPicture(s, { s: { fill: colors.glow, fill2: colors.body } }).map((l) => ({ ...l, lane: up })),
           layer({
-            gen: 'adjust', name: '3D glasses colors', to: total, lane: 1,
-            look: { v: { split: 30 }, k: { splitX: wander(total, 0, 22, [3700, 11300]), splitY: wander(total, 0, 20, [4600, 9100], 2) } },
+            gen: 'adjust', name: '3D glasses colors', to: total, lane: up + 1,
+            look: { s: { splitWay: 'glasses' }, k: s.move ? { splitX: s.move.splitX, splitY: s.move.splitY } : { splitX: wander(total, 0, 26, [3700, 11300]), splitY: wander(total, 0, 16, [4600, 9100], 2) } },
           }),
-          layer({ gen: 'adjust', name: 'Lyric bar', to: total, lane: 2, look: { s: { mask: 'rect' }, v: { blur: 30, brightness: 103, maskX: 50, maskW: 120, maskY: middle, maskH: tall } } }),
-          layer({ gen: 'rect', name: 'Lyric bar shade', to: total, lane: 3, y: middle, look: { s: { fill: '#ffffff' }, v: { ratio: (tall / 100) * (h / w) * 100, opacity: 13 } } }),
-          line(middle + tall / 2, 4),
-          ...(h > w ? [line(middle - tall / 2, 5)] : []),
+          layer({ gen: 'adjust', name: 'Lyric bar', to: total, lane: up + 2, look: { s: { mask: 'rect' }, v: { blur: 42, brightness: 103, maskX: 50, maskW: 120, maskY: middle, maskH: tall } } }),
+          layer({ gen: 'rect', name: 'Lyric bar shade', to: total, lane: up + 3, y: middle, look: { s: { fill: '#ffffff' }, v: { ratio: (tall / 100) * (h / w) * 100, opacity: 13 } } }),
+          line(middle + tall / 2, up + 4),
+          ...(h > w ? [line(middle - tall / 2, up + 5)] : []),
         ],
         lyric: (text) => ({ ...lyric, fontSize: oneLine(text, lyric, w, h) }),
         names: [artist, title].filter((n) => n.text).map((n) => ({ ...n, fontSize: oneLine(n.text!, n, w, h) })),

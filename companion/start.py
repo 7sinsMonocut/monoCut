@@ -18,14 +18,17 @@ EDITOR = ROOT / "monoCut.html"
 if not EDITOR.exists():
     EDITOR = ROOT.parent / "dist" / "monoCut.html"
 TOKEN = secrets.token_urlsafe(32)
+# One job that uses a model at a time: each is its own process, so its memory is free again before the next one loads.
 SLOT = threading.Lock()
+# Downloads may run beside a job.
+FETCH = threading.Lock()
 ACTIVE = {}
 ACTIVE_LOCK = threading.Lock()
 AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
-# A job stops when less than this share of the memory is left.
-LEAST_MEMORY = 0.08
+# Which kind of extension a job uses.
+KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "song": "song", "speak": "voice", "upscale": "upscale"}
 
 
 def content_length(headers, maximum):
@@ -64,15 +67,30 @@ def free_memory():
         return None
 
 
+def least_memory():
+    """A job stops when less than this share of the memory is left."""
+    import settings
+    value = settings.values().get("performance.keepMemoryFree", 8)
+    return max(3, min(50, value)) / 100 if isinstance(value, (int, float)) else 0.08
+
+
+def warning(kind):
+    """What the user should know before a model loads, or an empty text."""
+    import extensions
+    import machine
+    entry = extensions.choose(kind)
+    return " ".join(machine.busy(entry["needs"], machine.look())) if entry else ""
+
+
 def watch(process, seconds):
     """Wait for a job. It is stopped before the computer runs out of memory, which would take other programs down with it."""
-    end = time.monotonic() + seconds
+    end, least = time.monotonic() + seconds, least_memory()
     while time.monotonic() < end:
         try:
             return process.wait(timeout=0.25)
         except subprocess.TimeoutExpired:
             free = free_memory()
-            if free is not None and free < LEAST_MEMORY:
+            if free is not None and free < least:
                 stop(process)
                 raise ValueError("This job was stopped because the computer was almost out of memory. Close other programs or use a shorter file.")
     raise ValueError("The job took too long.")
@@ -127,29 +145,55 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(configure(json.loads(self.rfile.read(size) or b"{}")))
                 except Exception as error:
                     return self.respond(str(error)[:500], 400)
+        if task == "settings":
+            size = content_length(self.headers, 512 * 1024)
+            if size is None:
+                return self.send_error(413)
+            import settings
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                return self.respond(settings.write(body["text"]) if "text" in body else settings.read())
+            except (ValueError, OSError) as error:
+                return self.respond(str(error)[:500], 400)
+        if task == "status":
+            return self.status(job)
         if task == "cancel":
             if job:
                 with ACTIVE_LOCK:
-                    process = ACTIVE.get(job)
+                    process = ACTIVE.get(job, {}).get("process")
                 if process:
                     stop(process)
             return self.respond({})
         if task.startswith("agent/"):
             return self.agent(task)
         # Asking what is installed is quick, so it never waits for, or blocks, a real job.
-        heavy = not task.endswith("-state")
-        if heavy and not SLOT.acquire(blocking=False):
-            return self.respond("A media job is already running.", 409)
+        lock = None if task.endswith("-state") else FETCH if task.endswith(("-setup", "-install")) else SLOT
+        if lock and not lock.acquire(blocking=False):
+            with ACTIVE_LOCK:
+                now = next((a["task"] for a in ACTIVE.values() if a["lock"] is lock), "")
+            return self.respond("Another download is still running." if lock is FETCH else f"monoCut is still busy with another job{f' ({now})' if now else ''}. It finishes or can be cancelled first, so two models never fill the memory together.", 409)
         try:
             with tempfile.TemporaryDirectory(prefix="job-", dir=workspace()) as tmp:
-                self.work(task, job, Path(tmp))
+                self.work(task, job, Path(tmp), lock)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as error:
             self.respond(str(error)[:500], 400)
         finally:
-            if heavy:
-                SLOT.release()
+            if lock:
+                lock.release()
+
+    def status(self, job):
+        """What a running job does, for the window that waits for it."""
+        with ACTIVE_LOCK:
+            entry = ACTIVE.get(job)
+        if not entry:
+            return self.respond({})
+        try:
+            now = json.loads((entry["folder"] / "progress").read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            now = {}
+        self.respond({**now, "warning": entry["warning"]})
 
     def agent(self, task):
         size = content_length(self.headers, 1024 * 1024)
@@ -180,13 +224,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(404)
         self.respond({"ok": True})
 
-    def work(self, task, job, folder):
+    def work(self, task, job, folder, lock=None):
         size = content_length(self.headers, 512 * 1024**2)
         if size is None or size < 2 or task not in {
             "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages",
             "upscale", "upscale-setup", "upscale-state",
             "speak", "voices-state", "voices-setup", "voices-add", "voices-remove",
-            "song", "song-state", "song-setup"
+            "song", "song-state", "song-setup",
+            "extensions-state", "extensions-install", "extensions-remove", "stems", "cutout", "image"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))
@@ -202,12 +247,16 @@ class Handler(BaseHTTPRequestHandler):
                 remaining -= len(part)
                 output.write(part)
         process = subprocess.Popen([sys.executable, str(ROOT / "worker.py"), task],
-                                   cwd=folder, start_new_session=True)
+                                   cwd=folder, start_new_session=True, env={**os.environ, "MONOCUT_PROGRESS": str(folder / "progress")})
+        entry = {"process": process, "task": task, "folder": folder, "lock": lock, "warning": ""}
         if job:
             with ACTIVE_LOCK:
-                ACTIVE[job] = process
+                ACTIVE[job] = entry
         try:
-            if watch(process, 3600):
+            if task in KINDS:
+                entry["warning"] = warning(KINDS[task])
+            # Large models can take hours on a slow connection.
+            if watch(process, 6 * 3600 if lock is FETCH else 3600):
                 error = folder / "error"
                 raise ValueError(error.read_text(encoding="utf8") if error.exists() else "Job stopped.")
         finally:
@@ -222,14 +271,30 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError("The worker produced no result.")
 
 
+def listen():
+    """The same address at every start, because a browser keeps autosaved projects for each address on its own."""
+    note = Path.home() / ".monocut" / "port"
+    try:
+        port = int(note.read_text())
+        server = ThreadingHTTPServer(("127.0.0.1", port if 1024 < port < 65536 else 0), Handler)
+    except (OSError, ValueError):
+        # The first start, or something else uses that port now.
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    try:
+        note.write_text(str(server.server_port))
+    except OSError:
+        pass
+    return server
+
+
 if __name__ == "__main__":
     if not EDITOR.exists():
         sys.exit("Build the editor or put monoCut.html next to start.py.")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    HOST = "127.0.0.1:" + str(server.server_port)
-    ORIGIN = "http://" + HOST
     config_dir = Path.home() / ".monocut"
     config_dir.mkdir(mode=0o700, exist_ok=True)
+    server = listen()
+    HOST = "127.0.0.1:" + str(server.server_port)
+    ORIGIN = "http://" + HOST
     session = config_dir / "session.json"
     if session.exists():
         session.unlink()
@@ -243,7 +308,7 @@ if __name__ == "__main__":
         pass
     finally:
         with ACTIVE_LOCK:
-            running = list(ACTIVE.values())
+            running = [entry["process"] for entry in ACTIVE.values()]
         for process in running:
             stop(process)
         server.server_close()

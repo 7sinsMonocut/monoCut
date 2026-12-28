@@ -40,6 +40,7 @@ pub fn icon(name: &str) -> Html {
         "effects"=>"M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5m-2-3h5",
         "looks"=>"M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18",
         "tools"=>"M4 7h10M18 7h2M4 17h2m4 0h10M16 9V5M8 19v-4",
+        "extensions"=>"M4 4h7v7H4zM4 13h7v7H4zM13 13h7v7h-7zM16.5 2.5l5 5-5 5-5-5z",
         "keys"=>"M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10",
         "full"=>"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
         "camera"=>"M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",

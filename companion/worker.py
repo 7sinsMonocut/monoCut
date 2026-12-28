@@ -127,6 +127,20 @@ def work(task, opts):
     if task.startswith("song"):
         import compose
         return {"song-state": compose.state, "song-setup": compose.setup, "song": lambda: compose.job(opts)}[task]()
+    if task.startswith("extensions-"):
+        import extensions
+        if task == "extensions-state":
+            return extensions.state()
+        return {"extensions-install": extensions.install, "extensions-remove": extensions.remove}[task](opts.get("id"))
+    if task == "stems":
+        import stems
+        return stems.job(opts)
+    if task == "cutout":
+        import cutout
+        return cutout.job(opts)
+    if task == "image":
+        import images
+        return images.job(opts)
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

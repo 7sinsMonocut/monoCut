@@ -1,0 +1,23 @@
+{
+  "id": "realesr-anime",
+  "kind": "upscale",
+  "engine": "pack",
+  "name": "Real-ESRGAN anime",
+  "version": "0.2.5",
+  "by": "Xintao Wang",
+  "license": "BSD-3-Clause",
+  "link": "https://github.com/xinntao/Real-ESRGAN",
+  "about": "Enlarges anime frames quickly.",
+  "rank": 70,
+  "needs": {
+    "graphics": 2,
+    "memory": 6,
+    "processor": true
+  },
+  "size": 3,
+  "options": {
+    "module": "upscale",
+    "part": "anime"
+  },
+  "files": []
+}

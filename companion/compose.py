@@ -9,6 +9,7 @@ Nothing is downloaded unless setup is started.
 import gc
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -119,6 +120,12 @@ def setup():
             fetch(HEARING + name, digest, MODELS / LISTENER / name)
     if not (MODELS / SPLITTER).is_file():
         fetch(*SPLITTING, MODELS / SPLITTER)
+    return state()
+
+
+def uninstall():
+    for place in (MODELS, SOURCE, HOME / "env"):
+        shutil.rmtree(place, ignore_errors=True)
     return state()
 
 

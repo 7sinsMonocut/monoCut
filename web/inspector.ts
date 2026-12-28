@@ -354,6 +354,11 @@ function backLight() {
   syncs.push(() => (slide.hidden = target().text('fit') !== 'blur'))
   return slide
 }
+const beat = () => {
+  const l = line(press('Move with the music…', () => emit('cmd', 'react'), 'Turns the bass of the song into keyframes for size, position and colors'))
+  l.classList.add('beat')
+  return l
+}
 function transform(size = true) {
   section(
     'Position and size', [...group('transform'), 'flipX', 'flipY', 'fit'],
@@ -371,9 +376,19 @@ function color(master = false) {
   wheels.append(wheel('lift', 'Shadows'), wheel('gamma', 'Midtones'), wheel('gain', 'Highlights'))
   section('Color wheels', group('wheels'), wheels)
   section('Curves', ['curves'], curves())
-  section(master ? 'Finish' : 'Effects', group('effects'), ...group('effects').map((n) => prop(n)))
+  section(master ? 'Finish' : 'Effects', [...group('effects'), 'splitWay'], ...group('effects').flatMap((n) => (n === 'splitY' ? [prop(n), style('Split colors', 'splitWay', [['', 'Red and blue apart'], ['glasses', 'Red against cyan, like 3D glasses']])] : [prop(n)])))
 }
 function cutout(kind: Target) {
+  if (kind instanceof ClipTarget || (kind instanceof LayerTarget && !kind.layer.gen))
+    section(
+      'Background', [...group('cut'), 'cut', 'cutInvert'],
+      press('Remove the background…', () => emit('cmd', 'cutout'), 'Finds the character or subject with a model on your computer'),
+      !!kind.text('cut') && prop('cutEdge'), !!kind.text('cut') && prop('cutSoft'),
+      !!kind.text('cut') && line(flag('Keep the background instead', 'cutInvert'), press('Bring the background back', () => target().change((look) => {
+        delete look.s?.cut
+        delete look.v?.cutFrom
+      }))),
+    )
   section(
     'Remove a color', [...group('key'), 'keyColor'],
     line(
@@ -453,6 +468,7 @@ function clipPanel(t: ClipTarget) {
     t.clip.kind === 'video' && line(press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
   )
   root!.append(easing())
+  root!.append(beat())
   transform()
   section(
     'Transition in', [...group('transition'), 'trans'],
@@ -501,6 +517,7 @@ function layerPanel(t: LayerTarget) {
   if (t.layer.gen !== 'adjust') {
     const width = el('div')
     width.append(widthRow(() => layer().width, (v) => patch({ width: v }, 'width')))
+    root!.append(beat())
     transform()
     root!.lastElementChild!.querySelector('summary')!.after(width)
   }
@@ -531,7 +548,7 @@ function layerPanel(t: LayerTarget) {
     'Layering', ['blend', 'parent', 'matte'],
     style('Blend', 'blend', BLENDS.map((b): [string, string] => [b, b === 'normal' ? 'Normal' : b === 'lighter' ? 'Add' : b[0].toUpperCase() + b.slice(1).replace('-', ' ')]), 'normal'),
     pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || layers.library.get(x.assetId)?.kind === 'overlay')).map((x): [string, string] => [x.id, x.name || x.gen || layers.library.get(x.assetId)?.file.name || 'Layer'])], () => target().text('parent'), (v) => target().setText('parent', v)),
-    style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'Yes, by its shape']]),
+    style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'By its shape'], ['luma', 'By its brightness'], ['luma-invert', 'By its darkness']]),
   )
   if (item?.hasAudio) sound()
   color()
@@ -634,7 +651,7 @@ function masterPanel() {
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, extra, luts.size])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size])
 }
 /** Show how far each slider is along its track. */
 function fill() {

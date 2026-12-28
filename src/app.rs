@@ -19,7 +19,6 @@ use yew::prelude::*;
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum Panel {
-    Settings,
     Export,
     Busy,
     Saving,
@@ -308,6 +307,15 @@ pub struct MangaSeriesView {
 }
 
 const KEY: &str = "monocut.settings.v1";
+
+/// What this device starts with.
+fn usual_settings() -> Settings {
+    Settings {
+        format: if crate::browser::apple() { "mp4" } else { "webm" }.into(),
+        eco: crate::browser::economical(),
+        ..Settings::default()
+    }
+}
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
@@ -798,16 +806,7 @@ impl Component for App {
             .and_then(|s| s.get_item(KEY).ok().flatten())
             .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
             .filter(Settings::valid)
-            .unwrap_or_else(|| Settings {
-                format: if crate::browser::apple() {
-                    "mp4"
-                } else {
-                    "webm"
-                }
-                .into(),
-                eco: crate::browser::economical(),
-                ..Settings::default()
-            });
+            .unwrap_or_else(usual_settings);
         let link = ctx.link().clone();
         // Not passive, so Ctrl+S, Space and undo replace what the browser would do.
         let keys = EventListener::new_with_options(
@@ -958,7 +957,17 @@ impl Component for App {
         }
     }
 
-    fn rendered(&mut self, ctx: &Context<Self>, _first: bool) {
+    fn rendered(&mut self, ctx: &Context<Self>, first: bool) {
+        if first {
+            // The settings file may hold newer values. They come back as a "settings" event.
+            let plugins: Vec<_> = crate::plugins::BUILTINS
+                .iter()
+                .filter(|p| p.compatible())
+                .map(|p| serde_json::json!({"id": p.id, "name": p.name, "version": p.version, "about": p.permission}))
+                .collect();
+            let start = serde_json::json!({"now": self.settings, "usual": usual_settings(), "plugins": plugins});
+            crate::browser::action("settings-start", &start.to_string());
+        }
         if self.home {
             return;
         }
@@ -988,7 +997,13 @@ impl App {
         if self.studio_active && !matches!(msg, StudioDone(_)) {
             return false;
         }
+        let settings = match &msg {
+            Host(m) => m.starts_with("settings\n") || m.starts_with("error\n"),
+            Config(_) | Cmd("settings") => true,
+            _ => false,
+        };
         if self.home
+            && !settings
             && !matches!(
                 msg,
                 HomeTitle(_)
@@ -1261,9 +1276,20 @@ impl App {
                     if let Some(store) = storage() {
                         let _ = store.set_item(KEY, &serde_json::to_string(&s).unwrap());
                     }
+                    // Only what was changed goes into the settings file, not what a project brought along.
+                    let old = serde_json::to_value(&self.settings).unwrap_or_default();
+                    let mut changed = serde_json::to_value(&s).unwrap_or_default();
+                    if let (Some(old), Some(changed)) = (old.as_object(), changed.as_object_mut()) {
+                        changed.retain(|name, value| old.get(name) != Some(value));
+                        if !changed.is_empty() {
+                            crate::browser::action("settings-changed", &serde_json::json!(changed).to_string());
+                        }
+                    }
                     self.settings = s;
                 }
-                self.send();
+                if !self.home {
+                    self.send();
+                }
                 return true;
             }
             AgentText(text) => {

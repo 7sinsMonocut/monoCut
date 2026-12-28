@@ -4,7 +4,7 @@
 
 ## The window
 
-Tabs on the left hold media, sound, titles, shapes, effects, transitions and tools. The preview is in the middle and the timeline below it. Settings for whatever you select are on the right. With nothing selected, the right side changes the whole video.
+Tabs on the left hold media, sound, titles, shapes, effects, transitions, tools and extensions. The preview is in the middle and the timeline below it. Settings for whatever you select are on the right. With nothing selected, the right side changes the whole video.
 
 **Ctrl K** finds any command by name. The keyboard button in the header lists every shortcut.
 
@@ -54,7 +54,13 @@ Drag the picture in the preview to move it, its corners to scale it and the top 
 
 Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade and vectorscope.
 
-Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte.
+Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte, by its shape, its brightness or its darkness.
+
+**Tools → Remove the background** finds the character or subject with a model on your own computer. In a picture it becomes a layer of its own and the background is painted in behind it. In a video a mask follows it, and you can tighten, soften or turn around that mask under **Background**. This needs [Local Tools](../companion/README.md#extensions).
+
+**Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
+
+**Move with the music** turns the bass of your song into keyframes for the selected clip, layer or text: size, position and 3D glasses colors. Change or delete the keyframes like any others.
 
 ## Transitions
 
@@ -67,6 +73,10 @@ Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, r
 ## Captions
 
 Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.
+
+## Settings
+
+Open **Settings** from the header or the start page. Type to search, and use **Reset** to go back to the usual value. **Edit as JSON** shows the same settings as text, where comments are allowed. With Local Tools the text is the file `.monocut/settings.json` in your home folder, so you can copy it to another computer. Without them it stays in this browser.
 
 ## Projects
 

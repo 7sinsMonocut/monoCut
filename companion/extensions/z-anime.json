@@ -1,0 +1,139 @@
+{
+  "id": "z-anime",
+  "kind": "images",
+  "engine": "diffusers",
+  "name": "Z-Anime",
+  "version": "1.0",
+  "by": "SeeSee21, on Z-Image by Tongyi-MAI",
+  "license": "Apache-2.0",
+  "link": "https://huggingface.co/SeeSee21/Z-Anime",
+  "about": "Anime and manga style pictures in eight steps. Shares its text reader with FLUX.2 klein, so having both saves 8 GB.",
+  "rank": 90,
+  "needs": {
+    "graphics": 8,
+    "graphicsFull": 12,
+    "memory": 12
+  },
+  "options": {
+    "pipeline": "ZImagePipeline",
+    "painter": "ZImageTransformer2DModel",
+    "weights": "painter.safetensors",
+    "reader": {
+      "do_classifier_free_guidance": false
+    },
+    "exact": "bfloat16",
+    "steps": 8,
+    "guidance": 0.0,
+    "roomy": 15.5
+  },
+  "files": [
+    {
+      "to": "model_index.json",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusers/model_index.json",
+      "sha256": "6fb1f199ab71117ac554d26987f55efc853fafb7e5cebe386fe6e9e9475c991c",
+      "size": 0.0
+    },
+    {
+      "to": "scheduler/scheduler_config.json",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusers/scheduler/scheduler_config.json",
+      "sha256": "6fd04fa1e25256f144a22448e15aaa22f544c2462214c187f065aeeb6485891d",
+      "size": 0.0
+    },
+    {
+      "to": "transformer/config.json",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusers/transformer/config.json",
+      "sha256": "6451be29c3d1c192e28c98b42c29f6b92743499ad6783f8772732db61d99d620",
+      "size": 0.0
+    },
+    {
+      "to": "vae/config.json",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusers/vae/config.json",
+      "sha256": "0400b8e8716bdbbd7d7fdeae8d96cb16611cfb0d5ae7a08e15d238a7a8cf547b",
+      "size": 0.0
+    },
+    {
+      "to": "vae/diffusion_pytorch_model.safetensors",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusers/vae/diffusion_pytorch_model.safetensors",
+      "sha256": "8c717328c8ad41faab2ccfd52ae17332505c6833cf176aad56e7b58f2c4d4c94",
+      "size": 319.77
+    },
+    {
+      "to": "painter.safetensors",
+      "url": "https://huggingface.co/SeeSee21/Z-Anime/resolve/5ae02cc517391bc391363803f828f6069940cdcb/diffusion_models/z-anime-distill-8step-fp8.safetensors",
+      "sha256": "287b8474ffb15e361dbde51da5bce2770fcf038a144b5ad92083d217d549cb31",
+      "size": 5869.84
+    },
+    {
+      "to": "text_encoder/config.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/text_encoder/config.json",
+      "sha256": "214b4c29a0d975e9fddf9994a5673f22cb2c4c5750352f9227c2c3251ebeab40",
+      "size": 0.0
+    },
+    {
+      "to": "text_encoder/generation_config.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/text_encoder/generation_config.json",
+      "sha256": "4347b1aeed2b2b78bc059920a0b7f5fec71482e1344952b76d7665d638d71f13",
+      "size": 0.0
+    },
+    {
+      "to": "text_encoder/model-00001-of-00002.safetensors",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/text_encoder/model-00001-of-00002.safetensors",
+      "sha256": "8c0506e7f4936fa7e26183a4fd8da4e2bdbc5990ba64ae441f965d51228f36ea",
+      "size": 4737.11
+    },
+    {
+      "to": "text_encoder/model-00002-of-00002.safetensors",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/text_encoder/model-00002-of-00002.safetensors",
+      "sha256": "82f2bd839378541b0557bfabaf37c7d3d637071fdcb73302dedd7cf61162ce07",
+      "size": 2935.19
+    },
+    {
+      "to": "text_encoder/model.safetensors.index.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/text_encoder/model.safetensors.index.json",
+      "sha256": "06b3d5319b6d76d1a4a2433419180016cfd54ed62d086a5e6567a809f8c82634",
+      "size": 0.03
+    },
+    {
+      "to": "tokenizer/added_tokens.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/added_tokens.json",
+      "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+      "size": 0.0
+    },
+    {
+      "to": "tokenizer/chat_template.jinja",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/chat_template.jinja",
+      "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+      "size": 0.0
+    },
+    {
+      "to": "tokenizer/merges.txt",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/merges.txt",
+      "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+      "size": 1.59
+    },
+    {
+      "to": "tokenizer/special_tokens_map.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/special_tokens_map.json",
+      "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+      "size": 0.0
+    },
+    {
+      "to": "tokenizer/tokenizer.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/tokenizer.json",
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "size": 10.89
+    },
+    {
+      "to": "tokenizer/tokenizer_config.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/tokenizer_config.json",
+      "sha256": "443bfa629eb16387a12edbf92a76f6a6f10b2af3b53d87ba1550adfcf45f7fa0",
+      "size": 0.01
+    },
+    {
+      "to": "tokenizer/vocab.json",
+      "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/e7b7dc27f91deacad38e78976d1f2b499d76a294/tokenizer/vocab.json",
+      "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+      "size": 2.65
+    }
+  ]
+}

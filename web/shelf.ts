@@ -2,6 +2,7 @@
 import { addLayer, extra } from './actions'
 import { emit, toast } from './bus'
 import { button, el, picker } from './controls'
+import { shelfTab } from './extensions'
 import { luts, parseCube } from './fx'
 import { bounds } from './inspector'
 import { drawPoints } from './gizmo'
@@ -417,6 +418,8 @@ function tools() {
   const list: [string, string, string][] = [
     ['song', 'Music video', 'Song, lyrics and cover art become a finished lyric video.'],
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
+    ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
+    ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],
     ['silence', 'Remove silent parts', 'Cut pauses out of the selected clip.'],
@@ -437,7 +440,7 @@ function tools() {
     }),
   )
 }
-const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, Effects: effects, Transitions: transitions, Audio: audio, Tools: tools }
+const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, Effects: effects, Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
   const now = document.querySelector<HTMLElement>('#shelf')
   if (!now || !TABS[tab]) {

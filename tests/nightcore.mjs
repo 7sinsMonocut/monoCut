@@ -43,8 +43,9 @@ await run(async (t, page, dir) => {
     const spread = (cells) => Math.max(...cells.map((c) => c[1])) - Math.min(...cells.map((c) => c[1]))
     assert.ok(spread(v.row(0.012)) < 120, where + ': the bar is blurred: ' + spread(v.row(0.012)))
     assert.ok(spread(v.row(0.4)) > 180, where + ': the picture is sharp')
-    const fringe = v.row(0.4).filter((c) => Math.abs(c[0] - c[2]) > 60).length
-    assert.ok(fringe > 10, where + ': red and blue edges: ' + fringe)
+    const fringe = v.row(0.4).filter((c) => Math.abs(c[0] - c[2]) > 40).length
+    assert.ok(fringe > 6, where + ': red and cyan edges: ' + fringe)
+    assert.ok(v.row(0.4).every((c) => Math.abs(c[1] - c[2]) < 30), where + ': green and blue stay together')
     const body = v.at(0.3, 0.985)
     assert.ok(Math.max(...body) < 90, where + ': dark body: ' + body)
     // The outline of the skyline: first dark run from the top in each column of the lower half.

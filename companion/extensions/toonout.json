@@ -1,0 +1,29 @@
+{
+  "id": "toonout",
+  "kind": "cutout",
+  "engine": "birefnet",
+  "name": "ToonOut",
+  "version": "1.0",
+  "by": "Kartoon AI, on BiRefNet",
+  "license": "MIT",
+  "link": "https://huggingface.co/joelseytre/toonout",
+  "about": "For anime, manga and drawings. Keeps loose hair and fine lines.",
+  "rank": 90,
+  "needs": {
+    "graphics": 5,
+    "memory": 8,
+    "processor": true
+  },
+  "options": {
+    "weights": "model.pth",
+    "code": "birefnet"
+  },
+  "files": [
+    {
+      "to": "model.pth",
+      "url": "https://huggingface.co/joelseytre/toonout/resolve/cbf720eca394edcde66b861a8a8c20fbabe9c748/birefnet_finetuned_toonout.pth",
+      "sha256": "8c7f8a0bc24400f4caade76622f75ff22ca1e93e169add9d2b70093e2487fbe5",
+      "size": 844.0
+    }
+  ]
+}

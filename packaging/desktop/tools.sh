@@ -12,6 +12,8 @@ with ZipFile('dist/monoCut-Local-Tools.zip','w',ZIP_DEFLATED) as archive:
     for path in sorted(Path('companion').iterdir()):
         if path.suffix in {'.py','.json','.md'}:
             archive.write(path,'monoCut/'+path.name)
+    for path in sorted(Path('companion/extensions').glob('*.json')):
+        archive.write(path,'monoCut/extensions/'+path.name)
     archive.write('dist/monoCut.html','monoCut/monoCut.html')
     archive.write('LICENSE','monoCut/LICENSE')
 PY

@@ -11,13 +11,28 @@ if (loopback && fragment.has('local')) {
 }
 const token = loopback ? sessionStorage.getItem('monocut-local') : null
 export const connected = !!token
-export async function local(task: string, options: object, signal: AbortSignal, bytes: Blob | string = '') {
+/** `report` gets the share that is done, or NaN when it is unknown, and a line about what happens. */
+export async function local(task: string, options: object, signal: AbortSignal, bytes: Blob | string = '', report?: (done: number, text?: string) => void) {
   if (!token) throw Error('Launch monoCut Local Tools on your desktop to run this job.')
   const headers = { 'X-MonoCut': token, 'X-Job': crypto.randomUUID() }
   const cancel = () => {
     void fetch('/local/cancel', { method: 'POST', headers }).catch(() => {})
   }
   signal.addEventListener('abort', cancel, { once: true })
+  let over = false
+  const follow = async () => {
+    while (!over) {
+      await new Promise((r) => setTimeout(r, 700))
+      if (over) return
+      try {
+        const now = (await (await fetch('/local/status', { method: 'POST', headers })).json()) as { text?: string; share?: number | null; warning?: string }
+        if (!over && (now.text || now.warning)) report!(now.share ?? NaN, [now.text, now.warning].filter(Boolean).join('\n'))
+      } catch {
+        // The job itself reports real problems.
+      }
+    }
+  }
+  if (report) void follow()
   try {
     const response = await fetch('/local/' + task, {
       method: 'POST',
@@ -29,8 +44,16 @@ export async function local(task: string, options: object, signal: AbortSignal, 
     if (!response.ok) throw Error((await result.text()).slice(0, 600))
     return result
   } finally {
+    over = true
     signal.removeEventListener('abort', cancel)
   }
+}
+/** Read the settings file, or write it when `text` is given. */
+export async function settingsFile(text?: string): Promise<{ text: string; problem: string }> {
+  const r = await fetch('/local/settings', { method: 'POST', headers: { 'X-MonoCut': token! }, body: JSON.stringify(text === undefined ? {} : { text }) })
+  const got = await r.json()
+  if (!r.ok) throw Error(String(got))
+  return got
 }
 export async function agent(task: string, json: string) {
   if (!token) throw 'Open the editor through monoCut Local Tools.'

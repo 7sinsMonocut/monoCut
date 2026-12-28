@@ -1,0 +1,24 @@
+{
+  "id": "mangajanai",
+  "kind": "upscale",
+  "engine": "pack",
+  "name": "MangaJaNai",
+  "version": "1.0",
+  "by": "the-database",
+  "license": "CC BY-NC 4.0",
+  "link": "https://github.com/the-database/MangaJaNai",
+  "about": "Enlarges manga and drawn pages to twice their size and cleans them.",
+  "rank": 90,
+  "needs": {
+    "graphics": 4,
+    "memory": 8,
+    "processor": true
+  },
+  "size": 1100,
+  "options": {
+    "module": "upscale",
+    "part": "manga"
+  },
+  "files": [],
+  "noSale": true
+}

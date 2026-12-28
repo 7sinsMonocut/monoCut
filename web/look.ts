@@ -90,6 +90,9 @@ export const PROPS: Record<string, Prop> = {
   maskH: prop('mask', 'Mask height', 60, 0.5, 300, 0.5, '%'),
   maskRot: prop('mask', 'Mask rotation', 0, -3600, 3600, 0.5, '°'),
   maskFeather: prop('mask', 'Feather', 0, 0, 100, 0.5, '%'),
+  cutEdge: prop('cut', 'Tighten or widen', 0, -100, 100),
+  cutSoft: prop('cut', 'Soften the edge', 0, 0, 100),
+  cutFrom: prop('cut', 'Mask start', 0, 0, 86400000, 1, 'ms'),
   ratio: prop('shape', 'Height ratio', 100, 0.1, 1000, 0.5, '%'),
   strokeW: prop('shape', 'Stroke width', 0, 0, 100, 0.5),
   radius: prop('shape', 'Corner radius', 0, 0, 100, 1, '%'),
@@ -191,6 +194,11 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   parent: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   matte: oneOf('', 'alpha', 'luma', 'luma-invert'),
   pitch: oneOf('keep', 'shift'),
+  /** Red against green and blue, as in paper 3D glasses. Otherwise red and blue move apart. */
+  splitWay: oneOf('', 'glasses'),
+  /** Picture or video of its own whose white parts stay visible. */
+  cut: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
+  cutInvert: oneOf('', '1'),
   sound: (v) => v !== 'off' && VISUALS.includes(v),
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
   outlineColor: color,
@@ -372,13 +380,17 @@ export interface Pixels {
   curveKey: string
   lut: string
   seed: number
+  glasses?: boolean
+  /** Its bright parts stay, the rest becomes see-through. */
+  cut?: TexImageSource
+  cutInvert?: boolean
 }
 const PIXEL = [
   'exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows',
   'liftR', 'liftG', 'liftB', 'gammaR', 'gammaG', 'gammaB', 'gainR', 'gainG', 'gainB',
   'blur', 'sharpen', 'glow', 'vignette', 'grain', 'pixelate', 'glitch', 'wave', 'split', 'splitX', 'splitY', 'lightPower', 'lightAmbient',
 ]
-const EXTRA = ['lutMix', 'keyTol', 'keySoft', 'keySpill', 'lightX', 'lightY', 'lightSize']
+const EXTRA = ['cutEdge', 'cutSoft', 'lutMix', 'keyTol', 'keySoft', 'keySpill', 'lightX', 'lightY', 'lightSize']
 export function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
@@ -386,7 +398,7 @@ export function rgb(hex: string): [number, number, number] {
 const curveCache = new Map<string, Uint8Array>()
 export function pixels(look: Look | null | undefined, t: number): Pixels | undefined {
   if (!look) return
-  let needed = !!(look.s?.keyColor || look.s?.lut || look.c)
+  let needed = !!(look.s?.keyColor || look.s?.lut || look.s?.cut || look.c)
   const n: Record<string, number> = {}
   for (const name of PIXEL) {
     n[name] = value(look, name, t)
@@ -415,5 +427,7 @@ export function pixels(look: Look | null | undefined, t: number): Pixels | undef
     lightColor: rgb(text(look, 'lightColor', '#ffffff')),
     lut: look.s?.lut ?? '',
     seed: Math.floor(t / 41.7),
+    glasses: look.s?.splitWay === 'glasses',
+    cutInvert: !!look.s?.cutInvert,
   }
 }

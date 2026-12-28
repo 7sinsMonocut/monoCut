@@ -7,10 +7,13 @@ import { Loudness } from './dsp'
 import { job, sheet } from './jobs'
 import { addFile, layers, openInput } from './layers'
 import { hear } from './hear'
+import { separate } from './cutout'
+import { openExtensions, ready } from './extensions'
 import { connected } from './local'
-import { LAYOUTS, layer, revealKeys, wander } from './layouts'
+import { cutOut, DEPTH, LAYOUTS, layer, revealKeys, wander } from './layouts'
 import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, wordTimes, type Line } from './lyrics'
 import type { TextCue } from './project'
+import { around, Bass, movement, part, scaled, USUAL } from './react'
 import { soundLength } from './recap'
 import { soundLook, soundNames, SOUNDS } from './sounds'
 import { visualNames } from './visualize'
@@ -19,7 +22,12 @@ const FRAMES: Record<string, [number, number]> = { '16:9': [1920, 1080], '9:16':
 const state = {
   song: undefined as File | undefined, art: undefined as File | undefined, title: '', artist: '', text: '', lines: [] as Line[],
   style: 'normal', layout: 'cover', visual: 'arc', frame: '16:9', drift: true, sweep: true, length: 0, speed: 0, glow: '',
+  /** Follow the bass, cut the character out, and what to show behind it. */
+  beat: false, cut: false, back: undefined as File | undefined,
 }
+/** Whether a background remover is installed. Asked once per window. */
+let remover: boolean | undefined
+const apart = new WeakMap<File, { subject: File; background: File }>()
 async function readTags(file: File) {
   const input = openInput(file)
   try {
@@ -144,28 +152,51 @@ async function build(c: Context) {
     await addFile(layers, song, 'audio', 0, id, true)
     const duration = layers.library.get(id)!.duration,
       total = Math.round(duration / speed)
-    const meter = new Loudness()
+    const meter = new Loudness(),
+      bass = new Bass()
     await eachBlock(song, 0, duration, j.signal, (L, R, ms) => {
       meter.push(L, R)
-      j.report((ms / duration) * 0.8, 'Measuring the song')
+      bass.push(L, R)
+      j.report((ms / duration) * 0.6, 'Measuring the song')
     })
     const now = meter.integrated(),
       gain = Number.isFinite(now) ? 10 ** (Math.min(-14 - now, -1 - meter.peakDb()) / 20) : 1
+    let art = state.art ?? (await blankCover()),
+      subject: File | undefined
+    if (state.cut && state.art) {
+      if (!state.art.type.startsWith('image/')) throw Error('The character can be cut out of pictures here. For a video, build first and then use "Remove the background" on it.')
+      const image = await createImageBitmap(state.art),
+        loose = cutOut(image)
+      image.close()
+      if (loose) {
+        subject = state.art
+        art = state.back ?? (await blankCover())
+      } else {
+        const model = (await ready('cutout'))[0]?.id
+        if (!model) throw Error('Install a background remover under Extensions first.')
+        const two = apart.get(state.art) ?? (await separate(state.art, model, { signal: j.signal, report: (d, text) => j.report(Number.isNaN(d) ? d : 0.6 + d * 0.25, text) }))
+        apart.set(state.art, two)
+        subject = two.subject
+        art = state.back ?? two.background
+      }
+    }
     j.report(0.85, 'Placing pictures and lyrics')
-    const art = state.art ?? (await blankCover())
+    const move = state.beat ? movement(bass.levels(), speed, { ...USUAL, sway: state.drift ? USUAL.sway : 0 }) : undefined
     const moving = art.type.startsWith('video/')
     const source = JSON.parse(await probe(art)) as { duration: number }
     const [width, height] = FRAMES[state.frame]
     const placed = await LAYOUTS[state.layout].place({
-      art, moving, width, height, total, title: state.title.trim(), artist: state.artist.trim(), visual: state.visual, glow: state.glow, drift: state.drift,
+      art, moving, width, height, total, title: state.title.trim(), artist: state.artist.trim(), visual: state.visual, glow: state.glow, drift: state.drift, subject, move,
     })
     const look = placed.clip
-    if (state.drift && !moving)
+    const calm = subject ? DEPTH : { sway: 1, zoom: 1 }
+    if (move) look.k = { x: around(move.x, 50, calm.sway), y: around(move.y, 50, calm.sway), scale: scaled(move.scale, look.v?.scale ?? 100, calm.zoom) }
+    else if (state.drift && !moving)
       look.k = { x: wander(total, 50, 1.6, [6100, 17300]), y: wander(total, 50, 2, [5300, 14900], 1) }
     const clips = []
     // A video background repeats until the song ends.
     const span = moving ? source.duration : total
-    for (let at = 0; at < total; at += span) clips.push({ source: 0, start: 0, end: Math.max(50, Math.min(span, total - at)), muted: true, speed: 1, look: structuredClone(look) })
+    for (let at = 0; at < total; at += span) clips.push({ source: 0, start: 0, end: Math.max(50, Math.min(span, total - at)), muted: true, speed: 1, look: { ...structuredClone(look), ...(look.k ? { k: moving ? Object.fromEntries(Object.entries(look.k).map(([n, keys]) => [n, part(keys, at, Math.min(at + span, total))])) : structuredClone(look.k) } : {}) } })
     const sound = soundLook(state.style)
     const recording = layer({
       assetId: id, to: duration, gain: Math.max(0.05, Math.min(4, gain)), ...(speed !== 1 ? { speed } : {}), look: { ...sound, v: { ...sound.v, fadeOut: 1200 } }, width: 50,
@@ -236,6 +267,16 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   if (!state.song) return
   const art = el('div', '', 'line')
   art.append(picker(state.art ? 'Change the picture' : '2. Choose a picture or video', 'image/*,video/*', ([f]) => f && ((state.art = f), show())), el('span', state.art?.name ?? 'Or leave it out for a plain dark background'))
+  if (state.art?.type.startsWith('image/')) {
+    art.append(tick('Character and background apart', state.cut, (v) => ((state.cut = v), show())))
+    if (state.cut) {
+      art.append(picker(state.back ? 'Change what is behind' : 'Put something else behind', 'image/*,video/*', ([f]) => f && ((state.back = f), show())), el('span', state.back?.name ?? 'The background is painted in where the character was'))
+      if (state.back) art.append(button('Use the original background', () => ((state.back = undefined), show())))
+      if (connected && remover === undefined) void ready('cutout').then((l) => ((remover = !!l.length), remover || show()), () => {})
+      if (!connected) art.append(el('span', 'Needs a picture that is already cut out, or Local Tools to do it.'))
+      else if (remover === false) art.append(button('Get a background remover', () => (close(), openExtensions('cutout')), true))
+    }
+  }
   body.append(art)
   const fields = el('div', '', 'fields')
   fields.append(input('Title', state.title, (v) => (state.title = v)), input('Artist', state.artist, (v) => (state.artist = v)))
@@ -280,7 +321,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   const options = el('div', '', 'fields')
   options.append(
     select('Layout', state.layout, Object.entries(LAYOUTS).map(([id, l]) => [id, l.name]), (v) => {
-      Object.assign(state, { layout: v, speed: 0 }, LAYOUTS[v].choose)
+      Object.assign(state, { layout: v, speed: 0, beat: false }, LAYOUTS[v].choose)
       show()
     }),
     select('Sound', state.style, soundNames(), (v) => {
@@ -291,6 +332,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
     select('Sound picture', state.visual, [...visualNames(), ['off', 'None']], (v) => (state.visual = v)),
     select('Frame shape', state.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], (v) => (state.frame = v)),
     tick('Gentle movement', state.drift, (v) => (state.drift = v)),
+    tick('Move with the beat', state.beat, (v) => (state.beat = v)),
     tick('Light up words as they are sung', state.sweep, (v) => (state.sweep = v)),
   )
   body.append(options)
@@ -305,4 +347,4 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   go.classList.add('go')
   body.append(go)
 }
-extra.song = (c) => sheet('Music video', (body, close) => form(body, close, c), true)
+extra.song = (c) => ((remover = undefined), sheet('Music video', (body, close) => form(body, close, c), true))

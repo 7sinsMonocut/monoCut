@@ -114,9 +114,14 @@ function canvas() {
 export const layerTime = (t: Layer, ms: number) => t.from + (ms - t.start) * (t.speed ?? 1)
 export const clipTime = (c: SeqClip, ms: number) => c.from + (ms - c.at) * c.speed
 
+/** Added to the id of a layer, it names the mask of that layer. */
+export const CUT = ':cut'
+
 /** Finished stills held at once; bounds memory on long picture timelines. */
 const KEPT = 6
 
+/** Settings that change nothing, to build on. */
+const plain = (): Pixels => ({ n: Object.fromEntries(Object.entries(PROPS).map(([name, p]) => [name, p.def])), curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] })
 export class Renderer {
   private heard: Heard = SILENCE
   private paused = false
@@ -146,12 +151,12 @@ export class Renderer {
   private effect(image: Frame['image'], w: number, h: number, px: Pixels) {
     // A still with settled settings gives the same result every frame, so keep it.
     const n = px.n
-    const settled = image instanceof ImageBitmap && !(n.grain > 0 || n.glitch > 0 || n.wave > 0)
+    const settled = image instanceof ImageBitmap && !px.cut && !(n.grain > 0 || n.glitch > 0 || n.wave > 0)
     let key = ''
     if (settled) {
       let id = this.ids.get(image)
       if (!id) this.ids.set(image, (id = ++this.nextId))
-      key = JSON.stringify([id, w, h, n, px.keyColor, px.lightColor, px.curveKey, px.lut])
+      key = JSON.stringify([id, w, h, n, px.keyColor, px.lightColor, px.curveKey, px.lut, px.glasses])
       const kept = this.made.get(key)
       if (kept) {
         this.made.delete(key)
@@ -225,9 +230,10 @@ export class Renderer {
     return { image: c, w: c.width, h: c.height }
   }
   /** Draw one picture. `size` is its untransformed box in frame pixels. */
-  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false) {
+  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame) {
     const crop = flat ? [0, 0, 0, 0] : ['cropL', 'cropT', 'cropR', 'cropB'].map((n) => value(look, n, t) / 100)
     const px = pixels(look, t)
+    if (px && cut) px.cut = cut.image
     const mask = text(look, 'mask')
     const keep = [Math.max(0.01, 1 - crop[0] - crop[2]), Math.max(0.01, 1 - crop[1] - crop[3])]
     if (alpha <= 0 || box.w < 0.5 || box.h < 0.5) return
@@ -398,7 +404,12 @@ export class Renderer {
     const frame = t.gen ? undefined : frames(t.id, at)
     if (!t.gen && !frame) return
     const box = this.layerBox(data, t, ms, frame, W, H)
-    if (!t.gen) return this.paint(ctx, frame!, t.look, at, box, alpha)
+    if (!t.gen) {
+      const own = text(t.look, 'cut') ? frames(t.id + CUT, at - value(t.look, 'cutFrom', at)) : undefined
+      // Without its mask yet, the whole picture would flash up.
+      if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
+      return this.paint(ctx, frame!, t.look, at, box, alpha, false, own)
+    }
     if (t.gen === 'sound') {
       const made = this.scratch('sound', box.w, box.h)
       visualize(made, this.heard, ms, text(t.look, 'sound', 'spectrum'), { color: text(t.look, 'fill'), back: text(t.look, 'fill2') }, this.paused ? undefined : t)
@@ -423,14 +434,20 @@ export class Renderer {
     for (let i = 0; i < shown.length; i++) {
       const t = shown[i],
         above = shown[i + 1]
-      if (above && text(t.look, 'matte') === 'alpha') {
+      const matte = above && text(t.look, 'matte')
+      if (matte) {
         const hold = this.scratch('matte', W, H),
           cut = this.scratch('matte-cut', W, H)
         this.layer(hold, data, t, ms, frames)
         this.layer(cut, data, above, ms, frames)
-        hold.globalCompositeOperation = 'destination-in'
-        hold.drawImage(cut.canvas, 0, 0)
-        ctx.drawImage(hold.canvas, 0, 0)
+        if (matte === 'alpha') {
+          hold.globalCompositeOperation = 'destination-in'
+          hold.drawImage(cut.canvas, 0, 0)
+          ctx.drawImage(hold.canvas, 0, 0)
+        } else {
+          const out = this.effect(hold.canvas, W, H, { ...plain(), cut: cut.canvas, cutInvert: matte === 'luma-invert' })
+          if (out) ctx.drawImage(out, 0, 0)
+        }
         i++
       } else this.layer(ctx, data, t, ms, frames)
     }

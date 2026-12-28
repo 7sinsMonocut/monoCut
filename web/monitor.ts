@@ -2,7 +2,7 @@
 // Renderer composes them. Preview and export therefore agree frame for frame.
 import { settingsAt, worklet, type Sound } from './audio'
 import { emit } from './bus'
-import { Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
+import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { isAudible, isVisible, layerEnd, layers, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
 import { WINDOW } from './visualize'
@@ -137,6 +137,13 @@ function needs(from: number, to: number): Need[] {
       id: t.id, file: item.file, url: '', kind: item.image ? 'image' : item.kind === 'audio' ? 'audio' : 'video', start: t.start, end: layerEnd(t),
       from: t.from, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, picture, audible, primary: false,
     })
+    // The mask of a layer plays along with it.
+    const cut = picture && t.look?.s?.cut ? layers.library.get(t.look.s.cut) : undefined
+    if (cut && !cut.image)
+      out.push({
+        id: t.id + CUT, file: cut.file, url: '', kind: 'video', start: t.start, end: layerEnd(t), from: t.from - value(t.look, 'cutFrom', 0),
+        speed: t.speed ?? 1, gain: 0, fade: 0, picture, audible: false, primary: false,
+      })
   }
   return out
 }
@@ -194,8 +201,14 @@ function follow(now: number, force: boolean) {
       if (active) ready = false
       continue
     }
-    const rate = Math.max(0.0625, Math.min(16, n.speed * Math.abs(speed)))
-    if (el.playbackRate !== rate) el.playbackRate = rate
+    let rate = Math.max(0.0625, Math.min(16, n.speed * Math.abs(speed)))
+    const leader = n.id.endsWith(CUT) ? players.get(n.id.slice(0, -CUT.length))?.el : undefined
+    if (leader && playing && !leader.seeking && !el.seeking) {
+      // Two videos drift apart by a few frames, which would show at the edge. Lean towards the picture it belongs to.
+      const off = el.currentTime - leader.currentTime + (all.find((x) => x.id + CUT === n.id)!.from - n.from) / 1000
+      rate *= 1 - Math.max(-0.3, Math.min(0.3, off * 6))
+    }
+    if (Math.abs(el.playbackRate - rate) > 0.004) el.playbackRate = rate
     el.preservesPitch = text(n.look, 'pitch') !== 'shift'
     const drift = el.currentTime * 1000 - target
     if (playing && speed > 0 && active) {
@@ -236,6 +249,10 @@ function still(url: string) {
   )
 }
 const frames = (id: string): Frame | undefined => {
+  if (id.endsWith(CUT)) {
+    const cut = layers.library.get(layers.tracks.find((t) => t.id === id.slice(0, -CUT.length))?.look?.s?.cut ?? '')?.image
+    if (cut) return { image: cut, w: cut.width, h: cut.height }
+  }
   const clip = seq.clips.find((c) => c.id === id)
   const image = clip?.kind === 'image' ? still(clip.url) : clip ? undefined : layers.library.get(layers.tracks.find((t) => t.id === id)?.assetId ?? '')?.image
   if (image) return { image, w: image.width, h: image.height }
@@ -399,7 +416,7 @@ export function setSequence(json: string) {
       if (image !== 'loading') image.close()
       stills.delete(url)
     }
-  const ids = new Set([...seq.clips.map((c) => c.id), ...layers.tracks.map((t) => t.id)])
+  const ids = new Set([...seq.clips.map((c) => c.id), ...layers.tracks.flatMap((t) => [t.id, t.id + CUT])])
   for (const id of [...players.keys()]) if (!ids.has(id)) release(id)
   draw()
 }

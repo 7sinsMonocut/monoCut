@@ -68,7 +68,7 @@ await chmod(join(home, '.monocut/song/env/bin/python'), 0o755)
 if (process.platform === 'linux') assert.match(execFileSync('python3', ['-c', `import subprocess, sys, time
 sys.path.insert(0, "companion")
 import start
-start.LEAST_MEMORY = 2
+start.least_memory = lambda: 2
 job = subprocess.Popen(["sleep", "30"], start_new_session=True)
 try: start.watch(job, 20)
 except ValueError as e: print(e, "| ended", job.wait(timeout=5) != 0)`], { encoding: 'utf8' }), /almost out of memory.*ended True/)

@@ -58,6 +58,13 @@ def setup():
     return state()
 
 
+def uninstall():
+    """Remove the model and its software. Saved voices stay."""
+    for name in ("model", "env"):
+        shutil.rmtree(HOME / name, ignore_errors=True)
+    return state()
+
+
 def folder(name):
     if not isinstance(name, str) or not re.fullmatch(r"\w[\w -]{0,39}", name) or name != name.strip():
         raise ValueError("Name the voice with up to 40 letters, digits, spaces or dashes.")

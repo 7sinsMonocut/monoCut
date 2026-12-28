@@ -44,6 +44,9 @@ if command -v update-desktop-database >/dev/null; then update-desktop-database "
 echo "Installed monoCut in $app (first app window opens maximized; Chromium remembers later window state)"
 mkdir -p "$app/tools"
 install -m644 companion/*.py companion/*.json companion/README.md "$app/tools/"
+rm -rf "$app/tools/extensions"
+install -d "$app/tools/extensions"
+install -m644 companion/extensions/*.json "$app/tools/extensions/"
 ln -sfn ../index.html "$app/tools/monoCut.html"
 python=$(command -v python3)
 if [ -x "$PWD/.tools/voice/bin/python" ]; then python="$PWD/.tools/voice/bin/python"; fi

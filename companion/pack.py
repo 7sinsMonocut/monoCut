@@ -17,8 +17,10 @@ def ready(home):
     return python(home).is_file() and (home / "env" / "ready").is_file()
 
 
-def fetch(url, digest, target):
-    """Download to `target`, and keep it only when its SHA-256 matches. A dropped connection continues where it stopped."""
+def fetch(url, digest, target, report=None):
+    """Download to `target`, and keep it only when its SHA-256 matches. A dropped connection continues where it stopped.
+
+    `report` is told how much is done, from 0 to 1."""
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     failures = 0
@@ -29,9 +31,12 @@ def fetch(url, digest, target):
             with urllib.request.urlopen(request, timeout=60) as src:
                 # Some servers ignore the range and send everything again.
                 with part.open("ab" if have and src.status == 206 else "wb") as out:
+                    whole = (src.length or 0) + out.tell()
                     while block := src.read(1 << 20):
                         out.write(block)
                         failures = 0
+                        if report and whole:
+                            report(out.tell() / whole)
                     if src.length:
                         raise OSError("the connection closed early")
             break

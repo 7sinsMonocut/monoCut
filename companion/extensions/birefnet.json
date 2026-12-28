@@ -1,0 +1,29 @@
+{
+  "id": "birefnet",
+  "kind": "cutout",
+  "engine": "birefnet",
+  "name": "BiRefNet",
+  "version": "1.0",
+  "by": "Peng Zheng and others",
+  "license": "MIT",
+  "link": "https://huggingface.co/ZhengPeng7/BiRefNet",
+  "about": "For photos and filmed video: people, animals and things.",
+  "rank": 80,
+  "needs": {
+    "graphics": 5,
+    "memory": 8,
+    "processor": true
+  },
+  "options": {
+    "weights": "model.safetensors",
+    "code": "birefnet"
+  },
+  "files": [
+    {
+      "to": "model.safetensors",
+      "url": "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/ee8863f3d5a45cee9a24359528309b5b8b8ced06/model.safetensors",
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+      "size": 423.9
+    }
+  ]
+}

@@ -28,13 +28,20 @@ precision highp float; precision highp sampler3D; in vec2 uv; out vec4 o;
 uniform sampler2D tex, soft, curveTex; uniform sampler3D lutTex; uniform vec2 size;
 uniform float exposure, brightness, contrast, saturation, temperature, tint, hue, highlights, shadows;
 uniform vec3 lift, gammaC, gainC;
-uniform float blurOn, sharpen, glow, vignette, grain, pixelate, glitch, wave, seed; uniform vec3 split;
+uniform float blurOn, sharpen, glow, vignette, grain, pixelate, glitch, wave, seed; uniform vec3 split; uniform float splitRed;
+uniform sampler2D cutTex; uniform float cutOn, cutEdge, cutSoft, cutInvert;
 uniform float keyOn, keyTol, keySoft, keySpill; uniform vec3 keyColor;
 uniform float curveOn, lutOn, lutSize, lutMix;
 uniform float lightOn, lightPower, lightAmbient, lightSize; uniform vec2 lightPos; uniform vec3 lightColor;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 // The picture is stored top row first, everything drawn here bottom row first.
-vec4 pick(vec2 at){ return blurOn > .5 ? texture(soft, at) : texture(tex, vec2(at.x,1.-at.y)); }
+float kept(vec2 at){
+  at.y = 1.-at.y; float k = texture(cutTex, at).r;
+  if(cutSoft > 0.) for(int i=0;i<12;i++){ float a = float(i)*2.4, r = sqrt(float(i)+.5)/3.46*cutSoft*.03;
+    k += texture(cutTex, at+vec2(cos(a)*size.y/size.x,sin(a))*r).r; if(i==11) k /= 13.; }
+  float low = max(cutEdge,0.)*.9, high = 1.-max(-cutEdge,0.)*.9; k = clamp((k-low)/(high-low),0.,1.);
+  return cutInvert > .5 ? 1.-k : k; }
+vec4 pick(vec2 at){ vec4 c = blurOn > .5 ? texture(soft, at) : texture(tex, vec2(at.x,1.-at.y)); return cutOn > .5 ? c*kept(at) : c; }
 vec3 plain(vec4 c){ return c.a > 0. ? c.rgb/c.a : vec3(0.); }
 const vec3 LUMA = vec3(.2126,.7152,.0722);
 void main(){
@@ -48,7 +55,8 @@ void main(){
   if(split != vec3(0.)){
     // Red shrinks towards the center and blue grows, like a cheap lens; x and y slide them apart.
     vec2 d = (at-.5)*split.x*.012 + vec2(split.y,-split.z)*.01*vec2(size.y/size.x,1.);
-    vec4 r = pick(at+d), b = pick(at-d); alpha = max(src.a, max(r.a,b.a));
+    // With 3D glasses colors green and blue stay together and only red slides.
+    vec4 r = pick(at+d), b = splitRed > .5 ? src : pick(at-d); alpha = max(src.a, max(r.a,b.a));
     if(alpha > 0.) c = vec3(r.r, src.g, b.b)/alpha; }
   if(sharpen > 0.){ vec2 px = 1./size;
     vec3 near = plain(pick(at+vec2(px.x,0.)))+plain(pick(at-vec2(px.x,0.)))+plain(pick(at+vec2(0.,px.y)))+plain(pick(at-vec2(0.,px.y)));
@@ -91,6 +99,7 @@ export class Effects {
   private targets: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }[] = []
   private curve!: WebGLTexture
   private curveKey = ''
+  private cut!: WebGLTexture
   private lut!: WebGLTexture
   private lutKey = ''
   constructor() {
@@ -133,6 +142,8 @@ export class Effects {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
     this.source = this.texture(gl)
     this.curve = this.texture(gl)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    this.cut = this.texture(gl)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     this.lut = gl.createTexture()!
     gl.bindTexture(gl.TEXTURE_3D, this.lut)
@@ -234,6 +245,9 @@ export class Effects {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
       this.lutKey = px.lut
     }
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, this.cut)
+    if (px.cut) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, px.cut)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, soft)
     gl.activeTexture(gl.TEXTURE0)
@@ -242,6 +256,7 @@ export class Effects {
     this.sampler(gl, p, 'soft', 1)
     this.sampler(gl, p, 'curveTex', 2)
     this.sampler(gl, p, 'lutTex', 3)
+    this.sampler(gl, p, 'cutTex', 4)
     const set = (name: string, ...v: number[]) => this.set(gl, p, name, ...v)
     set('size', w, h)
     set('seed', px.seed % 4096)
@@ -252,6 +267,11 @@ export class Effects {
       'lutMix', 'lightPower', 'lightAmbient', 'lightSize'])
       set(name, n[name] / 100)
     set('split', n.split / 100, n.splitX / 100, n.splitY / 100)
+    set('splitRed', px.glasses ? 1 : 0)
+    set('cutOn', px.cut ? 1 : 0)
+    set('cutEdge', (n.cutEdge ?? 0) / 100)
+    set('cutSoft', (n.cutSoft ?? 0) / 100)
+    set('cutInvert', px.cutInvert ? 1 : 0)
     set('lift', n.liftR / 100, n.liftG / 100, n.liftB / 100)
     set('gammaC', n.gammaR / 100, n.gammaG / 100, n.gammaB / 100)
     set('gainC', n.gainR / 100, n.gainG / 100, n.gainB / 100)

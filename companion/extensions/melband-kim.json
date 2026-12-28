@@ -1,0 +1,47 @@
+{
+  "id": "melband-kim",
+  "kind": "stems",
+  "engine": "roformer",
+  "name": "Mel-Band RoFormer",
+  "version": "1.0",
+  "by": "Kimberley Jensen",
+  "license": "MIT",
+  "link": "https://huggingface.co/KimberleyJSN/melbandroformer",
+  "about": "A second opinion for voices that BS PolarFormer does not catch well.",
+  "rank": 80,
+  "needs": {
+    "graphics": 4,
+    "memory": 8,
+    "processor": true
+  },
+  "options": {
+    "model": "mel_band_roformer",
+    "weights": "model.ckpt",
+    "parts": [
+      "voice"
+    ],
+    "piece": 352800,
+    "shape": {
+      "stereo": true,
+      "time_transformer_depth": 1,
+      "freq_transformer_depth": 1,
+      "dim_head": 64,
+      "heads": 8,
+      "mask_estimator_depth": 2,
+      "dim": 384,
+      "depth": 6,
+      "num_stems": 1,
+      "num_bands": 60,
+      "sample_rate": 44100,
+      "stft_hop_length": 441
+    }
+  },
+  "files": [
+    {
+      "to": "model.ckpt",
+      "url": "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt",
+      "sha256": "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e",
+      "size": 871
+    }
+  ]
+}

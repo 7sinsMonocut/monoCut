@@ -390,3 +390,60 @@ progress::-moz-progress-bar { background:var(--hot) }
 .take > div:first-child b { color:var(--white) }
 .take audio { display:block; width:100%; height:38px; margin:9px 0 }
 .take .line { margin:0 }
+
+/* Extensions */
+.shelf-body > input[type=search], .settings-bar input { width:100%; min-height:34px; padding:0 10px; border:1px solid var(--line-strong); border-radius:6px; background:var(--field); color:var(--white); font:inherit }
+.ext-kind { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--muted) }
+.ext-kind select { flex:1; min-width:0 }
+.ext-list { display:flex; flex-direction:column; gap:10px }
+.ext-list p { margin:0; font-size:13px; line-height:1.45; color:var(--soft) }
+.ext-group > summary { display:flex; align-items:center; gap:8px; padding:5px 2px; font-size:13px; font-weight:600; cursor:pointer; list-style:none }
+.ext-group > summary:before { content:"›"; width:9px; color:var(--muted); transition:rotate .12s }
+.ext-group[open] > summary:before { rotate:90deg }
+.ext-group > summary small { margin-left:auto; min-width:20px; padding:1px 6px; border-radius:9px; background:var(--raised); text-align:center }
+.ext { display:grid; gap:7px; margin-bottom:6px; padding:10px 11px; border-radius:7px; background:var(--surface) }
+.ext-head { display:flex; flex-direction:column; align-items:flex-start; gap:3px; min-height:0; padding:0; border:0; background:none; text-align:left; white-space:normal; font-weight:400 }
+.ext-head:hover b { text-decoration:underline }
+.ext-head b { display:block; font-size:13.5px; font-weight:600 }
+.ext-head span { font-size:12.5px; line-height:1.4; color:var(--muted) }
+label.ext-head { flex-direction:row; align-items:center; justify-content:space-between; gap:12px; cursor:pointer }
+.ext-facts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-variant-numeric:tabular-nums }
+.tag { padding:1px 7px; border:1px solid var(--line-strong); border-radius:9px; font-style:normal }
+.tag.on { border-color:transparent; background:var(--accent); color:var(--on-accent) }
+.tag.no { opacity:.65 }
+.ext-act { display:flex; align-items:center; gap:8px }
+.ext-act > button { min-height:28px; padding:0 12px; font-size:13px }
+.ext-work { flex:1; min-width:0 }
+.ext-work progress { width:100% }
+.ext-work small { display:block; line-height:1.35 }
+.machine { display:grid; gap:7px; padding:10px 11px; border:1px solid var(--line); border-radius:7px }
+.machine-head { display:flex; align-items:center; justify-content:space-between; font-size:13px }
+.machine-head button { min-height:26px; padding:0 10px; font-size:12.5px }
+.machine small { line-height:1.4 }
+.meter { display:grid; grid-template-columns:1fr auto; gap:3px 8px }
+.meter .track { grid-row:2; grid-column:1/-1; height:4px; border-radius:2px; background:var(--field); overflow:hidden }
+.meter .track i { display:block; height:100%; background:var(--accent) }
+.facts { display:grid; grid-template-columns:130px 1fr; gap:7px 14px; font-size:13px }
+.facts dt { color:var(--muted) }
+.facts dd { margin:0; line-height:1.45 }
+
+/* Settings */
+.settings-bar { display:flex; gap:8px; justify-content:flex-end }
+.settings-bar button { flex:none }
+.settings-list { min-height:min(420px,50dvh) }
+.settings-list h3 { margin:18px 0 4px; font-size:14px }
+.settings-list h3:first-child { margin-top:0 }
+.setting { display:grid; grid-template-columns:1fr auto; gap:1px 10px; padding:7px 10px; border-left:2px solid transparent }
+.setting:hover { background:var(--surface) }
+.setting.own { border-left-color:var(--accent) }
+.setting label { grid-column:1/-1; min-height:30px }
+.setting small { grid-column:1/-1; max-width:60ch; line-height:1.4 }
+.setting small:empty { display:none }
+.setting code, .settings-names code { font:12px var(--mono); color:var(--muted) }
+.setting button { min-height:22px; padding:0 8px; font-size:12px }
+.sheet .settings-json { min-height:min(340px,46dvh); font:13px/1.6 var(--mono); tab-size:2 }
+.settings-names { display:grid; grid-template-columns:auto 1fr; gap:4px 18px; margin-top:8px }
+.sheet .problem, .sheet .warning, .ext-list .warning { margin:0; padding:8px 11px; border-left:3px solid var(--line-strong); border-radius:4px; background:var(--raised); font-size:13px; line-height:1.45; color:var(--white) }
+.sheet .problem { border-left-color:var(--bad) }
+.sheet .warning, .ext-list .warning { border-left-color:var(--marker) }
+.beat { margin:0; padding:8px 12px; border-bottom:1px solid var(--line) }
