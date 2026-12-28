@@ -31,6 +31,7 @@
 | `web/avatar.ts`, `web/characters.ts` | VRM characters posed from those controls with swinging hair, and their tab and settings |
 | `web/doll.ts` | Characters drawn by monoCut. `FRONT`, `BACK`, `EYES`, `TOPS`, `BOTTOMS`, `HEADWEAR` and `FACEWEAR` hold one entry per part. A part draws with a `Pen`, whose points have a depth, so it turns with the head |
 | `web/live.ts`, `web/webcam.ts`, `web/mimic.ts` | Live control. One entry in `SOURCES` gives settings for each moment; `live.ts` turns them into keyframes. `mimic.ts` is the plain maths from a tracked face |
+| `web/actor.ts`, `web/act.ts` | Acting from captions. `actor.ts` is plain text work: word rules for moods (`FEELINGS`) and gestures (`MOVES`), the instructions for an AI and the reading of its answer. `act.ts` is the window and writes the keyframes |
 | `web/packs.ts` | Extra parts for the browser: fixed address, size and checksum, downloaded only after a yes |
 | `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |

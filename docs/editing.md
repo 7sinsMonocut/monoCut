@@ -190,6 +190,7 @@ The **Avatar** tab brings a VTuber character into the timeline as a normal layer
 - **Gestures and moods** — Click a card to wave, nod, think, bow or be happy at the playhead. They are keyframes on top of what the character does already.
 - **By hand** — Head, eyes, brows, mouth, body, arms and fists each have a setting with keyframes. Left and right are meant as seen in the picture.
 - **With a voice** — **With a voice on the timeline** is lip sync for the whole character.
+- **From the captions** — **Act out the captions** reads the captions under the character and gives it moods, gestures and glances that fit. monoCut does this at once by looking for English words; in other languages it goes by question marks, exclamation marks and emoji. **How much** goes from calm to lively. Or choose **An AI of your choice**: copy the instructions into any AI chat and paste its answer back. The instructions contain your captions, and monoCut itself sends nothing. Everything becomes keyframes, and one undo removes them.
 - **Live** — **Live, with mouse or webcam** plays the timeline while the character follows you. Number keys set moods and letter keys play gestures. With **Record my voice as well** your voice becomes a sound layer and the mouth is matched to it afterwards. One undo removes the whole take. A second take over the same time replaces only what it controls.
 - **By itself** — Breathing, blinking and small glances need no keyframes. Hair and clothes swing with every movement.
 

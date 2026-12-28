@@ -7,7 +7,7 @@ import { button, check, el, select } from './controls'
 import { sheet } from './jobs'
 import { layerEnd, type Layer } from './layers'
 import { lay, singFor } from './lips'
-import { clampProp, PROPS, type Key, type Look } from './look'
+import { clampProp, PROPS, value, type Key, type Look } from './look'
 import { sequence } from './monitor'
 import { GESTURES, gestureKeys, MOODS } from './puppet'
 import type { LayerTarget } from './target'
@@ -30,22 +30,32 @@ export function play(t: LayerTarget, acts: Act[], lines: Line[]) {
   t.change((look) => {
     const part: Look = { v: look.v ?? {}, k: {} },
       rest = (n: string) => look.v?.[n] ?? PROPS[n].def
-    for (const x of acts) if (x.mood !== undefined) setMood(part, x.mood, own(x.at), own(x.at + 260), 85)
-    // Gestures move some of the same settings, such as the smile of a wave, and come back to the mood.
-    const calm = structuredClone(part.k!)
+    // A change with no room before the end would melt into one key and fade the mood from far away.
+    for (const x of acts) if (x.mood !== undefined && own(x.at + 260) - own(x.at) > 8) setMood(part, x.mood, own(x.at), own(x.at + 260), 85)
+    const calm = structuredClone(part.k!),
+      extras: Look = { k: {} }
     const at = (n: string, ms: number) => {
       let v = rest(n)
       for (const k of calm[n] ?? []) if (k.t <= ms) v = k.v
       return v
     }
     for (const x of acts) {
-      if (x.gesture) gestureKeys(part, x.gesture, (n) => at(n, own(x.at)), (ms) => own(x.at + ms), 0.9, clampProp)
+      if (x.gesture) {
+        gestureKeys(part, x.gesture, (n) => at(n, own(x.at)), (ms) => own(x.at + ms), 0.9, clampProp)
+        gestureKeys(extras, x.gesture, () => 0, (ms) => own(x.at + ms), 0.9)
+      }
       if (x.look !== undefined) {
         const list = ((part.k!.lookX ??= []) as Key[]).filter((k) => k.t < own(x.at)),
           v = clampProp('lookX', rest('lookX') + x.look * 45)
         list.push({ t: own(x.at), v: list[list.length - 1]?.v ?? rest('lookX'), e: 'smooth' }, { t: own(x.at + 130), v, e: 'smooth' })
         part.k!.lookX = list.filter((k, i) => !i || k.t > list[i - 1].t)
       }
+    }
+    // The smile of a wave comes on top of the mood, which may change in the middle of it.
+    for (const [n] of MOODS) {
+      if (!n || !extras.k![n]?.length) continue
+      const times = [...new Set([...(calm[n] ?? []), ...extras.k![n]].map((k) => k.t))].sort((p, q) => p - q)
+      part.k![n] = times.map((ms) => ({ t: ms, v: clampProp(n, value({ k: calm }, n, ms, 0) + value(extras, n, ms, 0)), e: 'smooth' }))
     }
     // A small nod or tilt with each line keeps the head from standing still.
     lines.forEach((l, i) => {
@@ -66,7 +76,12 @@ export function play(t: LayerTarget, acts: Act[], lines: Line[]) {
       if (fresh.length) {
         if (fresh[0].t > a) fresh.unshift({ t: a, v: rest(n), e: 'smooth' })
         const last = fresh[fresh.length - 1]
-        if (last.t < b) fresh.push({ t: b, v: rest(n), e: 'smooth' })
+        if (last.t < b) {
+          // Hold what is there. Go back only if the avatar stays on after the last line.
+          const stays = b < own(end)
+          if (last.v !== rest(n) && last.t < b - 260) fresh.push({ t: b - 260, v: last.v, e: 'smooth' })
+          fresh.push({ t: b, v: stays ? rest(n) : last.v, e: 'smooth' })
+        }
       }
       k[n] = lay(k[n], fresh, a, b)
       if (!k[n].length) delete k[n]
