@@ -77,7 +77,7 @@ def paint():
             torch.cuda.empty_cache()
 
     call = {"width": want["width"], "height": want["height"], "num_inference_steps": want["steps"], "guidance_scale": want["guidance"]}
-    if want.get("reader"):
+    if "reader" in want:
         tell("Reading your words")
         from transformers import Qwen3ForCausalLM
         reader = Qwen3ForCausalLM.from_pretrained(folder / "text_encoder", dtype=exact, device_map=device, local_files_only=True)
