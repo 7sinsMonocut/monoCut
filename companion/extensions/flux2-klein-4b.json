@@ -22,7 +22,8 @@
     "steps": 4,
     "guidance": 1.0,
     "roomy": 11,
-    "change": true
+    "change": true,
+    "fill": true
   },
   "files": [
     {

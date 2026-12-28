@@ -39,9 +39,12 @@ def job(options):
     entry = extensions.find(options["model"]) if options.get("model") else extensions.choose("images")
     if not entry or entry["kind"] != "images" or not extensions.installed(entry):
         raise ValueError("Install a model for making pictures in Extensions first.")
-    want["change"] = options.get("change") is True
+    want["fill"] = options.get("fill") is True
+    want["change"] = options.get("change") is True or want["fill"]
     if want["change"] and not entry["options"].get("change"):
         raise ValueError(entry["name"] + " can only make new pictures. Choose a model that can change pictures.")
+    if want["fill"] and not entry["options"].get("fill"):
+        raise ValueError(entry["name"] + " cannot fill a part of a picture. Choose FLUX.2 klein.")
     now, wish = machine.look(), settings.values()
     want = {**entry["options"], **want}
     want.update(folder=str(extensions.folder(entry)), graphics=machine.graphics(now, wish), power=machine.power(now, wish))
@@ -51,6 +54,54 @@ def job(options):
         for path in sorted(Path(".").glob("picture*.png")):
             out.write(path, path.name)
     Path("result.part").replace("result.zip")
+
+
+class Around:
+    """Holds everything outside the hole at the original picture while the model paints inside it."""
+
+    def __init__(self, pipe, want, picture, alpha, device):
+        import numpy
+        import torch
+        self.open = numpy.asarray(alpha) < 8
+        self.pipe, self.device, self.size = pipe, device, (want["height"], want["width"])
+        ready = pipe.image_processor.preprocess(picture, height=want["height"], width=want["width"])
+        with torch.inference_mode():
+            self.clean, _ = pipe.prepare_image_latents([ready], 1, None, device, pipe.vae.dtype)
+        self.clean = self.clean.float()
+        # One number for each 16 x 16 pixels, in the order the model reads them.
+        rows, columns = want["height"] // 16, want["width"] // 16
+        open_part = 1 - numpy.asarray(alpha, dtype="float32") / 255
+        blocks = open_part.reshape(rows, 16, columns, 16).max(axis=(1, 3))
+        self.inside = torch.from_numpy(blocks.reshape(1, rows * columns, 1)).to(device)
+
+    def start(self, generator):
+        import torch
+        rows, columns = self.size[0] // 16, self.size[1] // 16
+        noise = torch.randn((1, self.clean.shape[-1], rows, columns), generator=generator)
+        self.noise = noise.flatten(2).transpose(1, 2).to(self.device)
+        return noise.to(self.device, self.pipe.transformer.dtype)
+
+    def __call__(self, kept, number):
+        left = float(self.pipe.scheduler.sigmas[number + 1])
+        now = kept["latents"]
+        around = (1 - left) * self.clean + left * self.noise
+        kept["latents"] = (self.inside * now.float() + (1 - self.inside) * around).to(now.dtype)
+        return kept
+
+    def untouched(self, picture):
+        """Now and then the model leaves the gray as it is."""
+        import numpy
+        inside = numpy.asarray(picture.convert("RGB"), dtype="float32")[self.open]
+        return len(inside) > 0 and abs(inside.mean(0) - 128).max() < 24 and inside.std(0).max() < 9
+
+
+def hole(pipe, want, device):
+    """The picture with its see-through part painted gray, and what keeps the rest as it is."""
+    from PIL import Image
+    source = Image.open("input").convert("RGBA").resize((want["width"], want["height"]), Image.LANCZOS)
+    alpha, picture = source.getchannel("A"), source.convert("RGB")
+    given = Image.composite(picture, Image.new("RGB", picture.size, (128, 128, 128)), alpha)
+    return given, Around(pipe, want, given, alpha, device)
 
 
 def paint():
@@ -107,7 +158,10 @@ def paint():
         else:
             pipe.to(device)
     pipe.vae.enable_tiling()
-    if want["change"]:
+    keep = None
+    if want["fill"]:
+        call["image"], keep = hole(pipe, want, device)
+    elif want["change"]:
         call["image"] = Image.open("input").convert("RGB")
         call["image"].thumbnail((1440, 1440))
     total = want["steps"] * want["count"]
@@ -116,10 +170,15 @@ def paint():
 
         def step(_pipe, number, _time, kept, i=i):
             tell(None, (i * want["steps"] + number + 1) / total)
-            return kept
+            return keep(kept, number) if keep else kept
 
-        noise = torch.Generator("cpu").manual_seed(want["seed"] + i)
-        picture = pipe(**call, generator=noise, callback_on_step_end=step).images[0]
+        for again in range(3):
+            noise = torch.Generator("cpu").manual_seed(want["seed"] + i + again * 1000)
+            if keep:
+                call["latents"] = keep.start(noise)
+            picture = pipe(**call, generator=noise, callback_on_step_end=step).images[0]
+            if not keep or not keep.untouched(picture):
+                break
         picture.save(f"picture{i}.png")
 
 

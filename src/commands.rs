@@ -1329,7 +1329,8 @@ impl App {
                     self.zoom_to(self.zoom * (-dy * 0.0016).exp(), Some(x));
                 }
                 "refit" => {
-                    if self.fitted {
+                    // A new scale in the middle of a drag would pull the edge away from the pointer.
+                    if self.fitted && self.drag.is_none() {
                         self.zoom = self.fit_zoom();
                     }
                 }

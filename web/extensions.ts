@@ -15,6 +15,8 @@ export interface Extension {
   parts?: string[] | null
   /** This picture model can change a picture. */
   change?: boolean
+  /** It can paint inside an area and leave the rest alone. */
+  fill?: boolean
 }
 export interface State {
   machine: { cores: number; system: string; memory: number | null; memoryFree: number | null; cards: { name: string; total: number; free: number }[]; disk: number; power: 'light' | 'balanced' | 'full' }

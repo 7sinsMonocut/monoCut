@@ -117,6 +117,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("follow", "Follow something in the video with text or a layer"),
         plain("cutout", "Remove the background with a local model"),
         plain("lips", "Lip sync: let a picture or a drawn mouth speak"),
+        plain("fill", "Fill an area with AI: remove, add or extend"),
     ]),
     ("Color", &[
         both("grade-node", "Add a grade node", &["Alt S"]),
@@ -185,13 +186,13 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "cutout"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "cutout", "fill"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
-    ("Create", &["song", "compose", "recap", "images", "thumbnail", "-", "studio", "pages", "agent"]),
+    ("Create", &["song", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
 ];
 

@@ -14,7 +14,7 @@ const maths = new Renderer()
 let root: HTMLElement | null = null
 let svg: SVGSVGElement
 /** Set while the person is drawing a path or picking a color. */
-let tool: { done(point: [number, number] | null): void; hint: string } | undefined
+let tool: { done(point: [number, number] | null): void; hint: string; /** The tool follows the pointer itself. */ down?(e: PointerEvent, at: (p: PointerEvent) => [number, number]): void } | undefined
 const node = (tag: string, attrs: Record<string, string | number>) => {
   const n = document.createElementNS(NS, tag)
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v))
@@ -94,7 +94,7 @@ export function drawGizmo() {
   if (points.length) {
     const at = points.map(([x, y]) => [v.x + x * v.k, v.y + y * v.k])
     svg.append(node('polyline', { points: at.map((p) => p.join()).join(' '), class: 'pen' }))
-    for (const [x, y] of at) svg.append(node('circle', { cx: x, cy: y, r: 4, class: 'handle' }))
+    if (!tool?.down) for (const [x, y] of at) svg.append(node('circle', { cx: x, cy: y, r: 4, class: 'handle' }))
   }
   if (deep) return drawHandles(svg, t!)
   if (!box) return
@@ -154,7 +154,7 @@ function press(e: PointerEvent) {
   if (!tool && !covered(e) && press3d(e)) return
   if (e.button) return
   const at = (p: PointerEvent): [number, number] => [(p.clientX - v.left) / v.k, (p.clientY - v.top) / v.k]
-  if (tool) return tool.done(at(e))
+  if (tool) return tool.down ? tool.down(e, at) : tool.done(at(e))
   if (isPlaying()) return emit('cmd', 'shuttle-stop')
   const grip = (e.target as Element).getAttribute('data-grip')
   const start = at(e)
@@ -273,6 +273,66 @@ export function drawPoints(hint: string): Promise<[number, number][]> {
         if (p) points.push(p)
         if (points.length >= 200) finish(true)
         drawGizmo()
+      },
+    }
+    drawGizmo()
+  })
+}
+/** An area drawn in one stroke, freely or as a box. Escape or a mere click gives nothing back. */
+export function drawArea(hint: string, box: boolean): Promise<[number, number][]> {
+  return new Promise((resolve) => {
+    points = []
+    root?.classList.add('drawing')
+    emit('notice', hint)
+    let stop = () => {}
+    const finish = (made: [number, number][]) => {
+      stop()
+      removeEventListener('keydown', keys, true)
+      root?.classList.remove('drawing')
+      tool = undefined
+      points = []
+      emit('notice', '')
+      drawGizmo()
+      resolve(made)
+    }
+    const keys = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      finish([])
+    }
+    addEventListener('keydown', keys, true)
+    tool = {
+      hint,
+      done() {},
+      down(e, at) {
+        stop()
+        const from = at(e)
+        points = [from]
+        const move = (p: PointerEvent) => {
+          const now = at(p),
+            last = points[points.length - 1]
+          if (box) points = [from, [now[0], from[1]], now, [from[0], now[1]]]
+          else if (Math.hypot(now[0] - last[0], now[1] - last[1]) * view().k > 3) points.push(now)
+          drawGizmo()
+        }
+        const up = () => {
+          stop()
+          const xs = points.map((p) => p[0]),
+            ys = points.map((p) => p[1]),
+            least = 8 / view().k
+          if (points.length > 2 && Math.max(...xs) - Math.min(...xs) > least && Math.max(...ys) - Math.min(...ys) > least) return finish(points)
+          points = []
+          drawGizmo()
+        }
+        stop = () => {
+          removeEventListener('pointermove', move)
+          removeEventListener('pointerup', up)
+          removeEventListener('pointercancel', up)
+        }
+        addEventListener('pointermove', move)
+        addEventListener('pointerup', up)
+        addEventListener('pointercancel', up)
       },
     }
     drawGizmo()

@@ -2,6 +2,7 @@
 import { addSource, extra, type Context } from './actions'
 import { emit, toast } from './bus'
 import { button, check, el, num, select } from './controls'
+import { separate } from './cutout'
 import { openExtensions, ready, type Extension } from './extensions'
 import { job, sheet } from './jobs'
 import { addFile, freeLane, layers, layerSpan } from './layers'
@@ -24,7 +25,7 @@ const STYLES: [string, string][] = [
   ['Empty scene', 'scenery only, no people'],
 ]
 interface Made { file: File; url: string; words: string }
-const state = { words: '', model: '', shape: 'wide', count: 1, seed: -1, from: undefined as File | undefined, made: [] as Made[] }
+const state = { words: '', model: '', shape: 'wide', count: 1, seed: -1, from: undefined as File | undefined, made: [] as Made[], /** Only the thing itself, without what is around it. */ alone: false }
 /** Where a picture goes instead, when another window asked for one. */
 type Take = (file: File) => void
 
@@ -38,6 +39,7 @@ export async function openImages(files: Map<string, File>, take?: Take) {
   if (!list.some((e) => e.id === state.model)) state.model = list[0].id
   const [w, h] = [sequence().width, sequence().height]
   if (!state.made.length && w && h) state.shape = w / h > 1.4 ? 'wide' : w / h < 0.7 ? 'tall' : 'square'
+  remover = (await ready('cutout'))[0]?.id ?? ''
   await sheet('Make a picture', (body, close) => form(body, close, list, files, take), true)
 }
 function form(body: HTMLElement, close: () => void, list: Extension[], files: Map<string, File>, take?: Take) {
@@ -97,6 +99,10 @@ function form(body: HTMLElement, close: () => void, list: Extension[], files: Ma
     num('Pictures', state.count, 1, 4, (v) => (state.count = v)),
     check('Same again: keep the random start', state.seed >= 0, (v) => (state.seed = v ? lastSeed : -1)),
   )
+  if (!state.from) {
+    if (remover) options.append(check('Only the object, see-through around it', state.alone, (v) => (state.alone = v)))
+    else options.append(button('Objects without a background: get a remover', () => (close(), openExtensions('cutout'))))
+  }
   body.append(options, el('small', model.about ?? ''), ...model.busy.map((b) => el('p', b, 'warning')))
   const go = button(state.from ? 'Change the picture' : 'Make the picture', async () => {
     try {
@@ -151,7 +157,8 @@ function form(body: HTMLElement, close: () => void, list: Extension[], files: Ma
   }
   body.append(grid)
 }
-let lastSeed = 1
+let lastSeed = 1,
+  remover = ''
 async function paint(model: Extension) {
   const words = state.words.trim()
   let [, width, height] = SHAPES[state.shape]
@@ -163,10 +170,18 @@ async function paint(model: Extension) {
     height = Math.max(256, Math.min(2048, Math.round((image.height * k) / 16) * 16))
     image.close()
   }
+  const alone = state.alone && !state.from && !!remover,
+    asked = alone ? `${words.replace(/[.\s]*$/, '')}. One single object, whole and centered, on a plain light gray background, nothing else in the picture.` : words
   const seed = state.seed >= 0 ? state.seed : Math.floor(Math.random() * 1e9)
   const got = await job(state.from ? 'Changing the picture…' : 'Making the picture…', async (j) => {
     j.report(NaN, 'This runs on your computer.')
-    return unzip(await local('image', { prompt: words, width, height, count: state.count, seed, model: model.id, change: !!state.from }, j.signal, state.from ?? '', (d, t) => j.report(d, t)))
+    const got = await unzip(await local('image', { prompt: asked, width, height, count: state.count, seed, model: model.id, change: !!state.from }, j.signal, state.from ?? '', (d, t) => j.report(d, t)))
+    if (alone)
+      for (const [name, blob] of got) {
+        j.report(NaN, 'Cutting it out')
+        got.set(name, await trimmed((await separate(new File([blob], name, { type: 'image/png' }), remover, j)).subject))
+      }
+    return got
   })
   if (!got) return
   lastSeed = seed
@@ -176,6 +191,24 @@ async function paint(model: Extension) {
     state.made.unshift({ file, url: URL.createObjectURL(file), words })
   }
   for (const old of state.made.splice(12)) URL.revokeObjectURL(old.url)
+}
+/** Without the empty space around the object, so its handles sit where it is. */
+async function trimmed(file: Blob): Promise<Blob> {
+  const image = await createImageBitmap(file),
+    c = el('canvas'),
+    ctx = c.getContext('2d', { willReadFrequently: true })!,
+    [w, h] = [(c.width = image.width), (c.height = image.height)]
+  ctx.drawImage(image, 0, 0)
+  const px = ctx.getImageData(0, 0, w, h).data
+  let [l, t, r, b] = [w, h, -1, -1]
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 12) (l = Math.min(l, x)), (r = Math.max(r, x)), (t = Math.min(t, y)), (b = y)
+  if (r < l) return file
+  ;[l, t, r, b] = [Math.max(0, l - 4), Math.max(0, t - 4), Math.min(w, r + 5), Math.min(h, b + 5)]
+  c.width = r - l
+  c.height = b - t
+  ctx.drawImage(image, -l, -t)
+  image.close()
+  return new Promise((ok, bad) => c.toBlob((x) => (x ? ok(x) : bad(Error('The picture could not be saved.'))), 'image/png'))
 }
 function selected(files: Map<string, File>) {
   const t = target(),

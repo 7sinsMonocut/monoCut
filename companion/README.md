@@ -23,7 +23,7 @@ Open **Extensions** on the left to install, choose and remove models. monoCut lo
 | Pictures | FLUX.2 klein 4B, Z-Anime, Animagine XL 4 |
 | Songs, voices, larger pictures | ACE-Step, Qwen3-TTS, MangaJaNai, Real-ESRGAN |
 
-The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Smooth slow motion*, *Make a picture* and *Song maker*.
+The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Smooth slow motion*, *Make a picture*, *Fill an area* and *Song maker*. Filling needs a model with `"fill": true` in its options, at the moment FLUX.2 klein.
 
 - One model works at a time. Each job is a program of its own, so its model leaves the memory when the job ends or is cancelled.
 - A job is stopped before the computer runs out of memory. **Settings → Local models** changes how much of the computer may be used.

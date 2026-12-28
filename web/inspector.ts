@@ -399,6 +399,7 @@ function cutout(kind: Target) {
     section(
       'Background', [...group('cut'), 'cut', 'cutInvert'],
       press('Remove the background…', () => emit('cmd', 'cutout'), 'Finds the character or subject with a model on your computer'),
+      press('Fill an area…', () => emit('cmd', 'fill'), 'Remove something, put something there or fill the empty edges'),
       !!kind.text('cut') && prop('cutEdge'), !!kind.text('cut') && prop('cutSoft'),
       !!kind.text('cut') && line(flag('Keep the background instead', 'cutInvert'), press('Bring the background back', () => target().change((look) => {
         delete look.s?.cut

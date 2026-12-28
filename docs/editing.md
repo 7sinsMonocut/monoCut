@@ -86,7 +86,15 @@ Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse,
 
 **Tools → Remove the background** finds the character or subject with a model on your own computer. In a picture it becomes a layer of its own and the background is painted in behind it. In a video a mask follows it, and you can tighten, soften or turn around that mask under **Background**. This needs [Local Tools](../companion/README.md#extensions).
 
-**Tools → Make a picture** paints from your words with a model on your computer. It can also change a picture you have, or the frame at the playhead: *make it night, with rain*. Put the result on the main track, on a layer, or save it.
+**Tools → Make a picture** paints from your words with a model on your computer. It can also change a picture you have, or the frame at the playhead: *make it night, with rain*. Put the result on the main track, on a layer, or save it. **Only the object** cuts the thing out, so you get a prop with nothing around it.
+
+**Tools → Fill an area** changes one part of the frame and leaves the rest alone. It is also in the Clip menu.
+
+- **Draw around it** or **Drag a box** in the preview. Include shadows and loose hair.
+- Leave the words empty to **remove** what is there, or write what should be **put there**: *a red balloon*.
+- **Fill the empty edges** appears when a clip does not cover the frame. The picture is painted on until it does.
+
+You choose from two pictures. The one you take becomes a layer exactly over the area, for the whole shot or from the playhead on, and it moves along when you move, scale or turn the picture under it. A filled area is a still picture: it suits drawings and shots with a resting camera. When the camera moves, select the layer and use **Follow the video**. Things that pass in front of the area are covered by it. This needs FLUX.2 klein from [Extensions](../companion/README.md#extensions).
 
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 

@@ -430,6 +430,7 @@ function tools() {
     ['lips', 'Lip sync', 'Let a picture or a drawn mouth speak with a voice.'],
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
     ['images', 'Make a picture', 'From your words, or change a picture or frame you have.'],
+    ['fill', 'Fill an area', 'Draw around something to remove it, put something there, or fill empty edges.'],
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
     ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],
