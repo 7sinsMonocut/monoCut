@@ -4,7 +4,7 @@ import { emit } from './bus'
 import { drawOrder, findClip, Renderer } from './draw'
 import { captionsVisible, layers, type Layer } from './layers'
 import { frameOf, isPlaying, monitorTime, onFrame, sequence } from './monitor'
-import { ClipTarget, choose, CueTarget, LayerTarget, selection, target, type Target } from './target'
+import { ClipTarget, choose, CueTarget, LayerTarget, onSelection, selection, target, type Target } from './target'
 import { textBox } from './text'
 
 type Box = { cx: number; cy: number; w: number; h: number; rotation: number }
@@ -124,6 +124,8 @@ export function mountGizmo() {
   }
 }
 onFrame(() => drawGizmo())
+// A paused preview draws no new frame, but the outline still has to move to the new selection.
+onSelection.add(() => drawGizmo())
 
 function press(e: PointerEvent) {
   if (e.button) return

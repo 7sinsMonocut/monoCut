@@ -56,6 +56,22 @@ export function num(
   }
   return field(label, input)
 }
+/** Slider with its value beside it. */
+export function slide(label: string, value: number, min: number, max: number, step: number, set: (v: number) => void, unit = '') {
+  const input = el('input'),
+    out = el('output')
+  Object.assign(input, { type: 'range', min, max, step, value })
+  const show = () => {
+    out.textContent = input.value + unit
+    input.style.setProperty('--at', ((input.valueAsNumber - min) / (max - min)) * 100 + '%')
+  }
+  input.oninput = () => (show(), set(input.valueAsNumber))
+  show()
+  const line = field(label, input)
+  line.classList.add('slide')
+  line.append(out)
+  return line
+}
 export function check(label: string, value: boolean, set: (v: boolean) => void) {
   const input = el('input')
   input.type = 'checkbox'

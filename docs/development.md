@@ -17,6 +17,7 @@
 | `web/inspector.ts`, `web/shelf.ts`, `web/gizmo.ts`, `web/palette.ts` | Settings, left-hand tabs, handles on the preview, command search |
 | `web/recap.ts`, `web/strip.ts`, `web/story.ts` | Manga recap window, panel finding, prompt and answer checking |
 | `web/song.ts`, `web/lyrics.ts` | Music video window and lyric timing |
+| `web/compose.ts`, `web/hear.ts` | Song maker window (`REMAKES` lists the styles) and listening for words |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
 | `web/project.ts`, `web/autosave.ts`, `web/save.ts` | Archives and checksums, the copy kept on the device, downloads |
 | `packaging/` | Android Activity, desktop launchers and offline web app |

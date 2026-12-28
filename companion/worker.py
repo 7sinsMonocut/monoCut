@@ -124,6 +124,9 @@ def work(task, opts):
         if task == "voices-setup":
             return clone.setup()
         return {"speak": clone.job, "voices-add": clone.add, "voices-remove": clone.remove}[task](opts)
+    if task.startswith("song"):
+        import compose
+        return {"song-state": compose.state, "song-setup": compose.setup, "song": lambda: compose.job(opts)}[task]()
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

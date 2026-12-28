@@ -28,16 +28,29 @@ Choose a song. Title, artist and cover are read from the file when present. Past
 
 - **Tap the times** — Press Space at the start of each line while the song plays.
 - Paste LRC, SRT or WebVTT that already has times.
-- Listen with Local Tools, which needs a speech model on your computer.
+- Listen with Local Tools. This uses the listener that comes with the song maker, or your own speech model.
 
 Choose a layout, a sound and the frame shape, then build.
 
 - **Full picture** and **Cover card** put the words over the picture or beside the cover.
 - **Nightcore: lyric bar, 3D glasses colors and skyline** puts the words in a blurred bar at the top and the names on a glowing skyline at the bottom. The picture drifts slowly and its red and blue edges move apart. It picks the nightcore sound for you.
+- **Lofi: small picture on a flat color, handwriting and a thin wave** is a quiet layout for calm songs. It keeps the sound you chose.
 
 **Speed** changes how much faster or slower the song plays. The glow color comes from the picture.
 
 Everything lands on the timeline as normal layers. Select *Sound picture*, *3D glasses colors* or *Lyric bar* to change or remove it.
+
+## Song maker
+
+**Tools → Song maker** writes a new song, or remakes one in another style, on your own computer. Open monoCut through [Local Tools](../companion/README.md#song-maker) and choose **Get the song model** once.
+
+**New song** — Say what it is about and choose **Write it for me**, or copy a prompt for an AI you already use and paste its answer. Style and lyrics stay editable. Then make up to four takes and listen to each.
+
+**Remake a song** — Choose a song and a style. *Lofi* turns loud vocals into a calm, steady voice and replaces the heavy instruments with soft keys and dusty drums. The words are needed: paste them, or choose **Listen for the words** and correct what it heard. **Keep the original melody** decides how closely the remake follows. Remake songs you made or are allowed to change.
+
+A take can go straight into **Make a music video**, usually with its lyrics already timed, or onto the timeline.
+
+Without the model, the sounds *Lofi tape* and *Soft tape* on the right side give any song a worn tape sound. They do not change the singing or the instruments.
 
 ## Thumbnail
 

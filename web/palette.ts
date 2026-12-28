@@ -28,6 +28,7 @@ export const COMMANDS: [string, string, string?][] = [
   ['still', 'Save this frame as a picture'],
   ['scopes', 'Show color scopes'],
   ['song', 'Make a music video from a song'],
+  ['compose', 'Song maker: write a song or remake one as lofi'],
   ['recap', 'Make a manga recap'],
   ['thumbnail', 'Make a thumbnail'],
   ['check-file', 'Check a finished video file'],

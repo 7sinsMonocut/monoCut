@@ -3,7 +3,7 @@ import { el } from './controls'
 
 export interface Job {
   signal: AbortSignal
-  /** Progress from 0 to 1 and an optional line of text. */
+  /** Progress from 0 to 1, or NaN when it is unknown, and an optional line of text. */
   report(done: number, text?: string): void
 }
 let running = false
@@ -31,7 +31,8 @@ export async function job<T>(title: string, fn: (job: Job) => Promise<T>): Promi
     return await fn({
       signal: stop.signal,
       report(done, text) {
-        bar.value = Math.max(0, Math.min(1, done))
+        if (Number.isNaN(done)) bar.removeAttribute('value')
+        else bar.value = Math.max(0, Math.min(1, done))
         if (text !== undefined) note.textContent = text
       },
     })

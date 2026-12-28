@@ -5,7 +5,8 @@ await run(async (t, page) => {
   await page.locator('.clip').first().click()
   await t.seek(1000)
   const number = page.getByLabel('Opacity value', { exact: true })
-  const value = async () => Number(await number.inputValue())
+  // The panel follows on the next frame.
+  const value = async () => (await page.waitForTimeout(150), Number(await number.inputValue()))
   const drag = async (dx, key) => {
     const b = await number.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2
     await page.mouse.move(x, y)
@@ -28,7 +29,8 @@ await run(async (t, page) => {
   await drag(-100, 'Shift')
   assert.equal(await value(), 0, 'stays inside its limits')
   await page.keyboard.press('Control+z')
-  assert.ok(Math.abs(await value() - fine) < 0.01, 'one undo takes back one whole drag: ' + (await value()))
+  const back = await value()
+  assert.ok(Math.abs(back - fine) < 0.01, `one undo takes back one whole drag: ${back}, was ${fine}`)
   // A plain click still types.
   await number.click()
   await page.keyboard.type('80')

@@ -9,8 +9,11 @@ import type { TextCue } from './project'
 
 export type Kind = '' | 'clip' | 'layer' | 'cue' | 'master'
 export let selection: { kind: Kind; id: string } = { kind: '', id: '' }
+/** Called when something else is selected. */
+export const onSelection = new Set<() => void>()
 export function select(kind: Kind, id: string) {
   selection = { kind, id }
+  for (const hook of onSelection) hook()
 }
 export const choose = (kind: Kind, id: string) => emit('select', { kind, id })
 

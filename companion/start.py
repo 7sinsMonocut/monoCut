@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +24,8 @@ ACTIVE_LOCK = threading.Lock()
 AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
+# A job stops when less than this share of the memory is left.
+LEAST_MEMORY = 0.08
 
 
 def content_length(headers, maximum):
@@ -39,6 +42,40 @@ def stop(process):
             os.killpg(process.pid, signal.SIGTERM)
         else:
             process.terminate()
+
+
+def workspace():
+    """Folder for job files. The usual temporary folder is memory on many Linux systems, too precious for whole songs."""
+    folder = Path.home() / ".monocut" / "work"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for old in folder.glob("job-*"):
+        # Left behind by a crash. Jobs end after an hour.
+        if time.time() - old.stat().st_mtime > 86400:
+            shutil.rmtree(old, ignore_errors=True)
+    return folder
+
+
+def free_memory():
+    """Share of memory still available, or None where that is not known."""
+    try:
+        lines = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        return int(lines["MemAvailable"].split()[0]) / int(lines["MemTotal"].split()[0])
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def watch(process, seconds):
+    """Wait for a job. It is stopped before the computer runs out of memory, which would take other programs down with it."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            return process.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            free = free_memory()
+            if free is not None and free < LEAST_MEMORY:
+                stop(process)
+                raise ValueError("This job was stopped because the computer was almost out of memory. Close other programs or use a shorter file.")
+    raise ValueError("The job took too long.")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -99,17 +136,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond({})
         if task.startswith("agent/"):
             return self.agent(task)
-        if not SLOT.acquire(blocking=False):
+        # Asking what is installed is quick, so it never waits for, or blocks, a real job.
+        heavy = not task.endswith("-state")
+        if heavy and not SLOT.acquire(blocking=False):
             return self.respond("A media job is already running.", 409)
         try:
-            with tempfile.TemporaryDirectory(prefix="monocut-") as tmp:
+            with tempfile.TemporaryDirectory(prefix="job-", dir=workspace()) as tmp:
                 self.work(task, job, Path(tmp))
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as error:
             self.respond(str(error)[:500], 400)
         finally:
-            SLOT.release()
+            if heavy:
+                SLOT.release()
 
     def agent(self, task):
         size = content_length(self.headers, 1024 * 1024)
@@ -145,7 +185,8 @@ class Handler(BaseHTTPRequestHandler):
         if size is None or size < 2 or task not in {
             "voice", "ocr", "transcribe", "align", "separate", "stereo", "search", "chapters", "pages",
             "upscale", "upscale-setup", "upscale-state",
-            "speak", "voices-state", "voices-setup", "voices-add", "voices-remove"
+            "speak", "voices-state", "voices-setup", "voices-add", "voices-remove",
+            "song", "song-state", "song-setup"
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))
@@ -166,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             with ACTIVE_LOCK:
                 ACTIVE[job] = process
         try:
-            if process.wait(timeout=3600):
+            if watch(process, 3600):
                 error = folder / "error"
                 raise ValueError(error.read_text(encoding="utf8") if error.exists() else "Job stopped.")
         finally:

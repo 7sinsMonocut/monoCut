@@ -416,6 +416,7 @@ function audio() {
 function tools() {
   const list: [string, string, string][] = [
     ['song', 'Music video', 'Song, lyrics and cover art become a finished lyric video.'],
+    ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],
     ['silence', 'Remove silent parts', 'Cut pauses out of the selected clip.'],

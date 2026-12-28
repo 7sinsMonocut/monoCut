@@ -6,9 +6,10 @@ import { button, check as tick, el, num, picker, select } from './controls'
 import { Loudness } from './dsp'
 import { job, sheet } from './jobs'
 import { addFile, layers, openInput } from './layers'
-import { connected, local } from './local'
+import { hear } from './hear'
+import { connected } from './local'
 import { LAYOUTS, layer, wander } from './layouts'
-import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, type Line, type Word } from './lyrics'
+import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, type Line } from './lyrics'
 import type { TextCue } from './project'
 import { soundLength } from './recap'
 import { soundLook, soundNames, SOUNDS } from './sounds'
@@ -33,6 +34,11 @@ async function readTags(file: File) {
   } finally {
     input.dispose()
   }
+}
+/** Start the builder with a song from elsewhere in the editor. */
+export async function takeSong(song: File, title: string, text: string, style = 'normal') {
+  state.length = await soundLength(song)
+  Object.assign(state, { song, title, text, style, art: undefined, artist: '', lines: [], speed: 0 })
 }
 /** Plain dark cover for songs without a picture. */
 async function blankCover() {
@@ -124,8 +130,7 @@ function tap(song: File, words: string[]) {
 async function listen(words: string[]) {
   return job('Listening to the song…', async (j) => {
     j.report(0.1, 'This runs on your computer and can take a few minutes')
-    const blob = await local('transcribe', { language: '', from: 0, to: state.length, script: '' }, j.signal, state.song!)
-    const heard = JSON.parse(await blob.text()) as Word[]
+    const { words: heard } = await hear(state.song!, state.length, j.signal)
     if (!heard.length) throw Error('No words were heard in this song.')
     return settle(words.length ? alignLyrics(words, heard, state.length) : wordsToLines(heard), state.length)
   })
@@ -217,6 +222,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
     })()),
     el('span', state.song ? `${state.song.name}, ${Math.floor(state.length / 60000)}:${String(Math.floor(state.length / 1000) % 60).padStart(2, '0')}` : 'MP3, WAV, FLAC, M4A or a video with sound'),
   )
+  if (!state.song) files.append(button('Make one with AI', () => (close(), extra.compose(c, new Map(), new Map()))))
   body.append(files)
   if (!state.song) return
   const art = el('div', '', 'line')

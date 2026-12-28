@@ -15,11 +15,12 @@ in vec2 p; out vec2 uv;
 void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`
 const BLUR = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform sampler2D tex; uniform vec2 dir; uniform float radius, lod;
+uniform sampler2D tex; uniform vec2 dir; uniform float radius, lod, down;
 void main(){
+  vec2 at = down > .5 ? vec2(uv.x,1.-uv.y) : uv;
   vec4 sum = vec4(0.); float total = 0.; float s = max(radius*.5,.001);
   for(int i=-16;i<=16;i++){ float x = float(i)/16.*radius; float w = exp(-x*x/(2.*s*s));
-    sum += textureLod(tex, uv + dir*x, lod)*w; total += w; }
+    sum += textureLod(tex, at + dir*x, lod)*w; total += w; }
   o = sum/total;
 }`
 const MAIN = `#version 300 es
@@ -32,7 +33,8 @@ uniform float keyOn, keyTol, keySoft, keySpill; uniform vec3 keyColor;
 uniform float curveOn, lutOn, lutSize, lutMix;
 uniform float lightOn, lightPower, lightAmbient, lightSize; uniform vec2 lightPos; uniform vec3 lightColor;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-vec4 pick(vec2 at){ return blurOn > .5 ? texture(soft, at) : texture(tex, at); }
+// The picture is stored top row first, everything drawn here bottom row first.
+vec4 pick(vec2 at){ return blurOn > .5 ? texture(soft, at) : texture(tex, vec2(at.x,1.-at.y)); }
 vec3 plain(vec4 c){ return c.a > 0. ? c.rgb/c.a : vec3(0.); }
 const vec3 LUMA = vec3(.2126,.7152,.0722);
 void main(){
@@ -181,7 +183,7 @@ export class Effects {
     if (this.canvas.height !== h) this.canvas.height = h
     const n = px.n
     gl.disable(gl.BLEND)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    // The option to flip on upload is ignored for ImageBitmap, so the shaders turn the picture instead.
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.source)
@@ -204,6 +206,7 @@ export class Effects {
         gl.bindTexture(gl.TEXTURE_2D, soft)
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
         this.set(gl, this.blur, 'dir', i ? 0 : 1 / w, i ? 1 / h : 0)
+        this.set(gl, this.blur, 'down', i ? 0 : 1)
         this.set(gl, this.blur, 'lod', i ? 0 : Math.log2(Math.max(1, radius / 16, down)))
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         soft = t.tex
@@ -215,7 +218,6 @@ export class Effects {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, w, h)
     gl.useProgram(p.id)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, this.curve)

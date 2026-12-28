@@ -76,7 +76,7 @@ export async function palette(art: File, glow = '') {
     // A nearly colorless picture keeps the usual blue.
     if (bins[best] > 40) h = best * 15 + 7
   }
-  return { glow: glow || hsl(h, 1, 0.61), body: hsl((h + 45) % 360, 0.6, 0.125), edge: hsl((h + 30) % 360, 0.62, 0.55) }
+  return { glow: glow || hsl(h, 1, 0.61), body: hsl((h + 45) % 360, 0.6, 0.125), edge: hsl((h + 30) % 360, 0.62, 0.55), flat: hsl(h, 0.36, 0.34) }
 }
 const pen = document.createElement('canvas').getContext('2d')!
 /** Largest whole size up to `size` that keeps the text on one line. */
@@ -128,6 +128,44 @@ export const LAYOUTS: Record<string, Layout> = {
         layers: [...soundPicture(s), cover],
         lyric: () => ({ fontSize: wide ? 40 : 34, positionX: wide ? 69 : 50, positionY: wide ? 46 : 62, maxWidth: wide ? 52 : 84 }),
         names: together(s) ? [{ text: together(s), positionX: wide ? 24 : 50, positionY: wide ? 84 : 49, maxWidth: wide ? 40 : 80 }] : [],
+      }
+    },
+  },
+  quiet: {
+    name: 'Lofi: small picture on a flat color, handwriting and a thin wave',
+    choose: { visual: 'wave', sweep: false },
+    async place(s) {
+      const wide = s.width > s.height,
+        [hand, colors] = await Promise.all([bundled('handwriting'), palette(s.art, s.glow)])
+      const shown = wide ? 42 : 38,
+        fade = { fadeIn: 1200, fadeOut: 1800 }
+      const picture: Layer[] = []
+      if (!s.moving) {
+        const id = crypto.randomUUID()
+        await addFile(layers, s.art, 'overlay', 0, id, true)
+        const image = layers.library.get(id)!.image!,
+          // At most this wide, and at most `shown` percent of the height.
+          width = Math.min(wide ? 52 : 84, ((shown * image.width) / image.height) * (s.height / s.width)),
+          tall = (width * image.height) / image.width
+        picture.push(
+          layer({ gen: 'rect', name: 'Flat color', to: s.total, look: { s: { fill: colors.flat }, v: { ratio: (s.height / s.width) * 100 } } }),
+          layer({ gen: 'rect', name: 'Picture frame', to: s.total, lane: 1, y: 42, width: width + 1.2, look: { s: { fill: '#f3ead8' }, v: { ratio: ((tall + 1.2) / (width + 1.2)) * 100, ...fade } } }),
+          layer({ assetId: id, name: 'Picture', to: Math.min(STILL_MS, s.total), lane: 2, y: 42, width, look: { v: { saturation: 82, contrast: 94, ...fade } } }),
+        )
+      }
+      const words: Partial<TextCue> = {
+        fontFamily: hand, fontSize: wide ? 34 : 30, color: '#f7efe0', positionY: wide ? 76 : 70, maxWidth: 84,
+        look: { s: { weight: '600', anim: 'fade' }, v: { shadow: 0, animIn: 350, animOut: 350 } },
+      }
+      return {
+        clip: { s: { fit: 'cover' }, v: { ...(s.moving ? { brightness: 70, saturation: 75 } : {}), ...fading(s) } },
+        layers: [
+          ...picture,
+          ...soundPicture(s, { s: { fill: '#f7efe0' }, v: { ratio: 14, opacity: 75 } }).map((l) => ({ ...l, lane: 3, y: wide ? 87 : 84, width: wide ? 46 : 78 })),
+          layer({ gen: 'adjust', name: 'Film grain', to: s.total, lane: 4, look: { v: { grain: 16, vignette: 18 } } }),
+        ],
+        lyric: () => words,
+        names: together(s) ? [{ text: [s.title, s.artist].filter(Boolean).join('  ·  '), fontFamily: hand, fontSize: wide ? 21 : 20, color: '#f7efe0', positionY: wide ? 95 : 93, maxWidth: 84, look: { s: { weight: '600' }, v: { shadow: 0, opacity: 80, fadeIn: 1200 } } }] : [],
       }
     },
   },

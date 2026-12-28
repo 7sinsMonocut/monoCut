@@ -42,6 +42,36 @@ with zipfile.ZipFile('result.zip', 'w') as out:
     out.writestr('doubtful.json', '[1]')
 `)
 await chmod(join(home, '.monocut/voice/env/bin/python'), 0o755)
+// A stand-in composer: each take is a tone, and what it was asked is written beside it.
+const parts = JSON.parse(execFileSync('python3', ['-c', 'import sys, json; sys.path.insert(0, "companion"); import compose; print(json.dumps({"files": compose.names(), "commit": compose.COMMIT}))'], { encoding: 'utf8' }))
+for (const name of [...parts.files.map((f) => 'models/' + f), 'source/' + parts.commit, 'env/ready', 'env/bin/python']) {
+  const file = join(home, '.monocut/song', name)
+  await mkdir(join(file, '..'), { recursive: true })
+  await writeFile(file, name !== 'env/bin/python' ? '' : `#!/usr/bin/env python3
+import json, os, subprocess, zipfile
+o = json.load(open('options'))
+open(os.path.expanduser('~/asked.jsonl'), 'a').write(json.dumps({**o, 'heard': os.path.exists('original.wav')}) + '\\n')
+if o['mode'] == 'read':
+    json.dump({'words': [{'text': w, 'start': 1000 + 400 * i, 'end': 1300 + 400 * i} for i, w in enumerate('A lamp in every window'.split())], 'language': 'en'}, open('result.json', 'w'))
+elif o['mode'] == 'idea':
+    json.dump({'style': 'warm keys', 'lyrics': '[Verse 1]\\nA lamp in every window', 'tempo': 84, 'key': 'G major', 'seconds': 6, 'language': 'en', 'instrumental': False}, open('result.json', 'w'))
+else:
+    with zipfile.ZipFile('result.zip', 'w') as out:
+        for i in range(o['count']):
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=%d:r=48000:d=6' % (300 + 100 * i), 'take.flac'], check=True)
+            out.write('take.flac', '%d.flac' % i)
+        out.writestr('song.json', json.dumps([{'seed': i, 'tempo': 84, 'key': 'G major', 'timed': '[00:01.00][Verse 1]\\n[00:02.00]A lamp in every window\\n[00:04.00]A star'} for i in range(o['count'])]))
+`)
+}
+await chmod(join(home, '.monocut/song/env/bin/python'), 0o755)
+// A job ends, with a reason, when the computer is nearly out of memory. Here every amount counts as too little.
+if (process.platform === 'linux') assert.match(execFileSync('python3', ['-c', `import subprocess, sys, time
+sys.path.insert(0, "companion")
+import start
+start.LEAST_MEMORY = 2
+job = subprocess.Popen(["sleep", "30"], start_new_session=True)
+try: start.watch(job, 20)
+except ValueError as e: print(e, "| ended", job.wait(timeout=5) != 0)`], { encoding: 'utf8' }), /almost out of memory.*ended True/)
 const server = spawn('python3', ['companion/start.py'], { env: { ...process.env, HOME: home, BROWSER: 'true' }, stdio: ['ignore', 'pipe', 'ignore'] })
 try {
   await new Promise((ok, bad) => (server.stdout.once('data', ok), server.once('exit', () => bad(Error('Local Tools did not start')))))
@@ -101,6 +131,44 @@ try {
     assert.ok(last[1] > last[0] + 80 && last[1] > last[2] + 80, 'the large panel is untouched: ' + last)
     assert.ok(first.every((v, i) => Math.abs(v - again[i]) < 4))
     assert.ok(t.peak(movie, 1) > 1000, 'the voice is in the video')
+    // Song maker: an idea fills the form, two takes come back, and one goes to the music video builder with its times.
+    const asked = async () => (await readFile(join(home, 'asked.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+    await page.locator('.shelf-tabs').getByText('Tools').click()
+    await page.locator('.tool-row', { hasText: 'Song maker' }).click()
+    await page.getByLabel('What is the song about?').fill('Lanterns')
+    await t.click('Write it for me')
+    await page.waitForFunction(() => /A lamp/.test([...document.querySelectorAll('label.tall')].find((l) => /^Lyrics/.test(l.textContent)).querySelector('textarea').value))
+    // Another AI can answer instead, with words around the JSON.
+    await page.getByLabel('Answer from the AI').fill('Here you go: {"title": "Lamps", "style": "soft piano", "lyrics": "[Verse 1]\\nA lamp in every window\\nA star", "tempo": 90}  Enjoy!')
+    assert.equal(await page.getByLabel('Tempo in BPM (0 is free)').inputValue(), '90')
+    await page.getByLabel('Takes').fill('2')
+    await page.getByLabel('Takes').press('Tab')
+    await t.click('Make the song')
+    await page.locator('.take').nth(1).waitFor()
+    const [, song] = await asked()
+    assert.deepEqual([song.mode, song.style, song.count, song.tempo], ['song', 'soft piano', 2, 90])
+    // The remake is told the calm words only, and keeps as much of the melody as asked.
+    await t.click('Remake a song')
+    const [chosen] = await Promise.all([page.waitForEvent('filechooser'), t.click('1. Choose a song')])
+    await chosen.setFiles(recording)
+    await t.click('Listen for the words')
+    await page.waitForFunction(() => /A lamp/.test([...document.querySelectorAll('label.tall')].find((l) => /^2\./.test(l.textContent)).querySelector('textarea').value))
+    await page.getByLabel('2. Words of the song').fill('[Verse 1 - Screamed]\nA lamp in every window')
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/remake.png' })
+    await t.click('Remake the song')
+    await page.locator('.take').nth(3).waitFor()
+    const last2 = (await asked()).at(-1)
+    assert.deepEqual([last2.mode, last2.keep, last2.heard, last2.lyrics], ['remake', 0.7, true, '[Verse 1]\nA lamp in every window'])
+    assert.match(last2.style, /calm vocal/)
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/takes.png' })
+    await page.locator('.take').first().getByRole('button', { name: 'Make a music video' }).click()
+    await page.getByText('2 lines with their own times.').waitFor()
+    assert.equal(await page.locator('dialog label', { hasText: 'Sound' }).first().locator('select').inputValue(), 'tape')
+    await t.click('Build the music video')
+    await page.locator('dialog').first().waitFor({ state: 'hidden', timeout: 25000 })
+    assert.match(await t.clock(), /00:06\.0\d$/)
+    assert.match((await page.locator('.mt-bar-text').allInnerTexts()).join('|'), /A lamp in every window/)
+    console.log('Song idea, pasted answer, takes, calm remake and its music video')
     console.log('Page, token, cloned voice, enlarged panel, still framing without captions')
   }, { start: false, network: true })
 } finally {

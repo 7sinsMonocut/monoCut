@@ -22,6 +22,18 @@ Manga recap can read the script in a voice copied from a short recording. Open m
 - Readings at an odd pace, or that drift away from the voice, are read again up to two times. Lines that still look wrong are marked, so listen to those.
 - It reads English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish and Italian. A graphics card with 8 GB is recommended. Without one it runs on the processor and is very slow.
 
+## Song maker
+
+Writes songs and remakes existing ones. Open **Tools → Song maker** and choose **Get the song model**, or run `python3 compose.py setup`. Nothing is downloaded until you do.
+
+- It uses [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) to sing and [Whisper](https://huggingface.co/openai/whisper-large-v3-turbo) large-v3-turbo to listen. Both are MIT licensed, pinned to one revision and checked with SHA-256.
+- The models are about 12 GB, with up to 5 GB of shared software. Everything goes into `~/.monocut/song`.
+- Measured on an RTX 3060 with 12 GB: a three-minute song took 111 seconds and 9.1 GB of graphics memory. A four-minute remake took 39 seconds and 8 GB. Making a one-minute song used 8.4 GB of normal memory.
+- The built-in writer is small. Its lyrics are usable drafts, and a large AI writes better ones.
+- Listening makes mistakes, most of all with shouted vocals. Check the words before a remake.
+
+Local Tools stops a job when less than 8 % of the computer's memory is left (Linux only). Job files are kept in `~/.monocut/work` and removed when the job ends.
+
 ## Panel enlarger
 
 Manga recap can redraw small panels at twice the size before they go into the video. Open monoCut through Local Tools, go to the **Video** step and choose one. Nothing is downloaded until you do. The same setup runs from a terminal with `python3 upscale.py setup manga` or `python3 upscale.py setup anime`.
