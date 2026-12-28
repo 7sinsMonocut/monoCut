@@ -136,6 +136,15 @@ function chosen() {
   const t = target()
   return t instanceof LayerTarget && isFace(t.layer) ? t.layer : character()?.layer
 }
+/** The lips of a layer follow the first voice under it. Nothing happens without one. */
+export async function singFor(id: string, files: Map<string, File>) {
+  const face = layers.tracks.find((t) => t.id === id)
+  if (!face) return false
+  const under = (await voices(files)).filter((v) => v.parts.some((p) => p.start < layerEnd(face) && p.start + spanOf(p) > face.start)),
+    // Recorded and read voices first, songs and noises later.
+    best = under.find((v) => /voice|speech|narrat|speak/i.test(v.name)) ?? under[0]
+  return best ? sing(() => id, best.parts, { hold: 0, strength: 1 }) : false
+}
 async function dialog(_: Context, files: Map<string, File>) {
   const list = await voices(files)
   if (!list.length) throw Error('Add a voice to the timeline first: record one, import a sound, or let the computer read a text.')
