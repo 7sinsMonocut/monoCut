@@ -19,16 +19,17 @@ Open **Extensions** on the left to install, choose and remove models. monoCut lo
 | --- | --- |
 | Separating voice and instruments | BS PolarFormer, BS RoFormer with four parts, Mel-Band RoFormer, Hybrid Demucs |
 | Removing backgrounds | ToonOut for drawings, BiRefNet, BiRefNet lite |
+| Smooth slow motion | RIFE 4.26 |
 | Pictures | FLUX.2 klein 4B, Z-Anime, Animagine XL 4 |
 | Songs, voices, larger pictures | ACE-Step, Qwen3-TTS, MangaJaNai, Real-ESRGAN |
 
-The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Make a picture* and *Song maker*.
+The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Smooth slow motion*, *Make a picture* and *Song maker*.
 
 - One model works at a time. Each job is a program of its own, so its model leaves the memory when the job ends or is cancelled.
 - A job is stopped before the computer runs out of memory. **Settings → Local models** changes how much of the computer may be used.
 - The first model also installs PyTorch and its libraries in `~/.monocut/ai`, about 6 GB. The other models share them. Models are in `~/.monocut/models`.
 
-**Add your own model:** put a JSON file in `~/.monocut/extensions`. It names one of the engines `roformer`, `hdemucs`, `birefnet` or `diffusers` and the files to use, either as an `https` address with its SHA-256 or as a `path` on your computer. The files in [extensions](extensions) are examples, and the start of [extensions.py](extensions.py) explains each entry. An entry never holds program code.
+**Add your own model:** put a JSON file in `~/.monocut/extensions`. It names one of the engines `roformer`, `hdemucs`, `birefnet`, `rife` or `diffusers` and the files to use, either as an `https` address with its SHA-256 or as a `path` on your computer. The files in [extensions](extensions) are examples, and the start of [extensions.py](extensions.py) explains each entry. An entry never holds program code.
 
 ## Cloned voice
 

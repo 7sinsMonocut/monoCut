@@ -93,7 +93,7 @@ export const PROPS: Record<string, Prop> = {
   maskFeather: prop('mask', 'Feather', 0, 0, 100, 0.5, '%'),
   cutEdge: prop('cut', 'Tighten or widen', 0, -100, 100),
   cutSoft: prop('cut', 'Soften the edge', 0, 0, 100),
-  cutFrom: prop('cut', 'Mask start', 0, 0, 86400000, 1, 'ms'),
+  cutFrom: prop('cut', 'Mask start', 0, -86400000, 86400000, 1, 'ms'),
   ratio: prop('shape', 'Height ratio', 100, 0.1, 1000, 0.5, '%'),
   strokeW: prop('shape', 'Stroke width', 0, 0, 100, 0.5),
   radius: prop('shape', 'Corner radius', 0, 0, 100, 1, '%'),

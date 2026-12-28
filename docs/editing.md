@@ -50,6 +50,12 @@ Drag a slider, drag the blue number sideways, or click the number to type. Hold 
 
 Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
 
+## Speed, slow motion and reverse
+
+Press **Ctrl R**, or choose **Speed and length** in the Clip menu, to set the speed in percent or the length in seconds. It works for clips, layers and sound. **Play backwards** turns the picture and the sound around, and choosing it again brings the original back.
+
+Slow motion stutters when a video has too few frames. **Smooth slow motion** makes the missing ones. The window says how many different frames per second would show without it. **Mixing neighbors** needs nothing extra and blends two frames. A model such as RIFE follows the movement and looks much better. It runs in [Local Tools](../companion/README.md) and handles up to three minutes at a time. Leave **skip repeated frames** on for anime, where one drawing is often held for two or three frames.
+
 ## Speed ramps
 
 Open **Speed ramp** on the right and pick a shape: slow in the middle, fast in the middle, slow down, speed up or montage. The clip keeps its length, so nothing else moves. **On the markers** adds a burst of speed at every marker over the clip and slow motion between them. Set markers with **M** on the beat, or let **Beat markers** in Tools find them. Each marker keeps the frame it had.

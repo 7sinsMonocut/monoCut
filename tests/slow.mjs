@@ -1,0 +1,77 @@
+// Speed and length window, reverse there and back, reversed sound, and mixed frames for slow motion.
+import { join } from 'node:path'
+import { ffmpeg, probe, run, assert } from './helper.mjs'
+await run(async (t, page, dir) => {
+  // Gets brighter for four seconds at only 10 frames per second. The tone rises with it.
+  const file = join(dir, 'rise.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=c=white:s=320x180:r=10:d=4', '-f', 'lavfi', '-i', "aevalsrc='0.5*t/4*sin(2*PI*500*t)':d=4:s=48000", '-vf', 'fade=t=in:st=0:d=4', '-c:v', 'libx264', '-crf', '8', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file)
+  await t.add([file], 1)
+  const total = async () => (await t.clock()).split('/')[1].trim()
+  const moment = async (ms) => (await t.seek(ms), (await t.color())[0] / 255)
+  const done = () => page.locator('dialog').waitFor({ state: 'detached', timeout: 30000 })
+  await page.locator('.clip').first().click()
+
+  // An opacity key in the middle of the clip stays at its place on the timeline when the clip turns around.
+  await page.keyboard.press('Control+r')
+  await page.getByLabel('Length in seconds').fill('8')
+  await page.getByLabel('Length in seconds').press('Tab')
+  assert.equal(await page.getByLabel('Speed in %').inputValue(), '50')
+  await t.click('Apply')
+  await done()
+  assert.equal(await total(), '00:08.00')
+  const early = await moment(2000), late = await moment(6000)
+  assert.ok(early < late - 0.3, `brighter later: ${early} ${late}`)
+
+  await page.locator('.clip').first().click()
+  await t.menu('Clip', 'Play backwards')
+  await page.locator('.toast', { hasText: 'Plays backwards' }).waitFor({ timeout: 30000 })
+  assert.equal(await total(), '00:08.00', 'speed is kept')
+  const back = await moment(2000)
+  assert.ok(Math.abs(back - late) < 0.06, `backwards: ${back} and ${late}`)
+  // Turning a cut piece back shows the matching part of the original.
+  await t.seek(4000)
+  await page.keyboard.press('s')
+  await page.waitForFunction(() => document.querySelectorAll('.clip').length === 2)
+  await page.locator('.clip').nth(1).click()
+  await t.menu('Clip', 'Play backwards')
+  await page.waitForTimeout(700)
+  const start = await moment(4100), end = await moment(7800)
+  assert.ok(start < 0.1 && Math.abs(end - 0.5) < 0.06, `the second half forwards again: ${start} ${end}`)
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  await page.waitForFunction(() => document.querySelectorAll('.clip').length === 1)
+
+  // Mixed frames: at a quarter of the speed neighbors blend, where the source would hold a frame.
+  await page.reload()
+  await t.click('Create project')
+  await t.add([file], 1)
+  await page.locator('.clip').first().click()
+  await t.menu('Clip', 'Smooth slow motion')
+  await t.click('25 %')
+  await page.getByText('times as many frames').waitFor()
+  await t.click('Apply')
+  await page.locator('.toast', { hasText: 'Slow motion is smooth now' }).waitFor({ timeout: 40000 })
+  assert.equal(await total(), '00:16.00')
+  const out = await t.export('mp4')
+  const info = probe(out).streams.find((s) => s.codec_type === 'video')
+  assert.ok(Math.abs(Number(info.duration) - 16) < 0.2, 'length ' + info.duration)
+  // Over one source frame (0.4 s on the timeline) the brightness has to climb in small steps.
+  const seen = new Set()
+  for (let i = 0; i < 8; i++) seen.add(t.pixel(out, 8 + i * 0.05)[0])
+  assert.ok(seen.size >= 5, 'different frames: ' + [...seen])
+  assert.ok(t.peak(out, 15) > 4 * t.peak(out, 2), 'the sound came along')
+
+  // Sound alone, reversed as a layer.
+  const tone = join(dir, 'tone.wav')
+  ffmpeg('-f', 'lavfi', '-i', "aevalsrc='0.6*gt(t,2)*sin(2*PI*700*t)':d=3:s=48000", tone)
+  await page.reload()
+  await t.click('Create project')
+  await t.add([t.video('quiet', 'gray', { tone: 0, d: 3 })], 1)
+  await t.add([tone])
+  await page.locator('.mt-bar', { hasText: 'tone' }).click()
+  await t.menu('Clip', 'Play backwards')
+  await page.locator('.toast', { hasText: 'Plays backwards' }).waitFor({ timeout: 30000 })
+  const turned = await t.export('mp4')
+  assert.ok(t.peak(turned, 0.3) > 8000 && t.peak(turned, 1.6) < 300, `sound backwards: ${t.peak(turned, 0.3)} ${t.peak(turned, 1.6)}`)
+  console.log('Speed window, length, reverse and back, cut pieces, mixed frames, sound layer')
+})

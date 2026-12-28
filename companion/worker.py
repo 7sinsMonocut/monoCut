@@ -141,6 +141,9 @@ def work(task, opts):
     if task == "image":
         import images
         return images.job(opts)
+    if task == "smooth":
+        import smooth
+        return smooth.job(opts)
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)

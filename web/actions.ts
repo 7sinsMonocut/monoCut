@@ -1,6 +1,5 @@
 // Everything a command can do on the media side. Results go back as events.
 import { descriptors, eachBlock, HOP, levels, onsets } from './analyze'
-import { reverse } from './bake'
 import { emit, toast } from './bus'
 import { el, num } from './controls'
 import { beats, Loudness, matchGain, sceneCuts, silences } from './dsp'
@@ -114,12 +113,6 @@ const handlers: Record<string, Handler> = {
     canvas.getContext('2d')!.drawImage(frame.image, 0, 0)
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
     if (blob) await addSource(new File([blob], 'Freeze frame.png', { type: 'image/png' }), { insert: true, length: 2000 })
-  },
-  async reverse(c, files) {
-    const { clip, file } = clipFile(c, files)
-    if (c.sourceKind === 'image') throw Error('A still picture looks the same backwards.')
-    const made = await job('Reversing clip…', (j) => reverse(file, clip.start, clip.end, j))
-    if (made) await addSource(made, { replace: clip.id })
   },
   async 'lift-to-overlay'(c, files) {
     const { clip, file, speed } = clipFile(c, files)
@@ -292,11 +285,11 @@ async function duck(c: Context, files: Map<string, File>) {
   toast('Music now dips under ' + joined.length + (joined.length === 1 ? ' part' : ' parts') + ' with speech')
 }
 /** Hand a new media file to the editor. */
-export async function addSource(file: File, how: { insert?: boolean; replace?: string; length?: number }) {
+export async function addSource(file: File, how: { insert?: boolean; replace?: string; length?: number; /** Keep the clip as it is and only change its footage. */ swap?: { speed?: number; look?: Look }; part?: [number, number] }) {
   const { probe } = await import('./media')
   const source = JSON.parse(await probe(file))
   if (how.length) source.duration = how.length
-  emit('source', { source, insert: !!how.insert, replace: how.replace ?? null })
+  emit('source', { source, insert: !!how.insert, replace: how.replace ?? null, swap: how.swap, part: how.part })
   return source
 }
 export async function action(name: string, c: Context, files: Map<string, File>, pages: Pages) {

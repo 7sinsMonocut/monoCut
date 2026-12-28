@@ -24,6 +24,7 @@
 | `web/scene.ts`, `web/solids.ts`, `web/trace.ts`, `web/models.ts` | The 3D renderer (three.js), its objects, letters from any font and 3D files |
 | `web/workshop.ts`, `web/shelf3d.ts`, `web/inspector3d.ts` | Free view, handles and keys, the 3D library and the 3D settings |
 | `src/warp.rs`, `web/warp.ts`, `web/shapes.ts` | Speed ramps. Both languages compute the same lengths; the unit tests share their numbers |
+| `web/slow.ts`, `web/bake.ts`, `companion/smooth.py` | Speed window, reverse and slow motion. `bake.ts` writes a changed copy of a video, `smooth.py` runs RIFE |
 | `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |

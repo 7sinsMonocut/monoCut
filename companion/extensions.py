@@ -26,9 +26,9 @@ HOME = Path.home() / ".monocut"
 OWN = HOME / "extensions"
 SUPPLIED = Path(__file__).resolve().parent / "extensions"
 # Each engine is a module here with `ready()`, `prepare()` and jobs. `pack` engines look after their own files.
-ENGINES = {"roformer": "stems", "hdemucs": "stems", "birefnet": "cutout", "diffusers": "images", "pack": None}
+ENGINES = {"roformer": "stems", "hdemucs": "stems", "birefnet": "cutout", "diffusers": "images", "rife": "smooth", "pack": None}
 KINDS = {
-    "stems": "Separate voice and instruments", "cutout": "Remove backgrounds", "images": "Make pictures", "song": "Make and remake songs",
+    "stems": "Separate voice and instruments", "cutout": "Remove backgrounds", "images": "Make pictures", "motion": "Smooth slow motion", "song": "Make and remake songs",
     "voice": "Read aloud with a cloned voice", "upscale": "Enlarge pictures",
 }
 NAME = re.compile(r"[a-z0-9][a-z0-9.-]{0,59}")

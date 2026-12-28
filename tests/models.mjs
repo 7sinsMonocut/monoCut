@@ -1,4 +1,4 @@
-// Pictures from words and songs taken apart, through Local Tools with stand-in models.
+// Pictures from words, songs taken apart and frames in between, through Local Tools with stand-in models.
 import { run, assert, ffmpeg, probe } from './helper.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, mkdir, writeFile, readFile, rm, chmod } from 'node:fs/promises'
@@ -20,6 +20,11 @@ if os.path.exists('images.json'):
     for i in range(o['count']):
         if o['change']: ff('-i', 'input', '-vf', 'negate', '-frames:v', '1', 'picture%d.png' % i)
         else: ff('-f', 'lavfi', '-i', 'color=%s:s=%dx%d' % (['0xc02020', '0x2020c0'][i], o['width'], o['height']), '-frames:v', '1', 'picture%d.png' % i)
+elif os.path.exists('smooth.json'):
+    o = json.load(open('smooth.json'))
+    open(os.path.expanduser('~/smooth.jsonl'), 'a').write(json.dumps(o) + '\\n')
+    # Turned to blue, so the test can tell that this file is shown.
+    ff('-ss', str(o['start']), '-t', str(o['length']), '-i', 'input', '-vf', 'fps=%d,lutrgb=r=0:b=255' % (10 * o['times']), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-an', 'smooth.mp4')
 else:
     o = json.load(open('stems.json'))
     for name, wave in (('voice', 'highpass=f=1000'), ('backing', 'lowpass=f=300'), ('drums', 'volume=0.1'), ('bass', 'lowpass=f=300'), ('other', 'volume=0.1')):
@@ -29,6 +34,7 @@ await chmod(join(base, 'ai/env/bin/python'), 0o755)
 await put('weights.bin', '')
 const own = (id, kind, engine, name, options) => put(`extensions/${id}.json`, JSON.stringify({ id, kind, engine, name, license: 'MIT', about: 'A stand-in.', needs: { memory: 1, processor: true }, rank: 99, files: [{ to: 'model.bin', path: join(base, 'weights.bin') }], options: { weights: 'model.bin', ...options } }))
 await own('painter', 'images', 'diffusers', 'Painter', { change: true })
+await own('between', 'motion', 'rife', 'Between', {})
 await own('splitter', 'stems', 'roformer', 'Splitter', { parts: ['voice', 'drums', 'bass', 'other'] })
 
 const server = spawn('python3', ['companion/start.py'], { env: { ...process.env, HOME: home, BROWSER: 'true' }, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -113,8 +119,28 @@ try {
     await t.click('Make one with AI')
     await page.locator('.made').getByRole('button', { name: 'Use this one' }).first().click()
     await page.locator('dialog').getByText('Make it night.png').waitFor()
+    await page.keyboard.press('Escape')
+
+    // Slow motion: the model gets the part that is used, and its file takes the place of the clip.
+    const clip = join(dir, 'red.mp4')
+    ffmpeg('-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=10:d=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip)
+    await page.reload()
+    await t.click('Create project')
+    await t.add([clip], 1)
+    await page.locator('.clip').first().click()
+    await t.set('In seconds', 1)
+    await t.menu('Clip', 'Smooth slow motion')
+    await t.click('50 %')
+    await page.getByLabel('Made by').selectOption({ label: 'Between (follows the movement)' })
+    await t.click('Apply')
+    await page.locator('.toast', { hasText: 'Slow motion is smooth now' }).waitFor({ timeout: 40000 })
+    const frames = JSON.parse(await readFile(join(home, 'smooth.jsonl'), 'utf8'))
+    assert.deepEqual([frames.start, frames.length, frames.times, frames.drawn], [1, 2, 6, true])
+    assert.match(await t.clock(), /00:04\.00$/)
+    await t.seek(3000)
+    assert.ok(near(await t.color(), [0, 0, 255], 16), 'the new frames are shown: ' + (await t.color()))
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
-    console.log('Pictures from words, changed pictures, voice and instruments apart')
+    console.log('Pictures from words, changed pictures, voice and instruments apart, frames in between')
   }, { start: false, network: true })
 } finally {
   server.kill('SIGTERM')

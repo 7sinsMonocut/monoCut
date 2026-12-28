@@ -60,7 +60,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("lift", "Delete, keep other tracks in place", &["Shift Delete"]),
         both("select-here", "Select the clip at the playhead", &["D"]),
         cmd("transition", "Add or remove a crossfade before the clip", &["Shift D"], &["Ctrl D"]),
-        both("speed", "Speed of the selected item", &["Ctrl R"]),
+        both("speed-dialog", "Speed and length", &["Ctrl R"]),
         plain("move-left", "Move clip earlier"),
         plain("move-right", "Move clip later"),
         plain("mute", "Mute or unmute"),
@@ -107,7 +107,8 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
     ("Clip", &[
         plain("detach", "Detach sound from the clip"),
         plain("freeze", "Freeze this frame"),
-        plain("reverse", "Reverse the clip"),
+        plain("reverse", "Play backwards"),
+        plain("slow-motion", "Smooth slow motion"),
         plain("silence", "Remove silent parts from the clip"),
         plain("scenes", "Split the clip at scene changes"),
         plain("lift-to-overlay", "Move the clip to an overlay track"),
@@ -182,7 +183,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "freeze", "reverse", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),

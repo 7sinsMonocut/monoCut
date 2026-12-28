@@ -7,7 +7,7 @@ The stable release is v0.1.0 and the last published preview is [v0.7.1](https://
 | Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, whole-document undo, autosave | Nested sequences, multicamera, sync by sound, grouping, source monitor, bins |
 | Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal by model, adjustment layers, motion parents | Combining several masks, motion blur, stabilization |
 | 3D | Objects, 3D text and files, lights, shadows, camera with lens and focus, ready-made moves, free view with handles | Editing single points of a mesh, bones, particles |
-| Motion | Keyframes with easing on every number, animated titles, transitions, movement from the bass of a song, speed ramps | Graph editor, motion paths, saved presets |
+| Motion | Keyframes with easing on every number, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Graph editor, motion paths, saved presets |
 | Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
 | Sound | EQ, compressor, gate, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Buses, noise reduction by model |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
@@ -18,6 +18,10 @@ The stable release is v0.1.0 and the last published preview is [v0.7.1](https://
 | Platforms | Linux with Chrome, tested | Windows, macOS, Android and iOS on real devices |
 
 Local Tools speech and transcription have not been retested with 0.8.0.
+
+## Planned for later: video from words
+
+Models that make moving pictures need far more graphics memory and time than most home computers have. monoCut will add them as optional extensions once a good one runs on common hardware. Until then the way to a moving scene is a made picture, taken apart into layers and moved with keyframes, the 3D camera or the music.
 
 ## Release gates
 

@@ -1,0 +1,22 @@
+{
+  "id": "rife-4.26",
+  "kind": "motion",
+  "engine": "rife",
+  "name": "RIFE 4.26",
+  "version": "4.26",
+  "by": "Zhewei Huang and others",
+  "license": "MIT",
+  "link": "https://github.com/hzwer/Practical-RIFE",
+  "about": "Draws the frames between the frames, for video and anime. Repeated drawings and scene cuts are recognized.",
+  "rank": 90,
+  "needs": {"graphics": 2, "memory": 6, "processor": true},
+  "options": {"weights": "rife.zip", "inside": "RIFEv4.26_0921/flownet.pkl"},
+  "files": [
+    {
+      "to": "rife.zip",
+      "url": "https://huggingface.co/hzwer/RIFE/resolve/01fdc7e97404120c243c3ea7b427046e5dc7643e/RIFEv4.26_0921.zip",
+      "sha256": "1fa9b9cda3d9b8c3e301359e2595960902f97bf926c08598b0e9957a3f3f760e",
+      "size": 23.0
+    }
+  ]
+}

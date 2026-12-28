@@ -170,6 +170,18 @@ struct SourceEvent {
     /// The new source stands in for the old one: same length, speed and look, without sound.
     #[serde(default)]
     keep: bool,
+    /// What changes on the clip when it stays the same clip with other footage.
+    #[serde(default)]
+    swap: Option<Swap>,
+    /// The part of the source that is shown, when it is not all of it.
+    #[serde(default)]
+    part: Option<(u64, u64)>,
+}
+
+#[derive(Deserialize)]
+struct Swap {
+    speed: Option<f64>,
+    look: Option<Value>,
 }
 
 /// Short message that clears itself.
@@ -1174,7 +1186,22 @@ impl App {
                         let i = self.track.clips.iter().position(|c| c.id == id);
                         self.track.selected = i.ok_or("That clip is no longer on the timeline.")?;
                         let old = self.track.clips[self.track.selected].clone();
+                        let before = old.duration();
                         self.track.edit(Edit::Replace(index, 0, length))?;
+                        if let Some(swap) = e.swap {
+                            let i = self.track.selected;
+                            // Rounding may leave the new file a little shorter or longer than the part it replaces.
+                            let start = e.part.map_or(0, |p| p.0.min(length.saturating_sub(MIN_CLIP)));
+                            let end = (start + (old.end - old.start).max(MIN_CLIP)).min(length);
+                            let speed = swap.speed.filter(|s| (0.1..=16.).contains(s)).unwrap_or(old.speed);
+                            let look = swap.look.map_or(old.look.clone(), plain);
+                            self.track.clips[i] = Clip { source: index, start, end, speed, look, ..old };
+                            if self.track.clips[i].duration() != before {
+                                self.go(self.track.position);
+                            }
+                            self.sync();
+                            return Ok(());
+                        }
                         if e.keep && old.end <= length {
                             let i = self.track.selected;
                             self.track.clips[i] = Clip { source: index, muted: true, ..old };

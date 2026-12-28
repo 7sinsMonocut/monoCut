@@ -473,7 +473,7 @@ function clipPanel(t: ClipTarget) {
       box('Length', 'Length seconds', () => clip().dur / 1000, (v) => trim(clip().from, sourceAt(clip(), v * 1000))),
     ),
     speed(() => clip().speed, (v) => emit('clip', { id: clip().id, speed: v, tag: clip().id + 'speed' })),
-    t.clip.kind === 'video' && line(press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
+    t.clip.kind === 'video' && line(press('Smooth slow motion…', () => emit('cmd', 'slow-motion'), 'Slower without stutter: the missing frames are made for you'), press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
   )
   root!.append(easing())
   root!.append(beat())
@@ -527,6 +527,7 @@ function layerPanel(t: LayerTarget) {
       still ? el('span') : box('In', 'In seconds', () => layer().from / 1000, (v) => patch({ from: Math.max(0, Math.min(layer().to - 100, Math.round(v * 1000))) })),
     ),
     !still && speed(() => layer().speed ?? 1, (v) => patch({ speed: Math.round(v * 1000) / 1000 }, 'speed')),
+    !still && line(...(audio ? [] : [press('Smooth slow motion…', () => emit('cmd', 'slow-motion'), 'Slower without stutter: the missing frames are made for you')]), press('Reverse', () => emit('cmd', 'reverse'))),
     line(tick('Mute', () => !!layer().muted, (v) => patch({ muted: v })), tick('Hide', () => !!layer().hidden, (v) => patch({ hidden: v })), tick('Lock', () => layer().locked, (v) => patch({ locked: v }))),
     t.layer.sync && press('Unlink from its clip', () => patch({ link: undefined, sync: undefined })),
   )
