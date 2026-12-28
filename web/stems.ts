@@ -77,6 +77,7 @@ async function dialog(_: Context, files: Map<string, File>) {
     const layer: Layer = {
       ...(song ? structuredClone(song) : { gain: 1, panel: '', locked: false, x: 50, y: 50, width: 50, opacity: 1, fade: 0, link: clip!.id, sync: true }),
       id: crypto.randomUUID(), assetId: id, name: NAMES[name] ?? name, start: Math.round(song?.start ?? clip!.at), from, to, muted: false, ...(speed !== 1 ? { speed } : {}),
+      ...(!song && clip!.look?.k?.speed ? { look: { k: { speed: structuredClone(clip!.look.k.speed) } } } : {}),
     }
     layer.lane = freeLane(layers, true, layer.start, layer.start + layerSpan(layer))
     layers.tracks.push(layer)

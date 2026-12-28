@@ -197,10 +197,11 @@ fn apply_command(p: &mut Project, cmd: &Command) -> Result<Vec<String>, String> 
         } => {
             let c = p.clips[i].clone();
             // Offsets are timeline time; the cut is in source time.
-            let cut = c
-                .in_ms
-                .checked_add((*offset_ms as f64 * c.speed).round() as u64)
-                .ok_or("Cut position overflow.")?;
+            let cut = crate::warp::along(&c.look, c.speed, c.in_ms, *offset_ms as f64, c.in_ms, c.out_ms);
+            if !(0. ..=9e15).contains(&cut) {
+                return Err("Cut position overflow.".into());
+            }
+            let cut = cut.round() as u64;
             if cut.saturating_sub(c.in_ms) < 100 || c.out_ms.saturating_sub(cut) < 100 {
                 return Err("Split needs at least 100 ms on both sides.".into());
             }

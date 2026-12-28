@@ -5,6 +5,7 @@ import {
   captionsVisible, isVisible, layerEnd, layers as live, neutralColor, primaryVisible, type Layer, type Layers,
 } from './layers'
 import { ease, neutral, pixels, text, value, type Look, type Pixels } from './look'
+import { sourceAt } from './warp'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
 import { drawText } from './text'
@@ -112,8 +113,8 @@ function canvas() {
   return c
 }
 /** Timeline milliseconds to this item's own time, where keys live. */
-export const layerTime = (t: Layer, ms: number) => t.from + (ms - t.start) * (t.speed ?? 1)
-export const clipTime = (c: SeqClip, ms: number) => c.from + (ms - c.at) * c.speed
+export const layerTime = (t: Layer, ms: number) => sourceAt(t, ms - t.start)
+export const clipTime = (c: SeqClip, ms: number) => sourceAt(c, ms - c.at)
 
 /** Added to the id of a layer, it names the mask of that layer. */
 export const CUT = ':cut'

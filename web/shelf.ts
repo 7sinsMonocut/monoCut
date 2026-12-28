@@ -9,6 +9,7 @@ import { drawPoints } from './gizmo'
 import { addFile, layers, type Layer } from './layers'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
+import { sourceAt, spanOf, warpOf } from './warp'
 import { monitorTime, sequence } from './monitor'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target } from './target'
 import type { TextCue } from './project'
@@ -257,13 +258,16 @@ function applyMotion(make: Motion, name: string) {
     from = 0,
     speed = 1
   if (t instanceof ClipTarget) (length = t.clip.dur), (from = t.clip.from), (speed = t.clip.speed)
-  else if (t instanceof LayerTarget) (speed = t.layer.speed ?? 1), (length = (t.layer.to - t.layer.from) / speed), (from = t.layer.from)
+  else if (t instanceof LayerTarget) (speed = t.layer.speed ?? 1), (length = spanOf(t.layer)), (from = t.layer.from)
   else if (t instanceof CueTarget) length = t.cue.endMs - t.cue.startMs
   else return toast('Select a clip, layer or text first')
   const bx = t.base('x') ?? 50,
     by = t.base('y') ?? 50
   t.change((look) => {
-    const k = make(length, from, speed)!
+    const k = make(length, from, speed)!,
+      item = t instanceof ClipTarget ? t.clip : t instanceof LayerTarget ? t.layer : undefined
+    // The motion is made for an even speed. A ramp puts its keys elsewhere in the source.
+    if (item && warpOf(item)) for (const keys of Object.values(k)) for (const key of keys) key.t = Math.round(sourceAt(item, (key.t - from) / speed))
     for (const key of k.x ?? []) key.v += bx - 50
     for (const key of k.y ?? []) key.v += by - 50
     look.k = { ...look.k, ...k }

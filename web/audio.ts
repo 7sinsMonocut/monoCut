@@ -3,6 +3,7 @@
 // a mix sounds the same while editing and after export.
 import { AudioBufferSink, type InputAudioTrack } from 'mediabunny'
 import { value, type Look } from './look'
+import { sourceAt, warpOf } from './warp'
 
 export const rate = 48000
 export interface StripSettings {
@@ -272,14 +273,15 @@ export interface Sound {
   start: number
   end: number
   from: number
+  to: number
   speed: number
   keepPitch: boolean
   gain: number
   fade: number
   look?: Look | null
 }
-export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
-  const t = s.from + (ms - s.start) * s.speed,
+export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'to' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
+  const t = sourceAt(s, ms - s.start),
     look = s.look
   const volume = look?.k?.volume?.length ? value(look, 'volume', t) / 100 : (s.gain * value(look, 'volume', t)) / 100
   const a = value(look, 'fadeIn', 0) || s.fade,
@@ -302,13 +304,15 @@ export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'speed' | '
     crackle: value(look, 'crackle', t) / 100,
   }
 }
+/** Milliseconds into the source for a number of output samples. */
+type Path = (samples: number) => number
 /** Sequential stereo samples at 48 kHz from a source position, at a varispeed step. */
 export class Reader {
   private stream?: ReturnType<AudioBufferSink['buffers']>
   private part?: { timestamp: number; buffer: AudioBuffer }
   private origin = 0
   private count = 0
-  constructor(private track: InputAudioTrack, private fromMs: number, private toMs: number, private step = 1) {}
+  constructor(private track: InputAudioTrack, private fromMs: number, private toMs: number, private step = 1, private path?: Path) {}
   async read(L: Float32Array, R: Float32Array, signal?: AbortSignal) {
     if (!this.stream) {
       this.origin = await this.track.getFirstTimestamp()
@@ -319,6 +323,11 @@ export class Reader {
     L.fill(0)
     R.fill(0)
     const base = this.count
+    if (this.path) {
+      await this.bend(L, R, base, signal)
+      this.count += n
+      return
+    }
     while (this.part) {
       signal?.throwIfAborted()
       const { buffer, timestamp } = this.part
@@ -342,6 +351,34 @@ export class Reader {
     }
     this.count += n
   }
+  /** Along a ramp the step between samples changes all the time. */
+  private async bend(L: Float32Array, R: Float32Array, base: number, signal?: AbortSignal) {
+    const n = L.length,
+      every = 64,
+      marks = Float64Array.from({ length: Math.ceil(n / every) + 1 }, (_, i) => this.path!(base + i * every))
+    let j = 0
+    while (this.part) {
+      signal?.throwIfAborted()
+      const { buffer, timestamp } = this.part,
+        shift = (this.fromMs / 1000 - (timestamp - this.origin)) * buffer.sampleRate,
+        left = buffer.getChannelData(0),
+        right = buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)),
+        last = left.length - 1
+      for (; j < n; j++) {
+        const m = Math.floor(j / every),
+          x = ((marks[m] + ((marks[m + 1] - marks[m]) * (j - m * every)) / every) / 1000) * buffer.sampleRate + shift
+        if (x < -0.5) continue
+        if (x >= buffer.length - 0.5) break
+        const at = Math.max(0, Math.min(last, x)),
+          i = Math.floor(at),
+          k = Math.min(last, i + 1)
+        L[j] = left[i] + (at - i) * (left[k] - left[i])
+        R[j] = right[i] + (at - i) * (right[k] - right[i])
+      }
+      if (j >= n) break
+      this.part = (await this.stream!.next()).value || undefined
+    }
+  }
   async close() {
     await this.stream?.return(undefined)
   }
@@ -358,7 +395,7 @@ export class Stretch {
   private ready: [Float32Array, Float32Array] = [new Float32Array(1024), new Float32Array(1024)]
   private used = 1024
   private window = Float32Array.from({ length: 1024 }, (_, i) => 0.5 - 0.5 * Math.cos((Math.PI * (i + 0.5)) / 1024))
-  constructor(private source: Reader, private speed: number) {}
+  constructor(private source: Reader, private speed: number, private path?: Path) {}
   private async ensure(end: number, keep: number, signal?: AbortSignal) {
     if (end <= this.base + this.L.length) return
     const drop = Math.max(0, Math.min(this.L.length, keep - this.base))
@@ -377,7 +414,7 @@ export class Stretch {
   private async block(signal?: AbortSignal) {
     const H = this.hop,
       reach = 640
-    const ideal = Math.round(this.index * H * this.speed),
+    const ideal = Math.round(this.path ? this.path(this.index * H) * 48 : this.index * H * this.speed),
       natural = this.last + H
     const lowest = Math.max(0, Math.min(ideal - reach, natural))
     await this.ensure(Math.max(ideal + reach, natural) + H * 2 + 8, lowest, signal)
@@ -456,11 +493,14 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
       while (waiting.length && Math.round(waiting[0].start * 48) < base + length) {
         const s = waiting.shift()!
         if (Math.round(s.end * 48) <= base) continue
-        const from = s.from + Math.max(0, base / 48 - s.start) * s.speed,
-          to = s.from + (s.end - s.start) * s.speed
-        const stretch = s.keepPitch && Math.abs(s.speed - 1) > 1e-6
-        const reader = new Reader(s.audio, from, to, stretch ? 1 : s.speed)
-        active.set(s, { reader: stretch ? new Stretch(reader, s.speed) : reader, strip: new Strip(rate) })
+        const skip = Math.max(0, base / 48 - s.start),
+          from = sourceAt(s, skip),
+          to = sourceAt(s, s.end - s.start)
+        const ramp = warpOf(s),
+          path: Path | undefined = ramp && ((samples) => ramp.source(skip + samples / 48) - from)
+        const stretch = s.keepPitch && (!!ramp || Math.abs(s.speed - 1) > 1e-6)
+        const reader = new Reader(s.audio, from, to, stretch ? 1 : s.speed, stretch ? undefined : path)
+        active.set(s, { reader: stretch ? new Stretch(reader, s.speed, path) : reader, strip: new Strip(rate) })
       }
       for (const [s, state] of active) {
         const lo = Math.max(0, Math.round(s.start * 48) - base),

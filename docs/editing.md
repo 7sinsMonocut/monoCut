@@ -50,6 +50,12 @@ Drag a slider, drag the blue number sideways, or click the number to type. Hold 
 
 Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
 
+## Speed ramps
+
+Open **Speed ramp** on the right and pick a shape: slow in the middle, fast in the middle, slow down, speed up or montage. The clip keeps its length, so nothing else moves. **On the markers** adds a burst of speed at every marker over the clip and slow motion between them. Set markers with **M** on the beat, or let **Beat markers** in Tools find them. Each marker keeps the frame it had.
+
+For your own ramp use **Speed here** and the diamond beside it, like any other keyframe. This changes the length of the clip. Sound follows the ramp and keeps its pitch unless you switch **Keep the pitch** off.
+
 ## Color and effects
 
 Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade, vectorscope and histogram.

@@ -8,6 +8,7 @@ import { pickPoint } from './gizmo'
 import { job, type Job } from './jobs'
 import { layers, openInput } from './layers'
 import type { Key, Look } from './look'
+import { sourceAt, spanOf, timeOf } from './warp'
 import { fileOf, frameOf, monitorTime, sequence } from './monitor'
 import { CueTarget, LayerTarget, target } from './target'
 
@@ -251,7 +252,7 @@ extra.follow = async () => {
   }
   const [x, y] = inPicture(p[0], p[1], ms)
   if (x < 0 || y < 0 || x > 1 || y > 1) return emit('error', 'Click inside the video.')
-  const [start, end] = t instanceof CueTarget ? [t.cue.startMs, t.cue.endMs] : [t.layer.start, t.layer.start + (t.layer.to - t.layer.from) / (t.layer.speed ?? 1)]
+  const [start, end] = t instanceof CueTarget ? [t.cue.startMs, t.cue.endMs] : [t.layer.start, t.layer.start + spanOf(t.layer)]
   const a = Math.max(start, clip.at),
     b = Math.min(end, clip.at + clip.dur)
   if (ms < a || ms > b) return emit('error', 'Move the playhead to where the selected item is visible.')
@@ -261,11 +262,11 @@ extra.follow = async () => {
   if (!got || got.spots.length < 2) return
   const now = target()
   if (now.id !== t.id) return
-  const own = (at: number) => (now instanceof LayerTarget ? now.layer.from + (at - now.layer.start) * (now.layer.speed ?? 1) : at - start),
+  const own = (at: number) => (now instanceof LayerTarget ? sourceAt(now.layer, at - now.layer.start) : at - start),
     offset = [now.get('x') - inFrame(x, y, ms)[0], now.get('y') - inFrame(x, y, ms)[1]]
   const keys: [Key[], Key[]] = [[], []]
   for (const s of got.spots) {
-    const at = clip.at + (s.t - clip.from) / clip.speed,
+    const at = clip.at + timeOf(clip, s.t),
       f = inFrame(s.x, s.y, at)
     for (const i of [0, 1]) keys[i].push({ t: Math.max(0, Math.round(own(at))), v: Math.max(-100, Math.min(200, f[i] + offset[i])) })
   }

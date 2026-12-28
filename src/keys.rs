@@ -111,6 +111,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("silence", "Remove silent parts from the clip"),
         plain("scenes", "Split the clip at scene changes"),
         plain("lift-to-overlay", "Move the clip to an overlay track"),
+        plain("ramp-beat", "Speed ramp on the markers"),
         plain("react", "Move with the music: turn the bass into keyframes"),
         plain("follow", "Follow something in the video with text or a layer"),
         plain("cutout", "Remove the background with a local model"),
@@ -171,7 +172,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed", "-", "mute", "hide", "lock", "-", "detach", "freeze", "reverse", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "freeze", "reverse", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),

@@ -9,6 +9,7 @@ import { Gif } from './gif'
 import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
 import { soundsOf } from './listen'
 import { PROPS, text, value, type Look } from './look'
+import { rateAt, sourceAt } from './warp'
 import type { TextCue } from './project'
 import { SceneRenderer, type Scene } from './scenes'
 import { toSequence, type PlanClip } from './sequence'
@@ -33,7 +34,8 @@ interface Picture {
   from: number
   /** Last source time that may be shown. */
   to: number
-  speed: number
+  /** Source time after some timeline milliseconds. */
+  source: (ms: number) => number
   video?: InputVideoTrack
   image?: ImageBitmap
   max: number
@@ -65,7 +67,7 @@ class Decoder {
       const { fps, origin, end } = this
       function* times() {
         for (let i = frame; origin + (i * 1000) / fps < Math.min(end, t.end); i++) {
-          const source = Math.min(t.to, t.from + (origin + (i * 1000) / fps - t.start) * t.speed)
+          const source = Math.min(t.to, t.source(origin + (i * 1000) / fps - t.start))
           yield Math.min(final, first + Math.max(0, source) / 1000)
         }
       }
@@ -156,7 +158,7 @@ export async function encode(
       const next = seq.clips[i + 1]
       const tail = next && text(next.look, 'trans') ? Math.min(value(next.look, 'transMs', 0), next.dur) : 0
       const range = {
-        id: c.id, start: c.at, end: c.at + c.dur + tail, from: c.from, to: c.to + tail * c.speed, speed: c.speed,
+        id: c.id, start: c.at, end: c.at + c.dur + tail, from: c.from, to: c.to + tail * rateAt(c, c.dur), source: (ms: number) => sourceAt(c, ms),
         max: Math.max(width, height) * largest(c.look) * (text(c.look, 'fit') === 'cover' ? 1.8 : 1),
       }
       if (c.kind === 'image') {
@@ -179,7 +181,7 @@ export async function encode(
       const item = data.library.get(t.assetId)!
       if (isPicture(data, t) && isVisible(data, t) && !sound) {
         const range = {
-          id: t.id, start: t.start, end: layerEnd(t), from: t.from, to: t.to, speed: t.speed ?? 1,
+          id: t.id, start: t.start, end: layerEnd(t), from: t.from, to: t.to, source: (ms: number) => sourceAt(t, ms),
           max: Math.max(width, height) * largest(t.look) * Math.max(0.05, t.width / 100) * 1.8,
         }
         if (item.image) pictures.push({ ...range, image: item.image })
@@ -190,7 +192,7 @@ export async function encode(
         }
         const cut = t.look?.s?.cut ? data.library.get(t.look.s.cut) : undefined
         if (cut) {
-          const late = value(t.look, 'cutFrom', 0), mask = { ...range, id: t.id + CUT, from: t.from - late, to: Math.max(1, t.to - late) }
+          const late = value(t.look, 'cutFrom', 0), mask = { ...range, id: t.id + CUT, from: t.from - late, to: Math.max(1, t.to - late), source: (ms: number) => sourceAt(t, ms) - late }
           if (cut.image) pictures.push({ ...mask, image: cut.image })
           else {
             const video = await source(cut.file).getPrimaryVideoTrack()

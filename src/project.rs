@@ -120,7 +120,7 @@ fn default_true() -> bool {
 
 impl Clip {
     pub fn duration_ms(&self) -> u64 {
-        (((self.out_ms - self.in_ms) as f64 / self.speed).round() as u64).max(1)
+        crate::warp::span(&self.look, self.in_ms, self.out_ms, self.speed)
     }
 }
 

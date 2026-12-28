@@ -7,6 +7,7 @@ import { isAudible, isVisible, layerEnd, layers, primaryAudible, primaryVisible 
 import { heardAt } from './listen'
 import { WINDOW } from './visualize'
 import { text, value, type Look } from './look'
+import { rateAt, sourceAt as itemTime } from './warp'
 import { toSequence } from './sequence'
 
 interface Need {
@@ -17,6 +18,9 @@ interface Need {
   start: number
   end: number
   from: number
+  to: number
+  /** How much later a mask file starts than its layer. */
+  late?: number
   speed: number
   gain: number
   fade: number
@@ -123,7 +127,7 @@ function needs(from: number, to: number): Need[] {
     const tail = next && text(next.look, 'trans') ? Math.min(value(next.look, 'transMs', 0), next.dur) : 0
     if (c.at + c.dur + tail <= from) continue
     out.push({
-      id: c.id, url: c.url, kind: c.kind, start: c.at, end: c.at + c.dur, from: c.from, speed: c.speed, gain: 1, fade: 0,
+      id: c.id, url: c.url, kind: c.kind, start: c.at, end: c.at + c.dur, from: c.from, to: c.to, speed: c.speed, gain: 1, fade: 0,
       look: c.look, picture: seen, primary: true, audible: c.kind === 'video' && from < c.at + c.dur && primaryAudible(layers, c.muted),
     })
   }
@@ -136,14 +140,14 @@ function needs(from: number, to: number): Need[] {
     if (!picture && !audible) continue
     out.push({
       id: t.id, file: item.file, url: '', kind: item.image ? 'image' : item.kind === 'audio' ? 'audio' : 'video', start: t.start, end: layerEnd(t),
-      from: t.from, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, picture, audible, primary: false,
+      from: t.from, to: t.to, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, picture, audible, primary: false,
     })
     // The mask of a layer plays along with it.
     const cut = picture && t.look?.s?.cut ? layers.library.get(t.look.s.cut) : undefined
     if (cut && !cut.image)
       out.push({
-        id: t.id + CUT, file: cut.file, url: '', kind: 'video', start: t.start, end: layerEnd(t), from: t.from - value(t.look, 'cutFrom', 0),
-        speed: t.speed ?? 1, gain: 0, fade: 0, picture, audible: false, primary: false,
+        id: t.id + CUT, file: cut.file, url: '', kind: 'video', start: t.start, end: layerEnd(t), from: t.from, to: t.to, late: value(t.look, 'cutFrom', 0),
+        speed: t.speed ?? 1, look: t.look, gain: 0, fade: 0, picture, audible: false, primary: false,
       })
   }
   return out
@@ -168,7 +172,7 @@ function player(n: Need, now: number) {
   p.used = now
   return p
 }
-const sourceAt = (n: Need, ms: number) => Math.max(0, n.from + (ms - n.start) * n.speed)
+const sourceAt = (n: Need, ms: number) => Math.max(0, itemTime(n, ms - n.start) - (n.late ?? 0))
 function seekTo(el: HTMLMediaElement, ms: number) {
   const s = ms / 1000
   // Land inside the frame: exact boundaries can round to the previous picture.
@@ -202,11 +206,12 @@ function follow(now: number, force: boolean) {
       if (active) ready = false
       continue
     }
-    let rate = Math.max(0.0625, Math.min(16, n.speed * Math.abs(speed)))
+    const pace = rateAt(n, position - n.start)
+    let rate = Math.max(0.0625, Math.min(16, pace * Math.abs(speed)))
     const leader = n.id.endsWith(CUT) ? players.get(n.id.slice(0, -CUT.length))?.el : undefined
     if (leader && playing && !leader.seeking && !el.seeking) {
       // Two videos drift apart by a few frames, which would show at the edge. Lean towards the picture it belongs to.
-      const off = el.currentTime - leader.currentTime + (all.find((x) => x.id + CUT === n.id)!.from - n.from) / 1000
+      const off = el.currentTime - leader.currentTime + (n.late ?? 0) / 1000
       rate *= 1 - Math.max(-0.3, Math.min(0.3, off * 6))
     }
     if (Math.abs(el.playbackRate - rate) > 0.004) el.playbackRate = rate
@@ -218,7 +223,7 @@ function follow(now: number, force: boolean) {
       if (el.paused && !ended && !el.error) void el.play().catch(() => {})
       if (n.primary && position < n.end && !el.seeking && !el.paused && !ended)
         // Steer the clock gently towards the picture that carries dialogue.
-        position += Math.max(-8, Math.min(8, (drift / n.speed) * 0.15))
+        position += Math.max(-8, Math.min(8, (drift / pace) * 0.15))
       if ((el.seeking || el.readyState < 3) && !ended && !el.error) ready = false
     } else {
       if (!el.paused) el.pause()

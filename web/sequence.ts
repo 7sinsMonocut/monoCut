@@ -1,6 +1,7 @@
 import type { SeqClip, Sequence } from './draw'
 import type { TextCue } from './project'
 import type { Look } from './look'
+import { spanOf } from './warp'
 
 export interface PlanClip {
   id: string
@@ -11,8 +12,8 @@ export interface PlanClip {
   speed?: number
   look?: Look | null
 }
-export const clipSpan = (c: Pick<PlanClip, 'start' | 'end' | 'speed'>) =>
-  Math.max(1, Math.round((c.end - c.start) / (c.speed ?? 1)))
+export const clipSpan = (c: Pick<PlanClip, 'start' | 'end' | 'speed' | 'look'>) =>
+  spanOf({ from: c.start, to: c.end, speed: c.speed, look: c.look })
 export function toSequence(plan: {
   urls: string[]
   kinds?: string[]

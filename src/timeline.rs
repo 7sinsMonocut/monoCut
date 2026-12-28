@@ -2,6 +2,7 @@
 //! Each clip owns the half-open interval [start, end) in its original file and
 //! occupies that interval divided by its speed on the timeline.
 use crate::project::{default_speed, fresh_id, is_normal_speed};
+use crate::warp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,11 +36,34 @@ impl Clip {
     }
     /// Length on the timeline.
     pub fn duration(&self) -> u64 {
-        (((self.end - self.start) as f64 / self.speed).round() as u64).max(1)
+        warp::span(&self.look, self.start, self.end, self.speed)
     }
     /// Source position after `offset` timeline milliseconds.
     pub fn source_at(&self, offset: u64) -> u64 {
-        (self.start + (offset as f64 * self.speed).round() as u64).min(self.end)
+        match warp::warp(&self.look, self.start, self.end, self.speed) {
+            Some(w) => (w.source(offset as f64).round() as u64).clamp(self.start, self.end),
+            None => (self.start + (offset as f64 * self.speed).round() as u64).min(self.end),
+        }
+    }
+    /// Timeline milliseconds from the start of the clip to a source position inside it.
+    pub fn time_of(&self, source: u64) -> f64 {
+        match warp::warp(&self.look, self.start, self.end, self.speed) {
+            Some(w) => w.time(source as f64),
+            None => (source as f64 - self.start as f64) / self.speed,
+        }
+    }
+    /// Timeline length of some of the material, also outside the clip.
+    fn length_of(&self, from: u64, to: u64) -> f64 {
+        if to <= from {
+            return 0.;
+        }
+        warp::warp(&self.look, from, to, self.speed)
+            .map_or((to - from) as f64 / self.speed, |w| w.time(to as f64))
+    }
+    /// The speed that gives this clip a new length.
+    pub fn speed_for(&self, length: u64) -> f64 {
+        let speed = (self.length_of(self.start, self.end) * self.speed / length.max(1) as f64).clamp(0.1, 16.);
+        (speed * 1000.).round() / 1000.
     }
 }
 
@@ -223,7 +247,7 @@ impl Track {
                 }
                 let at = self.source_time();
                 self.clips[i].speed = speed;
-                self.position = self.offset(i) + ((at - c.start) as f64 / speed).round() as u64;
+                self.position = self.offset(i) + self.clips[i].time_of(at).round() as u64;
                 self.position = self
                     .position
                     .min(self.offset(i + 1).saturating_sub(1));
@@ -259,22 +283,22 @@ impl Track {
             return;
         }
         let (a, b) = (self.clips[i].clone(), self.clips[i + 1].clone());
-        let lowest = -(((a.end - a.start - MIN_CLIP.min(a.end - a.start)) as f64 / a.speed) as i64)
-            .min((b.start as f64 / b.speed) as i64);
-        let highest = ((limit.saturating_sub(a.end) as f64 / a.speed) as i64)
-            .min(((b.end - b.start).saturating_sub(MIN_CLIP) as f64 / b.speed) as i64);
+        let keep = |c: &Clip| MIN_CLIP.min(c.end - c.start);
+        let lowest = -(a.length_of(a.start + keep(&a), a.end) as i64).min(b.length_of(0, b.start) as i64);
+        let highest = (a.length_of(a.end, limit) as i64).min(b.length_of(b.start, b.end - keep(&b)) as i64);
         let d = delta.clamp(lowest.min(0), highest.max(0)) as f64;
-        self.clips[i].end = (a.end as f64 + d * a.speed).round() as u64;
-        let speed = b.speed;
-        let start = b.start as f64;
-        self.clips[i + 1].start = (start + d * speed).round().max(0.) as u64;
+        self.clips[i].end = warp::along(&a.look, a.speed, a.end, d, a.start, limit.max(a.end)).round() as u64;
+        self.clips[i + 1].start = warp::along(&b.look, b.speed, b.start, d, 0, b.end).round().max(0.) as u64;
     }
 
     /// Show a different part of the source in the same place.
     pub fn slip(&mut self, i: usize, delta: i64, limit: u64) {
         if let Some(c) = self.clips.get_mut(i) {
             let d = ((delta as f64 * c.speed) as i64)
-                .clamp(-(c.start as i64), limit.saturating_sub(c.end) as i64);
+                .clamp(-(c.start as i64), limit.saturating_sub(c.end) as i64)
+                // A ramp stays in its place on the timeline, so it moves with the footage.
+                .max(warp::first(&c.look).map_or(i64::MIN, |t| -(t as i64)));
+            warp::shift(&mut c.look, d);
             c.start = c.start.saturating_add_signed(d);
             c.end = c.end.saturating_add_signed(d);
         }
@@ -317,6 +341,30 @@ mod tests {
         assert_eq!(t.selected, 1);
         t.seek(u64::MAX);
         assert_eq!(t.source_time(), 6000);
+    }
+
+    #[test]
+    fn a_ramp_survives_cuts_and_trims() {
+        let mut t = Track::default();
+        t.edit(Add(0, 10000)).unwrap();
+        t.edit(Trim(1000, 7000, 10000)).unwrap();
+        t.clips[0].look = serde_json::json!({"k": {"speed": [{"t": 2000, "v": 200}, {"t": 4000, "v": 40}, {"t": 6000, "v": 200}]}});
+        let (whole, frame) = (t.duration(), t.clips[0].source_at(2000));
+        t.seek(2000);
+        t.edit(Split).unwrap();
+        assert!(t.duration().abs_diff(whole) <= 1);
+        assert_eq!(t.clips[1].start, frame);
+        // Both sides of a rolled cut keep the total length.
+        t.roll(0, 300, 10000);
+        assert!(t.duration().abs_diff(whole) <= 2);
+        assert_ne!(t.clips[0].end, frame);
+        // Slipping shows other footage at the same speeds.
+        t.slip(1, -200, 10000);
+        assert!(t.duration().abs_diff(whole) <= 2);
+        // A new length keeps the shape of the ramp.
+        let c = &t.clips[1];
+        let half = Clip { speed: c.speed_for(c.duration() / 2), ..c.clone() };
+        assert!(half.duration().abs_diff(c.duration() / 2) <= 2);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { job, sheet } from './jobs'
 import { addFile, freeLane, isVideoLane, layers, layerSpan, type Layer } from './layers'
 import type { Look } from './look'
 import { putKey } from './look'
+import { sourceAt, timeOf } from './warp'
 import { frameOf, grab, sequence } from './monitor'
 import { palette } from './palette'
 import { remember } from './save'
@@ -28,6 +29,8 @@ export interface Context {
   height: number
   fps: number
   range: [number, number] | null
+  /** Timeline markers in ms. */
+  markers?: number[]
 }
 export type Pages = Map<string, { url: string; name: string; width: number; height: number }>
 type Handler = (c: Context, files: Map<string, File>, pages: Pages) => unknown
@@ -95,6 +98,7 @@ const handlers: Record<string, Handler> = {
     if (!layer) return
     Object.assign(layer, { from: clip.start, to: clip.end, link: clip.id, sync: true, ...(speed !== 1 ? { speed } : {}) })
     layer.lane = 0
+    if (clip.look?.k?.speed) layer.look = { k: { speed: structuredClone(clip.look.k.speed) } }
     layers.tracks.pop()
     layer.lane = freeLane(layers, true, layer.start, layer.start + layerSpan(layer))
     layers.tracks.push(layer)
@@ -238,11 +242,11 @@ async function duck(c: Context, files: Map<string, File>) {
   const music = soundLayer()
   if (!music) throw Error('Add music to an audio track first.')
   const seq = sequence()
-  const speech: { file: File; from: number; to: number; at: number; speed: number }[] = []
-  for (const clip of seq.clips) if (clip.kind === 'video' && !clip.muted && files.has(clip.url)) speech.push({ file: files.get(clip.url)!, from: clip.from, to: clip.to, at: clip.at, speed: clip.speed })
+  const speech: { file: File; from: number; to: number; at: number; speed: number; look?: Look | null }[] = []
+  for (const clip of seq.clips) if (clip.kind === 'video' && !clip.muted && files.has(clip.url)) speech.push({ file: files.get(clip.url)!, from: clip.from, to: clip.to, at: clip.at, speed: clip.speed, look: clip.look })
   for (const t of layers.tracks) {
     const item = layers.library.get(t.assetId)
-    if (t !== music && !t.muted && !t.panel && item?.kind === 'audio') speech.push({ file: item.file, from: t.from, to: t.to, at: t.start, speed: t.speed ?? 1 })
+    if (t !== music && !t.muted && !t.panel && item?.kind === 'audio') speech.push({ file: item.file, from: t.from, to: t.to, at: t.start, speed: t.speed ?? 1, look: t.look })
   }
   const spans = await job('Finding speech…', async (j) => {
     const out: [number, number][] = []
@@ -256,7 +260,7 @@ async function duck(c: Context, files: Map<string, File>) {
         continue
       }
       let from = 0
-      const add = (a: number, b: number) => b - a > 150 && out.push([s.at + a / s.speed, s.at + b / s.speed])
+      const add = (a: number, b: number) => b - a > 150 && out.push([s.at + timeOf(s, s.from + a), s.at + timeOf(s, s.from + b)])
       for (const [a, b] of silences(list, HOP, { threshold: -42, min: 450, pad: 0 })) {
         add(from, a)
         from = b
@@ -274,11 +278,10 @@ async function duck(c: Context, files: Map<string, File>) {
     else joined.push([a, b])
   }
   const full = music.gain * 100,
-    low = Math.max(1, full * 0.22),
-    sp = music.speed ?? 1
+    low = Math.max(1, full * 0.22)
   const look = structuredClone(music.look ?? {}) as Look
   if (look.k) delete look.k.volume
-  const at = (ms: number) => music.from + (ms - music.start) * sp
+  const at = (ms: number) => sourceAt(music, ms - music.start)
   for (const [a, b] of joined) {
     if (b < music.start || a > music.start + layerSpan(music)) continue
     for (const [ms, v] of [[a - 350, full], [a, low], [b, low], [b + 600, full]]) putKey(look, 'volume', Math.max(music.from, at(ms)), v, 'smooth')

@@ -101,6 +101,7 @@ export const PROPS: Record<string, Prop> = {
   inner: prop('shape', 'Inner radius', 45, 1, 100, 1, '%'),
   angle: prop('shape', 'Gradient angle', 90, -360, 360, 1, '°'),
   draw: prop('shape', 'Draw progress', 100, 0, 100, 1, '%'),
+  speed: prop('time', 'Speed ramp', 100, 10, 800, 1, '%'),
   volume: prop('audio', 'Volume', 100, 0, 400, 1, '%'),
   pan: prop('audio', 'Pan', 0, -100, 100),
   fadeIn: prop('fade', 'Fade in', 0, 0, 60000, 50, 'ms'),

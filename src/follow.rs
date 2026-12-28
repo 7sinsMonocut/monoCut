@@ -19,6 +19,9 @@ pub struct Attached {
     pub speed: f64,
     #[serde(default)]
     pub link: Option<String>,
+    /// Keyframes of its speed, or null.
+    #[serde(default)]
+    pub ramp: serde_json::Value,
     /// Detached sound copies every trim of its picture.
     #[serde(default)]
     pub sync: bool,
@@ -42,7 +45,7 @@ impl<'a> TimeMap<'a> {
     pub fn time(&self, time: u64) -> Option<u64> {
         let (start, clip) = starts(self.old).find(|(s, c)| time >= *s && time < s + c.duration())?;
         let source = clip.source_at(time - start);
-        let place = |(s, c): (u64, &Clip)| s + ((source - c.start) as f64 / c.speed).round() as u64;
+        let place = |(s, c): (u64, &Clip)| s + c.time_of(source).round() as u64;
         let holds = |c: &Clip| c.source == clip.source && c.start <= source && source < c.end;
         starts(self.new)
             .find(|(_, c)| c.id == clip.id && holds(c))
@@ -86,6 +89,7 @@ impl<'a> TimeMap<'a> {
                 next.from = c.start;
                 next.to = c.end;
                 next.speed = c.speed;
+                next.ramp = c.look["k"]["speed"].clone();
             } else if let (Some((new, _)), Some((old, _))) =
                 (now, starts(self.old).find(|(_, c)| &c.id == link))
             {
@@ -116,6 +120,7 @@ mod tests {
             from: 0,
             to: 1000,
             speed: 1.,
+            ramp: serde_json::Value::Null,
             link: link.map(Into::into),
             sync,
         }

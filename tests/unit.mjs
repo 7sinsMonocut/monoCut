@@ -2,7 +2,27 @@
 import assert from 'node:assert/strict'
 import { Loudness, silences, beats, sceneCuts } from '../web/dsp.ts'
 import { framePanel } from '../web/framing.ts'
+import { runnerImport } from 'vite'
+const load = async (path) => (await runnerImport(path, { logLevel: 'error', configFile: false })).module
+const { spanOf, Warp } = await load('./web/warp.ts')
+const { pulses, RAMPS, shaped } = await load('./web/shapes.ts')
 const rate = 48000
+{
+  // The same numbers as in src/warp.rs.
+  const hero = { k: { speed: [{ t: 1000, v: 300, e: 'smooth' }, { t: 2500, v: 30, e: 'out' }, { t: 4000, v: 250 }] } }
+  assert.equal(spanOf({ from: 500, to: 5500, look: hero }), 3280)
+  assert.equal(spanOf({ from: 500, to: 5500, speed: 1.5, look: hero }), 2186)
+  assert.equal(spanOf({ from: 0, to: 4000, look: { v: { speed: 50 } } }), 8000)
+  assert.equal(spanOf({ from: 0, to: 4000, speed: 2 }), 2000)
+  // Ready-made ramps keep the length, and marks keep their frame.
+  for (const [name, , shape] of RAMPS) {
+    const w = new Warp(shaped(shape, 1000, 7000), 1000, 7000, 1)
+    assert.ok(Math.abs(w.length - 6000) < 3, `${name}: ${w.length}`)
+  }
+  const w = new Warp(pulses([2000, 2500, 3300], 1000, 5000, 260), 1000, 5000, 1)
+  for (const mark of [2000, 2500, 3300, 5000]) assert.ok(Math.abs(w.time(mark) - (mark - 1000)) < 3, `mark ${mark}: ${w.time(mark)}`)
+  assert.ok(w.rate(1010) > 2 && w.rate(1350) < 0.9, 'fast at a mark, slow after it')
+}
 {
   // Shown size in pixels on a 1920x1080 frame.
   const shown = (w, h) => (framePanel(w, h, 1920, 1080).scale / 100) * Math.min(1920 / w, 1080 / h)

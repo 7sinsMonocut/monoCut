@@ -666,6 +666,7 @@ impl App {
             "sourceKind": source.map(|s| &s.kind),
             "width": width, "height": height, "fps": self.settings.effective().fps,
             "mbps": self.settings.effective().mbps, "range": self.range_ms(),
+            "markers": self.markers.iter().map(|m| m.at_ms).collect::<Vec<_>>(),
         })
         .to_string()
     }

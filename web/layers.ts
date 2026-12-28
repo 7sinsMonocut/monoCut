@@ -3,6 +3,7 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
 import { luts, type Lut } from './fx'
 import { validateLook, value, type Look } from './look'
+import { spanOf } from './warp'
 
 export type Kind = 'audio' | 'overlay' | 'font'
 export interface TrackFlags {
@@ -40,7 +41,7 @@ export interface Layer {
 export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
-export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed'>) => Math.max(1, Math.round((t.to - t.from) / (t.speed ?? 1)))
+export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed' | 'look'>) => spanOf(t)
 export const layerEnd = (t: Layer) => t.start + layerSpan(t)
 export interface ColorGrade {
   brightness: number

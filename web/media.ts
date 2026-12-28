@@ -42,7 +42,8 @@ import {
   type Layers,
 } from './layers'
 import { encode, exportNote } from './export'
-import type { Look } from './look'
+import type { Key, Look } from './look'
+import { sourceAt, timeOf } from './warp'
 import type { Project } from './project'
 let chapterJob: AbortController | undefined
 
@@ -290,7 +291,7 @@ function layerOp(op: string, id: string, json: string): string {
     return JSON.stringify(
       layers.tracks
         .filter((t) => !t.panel && !t.locked)
-        .map((t) => ({ id: t.id, start: t.start, from: t.from, to: t.to, speed: t.speed ?? 1, link: t.link ?? null, sync: !!t.sync })),
+        .map((t) => ({ id: t.id, start: t.start, from: t.from, to: t.to, speed: t.speed ?? 1, ramp: t.look?.k?.speed ?? null, link: t.link ?? null, sync: !!t.sync })),
     )
   if (op === 'paste') {
     if (!json) return ''
@@ -311,18 +312,21 @@ function layerOp(op: string, id: string, json: string): string {
     for (const other of layers.tracks) if (other.look?.s?.parent === id) delete other.look.s.parent
   }
   if (op === 'patch') {
-    const patch = JSON.parse(json) as Partial<Layer> & { look?: Look | null }
+    const { ramp, ...patch } = JSON.parse(json) as Partial<Layer> & { look?: Look | null; ramp?: Key[] | null }
     // Dragging a linked layer by hand gives it its own place.
     if (t.sync && ('from' in patch || 'to' in patch)) t.sync = false
     Object.assign(t, patch)
     if (patch.look === null) delete t.look
+    // Detached sound follows the speed ramp of its picture.
+    if (ramp) ((t.look ??= {}).k ??= {}).speed = ramp
+    else if (ramp === null) delete t.look?.k?.speed
     // Rust writes a missing link as null, which a saved project must not hold.
     if (!t.link) delete t.link
   }
   if (op === 'split') {
     const at = Number(json)
     if (t.locked || at < t.start + 50 || at > layerEnd(t) - 50) return ''
-    const cut = Math.round(t.from + (at - t.start) * (t.speed ?? 1))
+    const cut = Math.round(sourceAt(t, at - t.start))
     const right: Layer = { ...structuredClone(t), id: crypto.randomUUID(), start: at, from: cut }
     t.to = cut
     for (const [side, name] of [[t, 'fadeOut'], [right, 'fadeIn']] as const) if (side.look?.v) delete side.look.v[name]
@@ -353,7 +357,7 @@ export const media = {
       .filter((t) => !t.panel)
       .map((t) => {
         const meta = layers.library.get(t.assetId)
-        const keys = new Set(Object.values(t.look?.k ?? {}).flatMap((list) => list.map((k) => Math.round((k.t - t.from) / (t.speed ?? 1)))))
+        const keys = new Set(Object.values(t.look?.k ?? {}).flatMap((list) => list.map((k) => Math.round(timeOf(t, k.t)))))
         return {
           id: t.id,
           name: t.name || meta?.file.name || SHAPE_NAMES[t.gen ?? ''] || 'Layer',
@@ -367,6 +371,7 @@ export const media = {
           to: t.to,
           limit: meta?.duration ?? STILL_MS,
           speed: t.speed ?? 1,
+          ramp: t.look?.k?.speed ?? null,
           lane: t.lane ?? 0,
           still: !!t.gen || !!meta?.image,
           muted: !!t.muted,

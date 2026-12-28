@@ -6,6 +6,9 @@ import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
 import { layers, layerSpan, type Layer, type Layers } from './layers'
 import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type Ease } from './look'
+import { strength, useRamp } from './ramp'
+import { RAMPS } from './shapes'
+import { sourceAt, timeOf } from './warp'
 import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
 import { ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
@@ -334,8 +337,8 @@ function easing() {
     const times = [...new Set(Object.values(t.look?.k ?? {}).flatMap((k) => k.map((x) => x.t)))].sort((a, b) => a - b)
     const next = way > 0 ? times.find((x) => x > t.time + 8) : times.filter((x) => x < t.time - 8).pop()
     if (next === undefined) return
-    if (t instanceof ClipTarget) emit('seek', t.clip.at + (next - t.clip.from) / t.clip.speed + 1)
-    else if (t instanceof LayerTarget) emit('seek', t.layer.start + (next - t.layer.from) / (t.layer.speed ?? 1) + 1)
+    if (t instanceof ClipTarget) emit('seek', t.clip.at + timeOf(t.clip, next) + 1)
+    else if (t instanceof LayerTarget) emit('seek', t.layer.start + timeOf(t.layer, next) + 1)
     else if (t instanceof CueTarget) emit('seek', t.cue.startMs + next)
   }
   const tools = line(press('Previous key', () => step(-1)), press('Next key', () => step(1)), press('Remove all keys', () => target().change((look) => {
@@ -463,7 +466,7 @@ function clipPanel(t: ClipTarget) {
     line(
       box('In', 'In seconds', () => clip().from / 1000, (v) => trim(v * 1000, clip().to)),
       box('Out', 'Out seconds', () => clip().to / 1000, (v) => trim(clip().from, v * 1000)),
-      box('Length', 'Length seconds', () => clip().dur / 1000, (v) => trim(clip().from, clip().from + v * 1000 * clip().speed)),
+      box('Length', 'Length seconds', () => clip().dur / 1000, (v) => trim(clip().from, sourceAt(clip(), v * 1000))),
     ),
     speed(() => clip().speed, (v) => emit('clip', { id: clip().id, speed: v, tag: clip().id + 'speed' })),
     t.clip.kind === 'video' && line(press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
@@ -471,6 +474,7 @@ function clipPanel(t: ClipTarget) {
   root!.append(easing())
   root!.append(beat())
   transform()
+  if (t.clip.kind === 'video') ramps()
   section(
     'Transition in', [...group('transition'), 'trans'],
     style('Style', 'trans', TRANSITIONS), prop('transMs', 'Length', [100, 3000]),
@@ -492,6 +496,18 @@ function speed(get: () => number, set: (v: number) => void) {
   wrap.append(line(box('Speed', 'Speed', get, (v) => set(Math.max(0.1, Math.min(16, v))), 0.05, 2), chips), tick('Keep the pitch', () => target().text('pitch') !== 'shift', (v) => target().setText('pitch', v ? '' : 'shift')))
   return wrap
 }
+/** Speed that changes inside a clip. */
+function ramps() {
+  const chips = el('div', '', 'seg wrap')
+  for (const [name, title] of RAMPS) chips.append(press(name, () => useRamp(name), title))
+  section(
+    'Speed ramp', ['speed'],
+    chips,
+    prop('speed', 'Speed here', [10, 400]),
+    line(press('On the markers', () => emit('cmd', 'ramp-beat'), 'A burst of speed at every marker and slow motion between them'), box('Burst %', 'Burst strength', strength.get, (v) => strength.set(Math.max(120, Math.min(600, v))), 10, 0)),
+    el('small', 'A ready-made ramp keeps the length of the clip. A keyframe here changes the length.'),
+  )
+}
 function layerPanel(t: LayerTarget) {
   const layer = () => (target() instanceof LayerTarget ? (target() as LayerTarget).layer : t.layer)
   const patch = (f: Partial<Layer>, tag = '') => (target() as LayerTarget).patch(f, tag)
@@ -502,13 +518,14 @@ function layerPanel(t: LayerTarget) {
     'Time', [],
     line(
       box('Start', 'Start seconds', () => layer().start / 1000, (v) => patch({ start: Math.max(0, Math.round(v * 1000)) })),
-      box('Length', 'Length seconds', () => layerSpan(layer()) / 1000, (v) => patch({ to: Math.min(item?.duration ?? 3600000, Math.max(layer().from + 100, Math.round(layer().from + v * 1000 * (layer().speed ?? 1)))) })),
+      box('Length', 'Length seconds', () => layerSpan(layer()) / 1000, (v) => patch({ to: Math.min(item?.duration ?? 3600000, Math.max(layer().from + 100, Math.round(sourceAt(layer(), v * 1000)))) })),
       still ? el('span') : box('In', 'In seconds', () => layer().from / 1000, (v) => patch({ from: Math.max(0, Math.min(layer().to - 100, Math.round(v * 1000))) })),
     ),
     !still && speed(() => layer().speed ?? 1, (v) => patch({ speed: Math.round(v * 1000) / 1000 }, 'speed')),
     line(tick('Mute', () => !!layer().muted, (v) => patch({ muted: v })), tick('Hide', () => !!layer().hidden, (v) => patch({ hidden: v })), tick('Lock', () => layer().locked, (v) => patch({ locked: v }))),
     t.layer.sync && press('Unlink from its clip', () => patch({ link: undefined, sync: undefined })),
   )
+  if (!still) ramps()
   root!.append(easing())
   if (audio) {
     sound()

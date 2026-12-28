@@ -389,7 +389,7 @@ impl App {
                     {&s.name}
                 </span>
                 {for keys.into_iter().filter(|t| *t >= c.start && *t <= c.end).map(|t| html!{
-                    <i class="key-dot" style={format!("left:{:.1}px",px(t - c.start) / c.speed)}/>
+                    <i class="key-dot" style={format!("left:{:.1}px",px(c.time_of(t).max(0.) as u64))}/>
                 })}
                 <span class="trim-handle trim-out" role="slider" aria-label={format!("Trim end of {}",s.name)} onpointerdown={grab(ctx,self.tool,target,DragMode::Out,true)}/>
             </button>}

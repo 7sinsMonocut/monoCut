@@ -5,6 +5,7 @@ use crate::{
     project::{fresh_id, TextCue, TimelineMarker},
     settings::Settings,
     timeline::{Clip, Edit, MIN_CLIP},
+    warp,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -26,6 +27,8 @@ pub struct LayerItem {
     pub to: u64,
     pub limit: u64,
     pub speed: f64,
+    /// Keyframes of its speed, or null.
+    pub ramp: serde_json::Value,
     pub lane: i64,
     pub still: bool,
     pub muted: bool,
@@ -70,8 +73,8 @@ fn labelled(mut look: Value, owner: &Value) -> Value {
 }
 
 /// Speed that fits a piece of the source into a length on the timeline.
-fn stretched(source: u64, length: u64) -> f64 {
-    let speed = (source as f64 / length as f64).clamp(0.1, 16.);
+fn stretched(source: f64, length: u64) -> f64 {
+    let speed = (source / length as f64).clamp(0.1, 16.);
     (speed * 1000.).round() / 1000.
 }
 
@@ -392,17 +395,18 @@ impl App {
     /// Put one edge of a layer at a timeline position.
     fn trim_layer(&self, item: &LayerItem, mode: DragMode, at: u64) {
         let speed = if item.speed > 0. { item.speed } else { 1. };
+        let look = json!({"k": {"speed": item.ramp}});
         if mode == DragMode::In {
             // Media cannot start before its first frame; stills can grow freely.
             let earliest = if item.still {
                 0
             } else {
-                item.start
-                    .saturating_sub((item.from as f64 / speed).floor() as u64)
+                let before = warp::warp(&look, 0, item.from.max(1), speed).map_or(item.from as f64 / speed, |w| w.time(item.from as f64));
+                item.start.saturating_sub(before.floor() as u64)
             };
             let start = at.clamp(earliest, item.end.saturating_sub(MIN_CLIP).max(earliest));
-            let moved = (start as f64 - item.start as f64) * speed;
-            let from = item.from as f64 + moved;
+            let moved = start as f64 - item.start as f64;
+            let from = warp::along(&look, speed, item.from, moved, 0, item.to);
             let extra = (-from).max(0.);
             self.patch(
                 &item.id,
@@ -411,7 +415,7 @@ impl App {
             );
         } else {
             let end = at.max(item.start + MIN_CLIP);
-            let to = item.from as f64 + (end - item.start) as f64 * speed;
+            let to = warp::along(&look, speed, item.from, (end - item.start) as f64, item.from, item.limit.max(item.to));
             self.patch(
                 &item.id,
                 json!({"to": (to.round() as u64).min(item.limit.max(item.from + 1))}),
@@ -842,12 +846,12 @@ impl App {
                     } else if drag.mode == DragMode::Stretch && !item.still {
                         // The other end stays put, so the length sets the speed.
                         let end = self.snap_to(moved(item.end), &points).max(item.start + 1);
-                        let speed = stretched(item.to - item.from, end - item.start);
+                        let speed = stretched((item.end - item.start) as f64 * item.speed, end - item.start);
                         self.patch(&item.id, json!({ "speed": speed }));
                     } else if drag.mode == DragMode::StretchIn && !item.still {
                         let start = self.snap_to(moved(item.start), &points).min(item.end - 1);
-                        let speed = stretched(item.to - item.from, item.end - start);
-                        let length = ((item.to - item.from) as f64 / speed).round() as u64;
+                        let speed = stretched((item.end - item.start) as f64 * item.speed, item.end - start);
+                        let length = ((item.end - item.start) as f64 * item.speed / speed).round() as u64;
                         self.patch(&item.id, json!({"speed": speed, "start": item.end.saturating_sub(length)}));
                     } else {
                         let edge = if drag.mode == DragMode::In {
@@ -925,12 +929,12 @@ impl App {
                 let start = track.offset(i);
                 let end = (start + c.duration()) as f64 + delta;
                 let end = self.snap_to(end.round().max(0.) as u64, &self.still_points());
-                track.clips[i].speed = stretched(c.end - c.start, end.saturating_sub(start).max(1));
+                track.clips[i].speed = c.speed_for(end.saturating_sub(start));
                 track.position = (start + track.clips[i].duration()).saturating_sub(1);
             }
             DragMode::StretchIn => {
                 let length = (c.duration() as f64 - delta).round().max(1.) as u64;
-                track.clips[i].speed = stretched(c.end - c.start, length);
+                track.clips[i].speed = c.speed_for(length);
                 track.position = track.offset(i);
             }
             DragMode::Push => return,
@@ -943,14 +947,15 @@ impl App {
                 };
                 let points = self.still_points();
                 let raw = (edge as f64 + delta).round().max(0.) as u64;
-                let by = (self.snap_to(raw, &points) as f64 - edge as f64) * c.speed;
+                let by = self.snap_to(raw, &points) as f64 - edge as f64;
+                let along = |source, low, high| warp::along(&c.look, c.speed, source, by, low, high);
                 let short = (MIN_CLIP as f64).min((c.end - c.start) as f64);
                 let clip = &mut track.clips[i];
                 if drag.mode == DragMode::In {
-                    clip.start = (c.start as f64 + by).clamp(0., c.end as f64 - short) as u64;
+                    clip.start = along(c.start, 0, c.end).clamp(0., c.end as f64 - short) as u64;
                     track.position = start;
                 } else {
-                    clip.end = (c.end as f64 + by)
+                    clip.end = along(c.end, c.start, limit.max(c.end))
                         .clamp(c.start as f64 + short, limit.max(c.end) as f64)
                         as u64;
                     track.position = (start + track.clips[i].duration()).saturating_sub(1);
@@ -1083,7 +1088,14 @@ impl App {
                         clip.muted = muted;
                     }
                     if let Some(look) = p.look {
-                        clip.look = plain(look);
+                        // While a ramp changes, the playhead stays on the same frame.
+                        let shown = (i == self.track.selected).then(|| self.track.source_time());
+                        self.track.clips[i].look = plain(look);
+                        let clip = &self.track.clips[i];
+                        if let Some(shown) = shown.filter(|t| clip.look["k"]["speed"].is_array() && *t >= clip.start && *t < clip.end) {
+                            let at = (clip.time_of(shown).round() as u64).min(clip.duration() - 1);
+                            self.track.position = self.track.offset(i) + at;
+                        }
                     }
                     self.go(self.track.position);
                     self.send();

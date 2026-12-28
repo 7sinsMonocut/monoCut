@@ -6,8 +6,9 @@ import { rate } from './audio'
 import { emit, toast } from './bus'
 import { button, check, el, slide } from './controls'
 import { job, sheet } from './jobs'
-import { layers } from './layers'
+import { layers, layerSpan } from './layers'
 import { PROPS, type Key, type Look } from './look'
+import { sourceAt } from './warp'
 import { sequence } from './monitor'
 import { ClipTarget, CueTarget, LayerTarget, target } from './target'
 
@@ -196,11 +197,11 @@ async function dialog(_: Context) {
     // Song time to the item's own clock.
     const start = t instanceof ClipTarget ? t.clip.at : t instanceof LayerTarget ? t.layer.start : t instanceof CueTarget ? t.cue.startMs : 0,
       from = t instanceof ClipTarget ? t.clip.from : t instanceof LayerTarget ? t.layer.from : 0,
-      pace = t instanceof ClipTarget ? t.clip.speed : t instanceof LayerTarget ? (t.layer.speed ?? 1) : 1,
-      length = t instanceof ClipTarget ? t.clip.dur : t instanceof LayerTarget ? (t.layer.to - t.layer.from) / pace : t instanceof CueTarget ? t.cue.endMs - t.cue.startMs : sequence().total
+      item = t instanceof ClipTarget ? t.clip : t instanceof LayerTarget ? t.layer : undefined,
+      length = t instanceof ClipTarget ? t.clip.dur : t instanceof LayerTarget ? layerSpan(t.layer) : t instanceof CueTarget ? t.cue.endMs - t.cue.startMs : sequence().total
     const own = (keys: Key[]) => {
       const seen = new Set<number>()
-      return part(keys, start - song!.start, start - song!.start + length).map((k) => ({ ...k, t: Math.round(from + k.t * pace) })).filter((k) => !seen.has(k.t) && seen.add(k.t))
+      return part(keys, start - song!.start, start - song!.start + length).map((k) => ({ ...k, t: Math.round(item ? sourceAt(item, k.t) : k.t) })).filter((k) => !seen.has(k.t) && seen.add(k.t))
     }
     const base = { x: t.get('x'), y: t.get('y'), scale: t.get('scale') }
     t.change((look: Look) => {
