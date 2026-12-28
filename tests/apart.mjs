@@ -79,6 +79,8 @@ try {
     await t.click('Remove it')
     await page.getByText('Finding the subject').waitFor()
     await page.locator('dialog').first().waitFor({ state: 'detached' })
+    // The layer follows once its pictures are read.
+    await page.locator('.mt-bar', { hasText: 'Subject' }).first().waitFor()
     assert.equal(await page.locator('.mt-bar', { hasText: 'Subject' }).count(), 1)
     await t.seek(1000)
     await page.waitForTimeout(500)
