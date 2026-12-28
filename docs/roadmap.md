@@ -26,7 +26,7 @@ Models that make moving pictures need far more graphics memory and time than mos
 
 ## Release gates
 
-- Recheck public visibility of the account, repository, releases and GitHub Pages from signed-out sessions. The owner account can see releases but public requests returned 404.
+- Check the repository, the website and every download of a release from a signed-out session. For the 0.8.0 preview all of them worked.
 - Exercise installation and editing on each OS. Apple signing and distribution require a Mac and signing credentials.
 - Compare output and memory use on older physical devices. Keep unverified builds labeled as previews.
 
