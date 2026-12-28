@@ -120,6 +120,8 @@
 .wipe img { width:100%; height:100%; clip-path:inset(0 calc(100% - var(--wipe)) 0 0) }
 .wipe i { position:absolute; top:0; bottom:0; left:calc(var(--wipe) - 6px); width:12px; pointer-events:auto; touch-action:none; cursor:ew-resize; background:linear-gradient(#fff,#fff) 50%/2px 100% no-repeat }
 [data-space=effects] .work { grid-template-columns:var(--left,clamp(280px,23vw,360px)) 4px minmax(0,1fr) 4px var(--right,clamp(320px,26vw,420px)) }
+[data-space="3d"] .work { grid-template-columns:var(--left,clamp(230px,19vw,300px)) 4px minmax(0,1fr) 4px var(--right,clamp(280px,21vw,340px)) }
+[data-space="3d"] .mt-wrap { max-height:var(--bottom,24dvh) }
 [data-space=audio] .mt-wrap { max-height:var(--bottom,52dvh); height:var(--bottom,52dvh) }
 [data-space=text] .work { grid-template-columns:var(--left,clamp(300px,26vw,400px)) 4px minmax(0,1fr) 4px var(--right,clamp(290px,23vw,360px)) }
 [data-space=review] .work { grid-template-columns:minmax(0,1fr) }
@@ -170,6 +172,23 @@
 #monitor { position:absolute; inset:0; width:100%; height:100%; object-fit:contain }
 #gizmo { position:absolute; inset:0; touch-action:none }
 #gizmo svg { width:100%; height:100%; display:block; overflow:visible }
+#gizmo .space .frame { opacity:.55 }
+#gizmo .space { --x:#ff5f6b; --y:#7ed957; --z:#5b9dff }
+#gizmo .space .axis { fill:none; stroke-width:2.5; pointer-events:none }
+#gizmo .space .axis.x { stroke:var(--x) }
+#gizmo .space .axis.y { stroke:var(--y) }
+#gizmo .space .axis.z { stroke:var(--z) }
+#gizmo .space .tip { pointer-events:none }
+#gizmo .space .tip.x { fill:var(--x) }
+#gizmo .space .tip.y { fill:var(--y) }
+#gizmo .space .tip.z { fill:var(--z) }
+#gizmo .space .grab { fill:none; stroke:transparent; stroke-width:16; stroke-linecap:round; pointer-events:stroke; cursor:grab }
+.space-bar { position:absolute; z-index:2; left:8px; top:8px; right:8px; display:flex; flex-wrap:wrap; align-items:center; gap:3px; pointer-events:none }
+.space-bar > * { pointer-events:auto }
+.space-bar button { min-height:26px; padding:3px 9px; font-size:12px; background:color-mix(in srgb,var(--panel) 88%,transparent) }
+.space-bar button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
+.space-bar i { width:8px }
+.space-bar small { flex-basis:100%; padding:3px 8px; border-radius:4px; background:color-mix(in srgb,var(--panel) 88%,transparent); width:max-content; max-width:100%; flex-grow:0 }
 #gizmo.drawing { cursor:crosshair }
 .frame { fill:none; stroke:var(--play); stroke-width:1.5; filter:drop-shadow(0 0 1px #000) }
 .quiet .frame { opacity:.28 }

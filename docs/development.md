@@ -20,6 +20,9 @@
 | `web/compose.ts`, `web/hear.ts` | Song maker window (`REMAKES` lists the styles) and listening for words |
 | `web/nodes.ts`, `web/gradefx.ts` | Grade settings inside a look, and the shaders that draw them |
 | `web/grade.ts`, `web/stills.ts`, `web/match.ts` | Color page, gallery, automatic balance and matching |
+| `web/space.ts` | Places, parents and the 3D camera as plain maths. One unit is a hundredth of the frame height |
+| `web/scene.ts`, `web/solids.ts`, `web/trace.ts`, `web/models.ts` | The 3D renderer (three.js), its objects, letters from any font and 3D files |
+| `web/workshop.ts`, `web/shelf3d.ts`, `web/inspector3d.ts` | Free view, handles and keys, the 3D library and the 3D settings |
 | `src/warp.rs`, `web/warp.ts`, `web/shapes.ts` | Speed ramps. Both languages compute the same lengths; the unit tests share their numbers |
 | `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |

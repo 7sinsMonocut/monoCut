@@ -6,6 +6,7 @@ import { captionsVisible, layers, type Layer } from './layers'
 import { frameOf, isPlaying, monitorTime, onFrame, sequence } from './monitor'
 import { ClipTarget, choose, CueTarget, LayerTarget, onSelection, selection, target, type Target } from './target'
 import { textBox } from './text'
+import { drawHandles, handleKey, hit, is3d, isFree, press3d, setStage } from './workshop'
 
 type Box = { cx: number; cy: number; w: number; h: number; rotation: number }
 const NS = 'http://www.w3.org/2000/svg'
@@ -29,6 +30,8 @@ export function view() {
 export function boxOf(t: Target): Box | undefined {
   const seq = sequence(),
     ms = monitorTime()
+  // What stands in space has its own handles.
+  if (is3d(t)) return
   if (t instanceof ClipTarget) {
     const c = t.clip
     if (ms < c.at || ms >= c.at + c.dur) return
@@ -37,7 +40,7 @@ export function boxOf(t: Target): Box | undefined {
   }
   if (t instanceof LayerTarget) {
     const l = t.layer
-    if (l.gen === 'adjust' || !drawOrder(layers, ms).includes(l)) return
+    if (['adjust', 'camera', 'light'].includes(l.gen ?? '') || !drawOrder(layers, ms).includes(l)) return
     const frame = l.gen ? undefined : frameOf(l.id)
     if (!l.gen && !frame) return
     const box = maths.layerBox(layers, l, ms, frame, seq.width, seq.height)
@@ -70,17 +73,20 @@ function pick(x: number, y: number, slack: number): Target | undefined {
     if (inside(boxOf(t), x, y, slack)) return t
   }
   const i = findClip(seq.clips, ms)
-  if (i >= 0) return new ClipTarget(seq.clips[i])
+  const clip = i >= 0 ? new ClipTarget(seq.clips[i]) : undefined
+  if (clip && !is3d(clip)) return clip
 }
 let drawn = ''
 export function drawGizmo() {
   if (!root?.isConnected) return
   const v = view()
   const t = selection.kind ? target() : undefined
-  const box = t && !isPlaying() && !tool ? boxOf(t) : undefined
+  setStage(v)
+  const deep = t && !isPlaying() && !tool && is3d(t) ? handleKey(t) : undefined
+  const box = t && !isPlaying() && !tool && !isFree() ? boxOf(t) : undefined
   // A clip that simply fills the frame needs no outline until it is moved.
   const quiet = t instanceof ClipTarget && box && !t.look
-  const key = JSON.stringify([v.x, v.y, v.k, box, quiet, tool?.hint, points, guides])
+  const key = JSON.stringify([v.x, v.y, v.k, box, quiet, tool?.hint, points, guides, deep])
   if (key === drawn) return
   drawn = key
   svg.replaceChildren()
@@ -90,6 +96,7 @@ export function drawGizmo() {
     svg.append(node('polyline', { points: at.map((p) => p.join()).join(' '), class: 'pen' }))
     for (const [x, y] of at) svg.append(node('circle', { cx: x, cy: y, r: 4, class: 'handle' }))
   }
+  if (deep) return drawHandles(svg, t!)
   if (!box) return
   const g = node('g', { transform: `translate(${v.x + box.cx * v.k} ${v.y + box.cy * v.k}) rotate(${box.rotation})`, class: quiet ? 'quiet' : '' })
   const w = box.w * v.k,
@@ -127,9 +134,25 @@ onFrame(() => drawGizmo())
 // A paused preview draws no new frame, but the outline still has to move to the new selection.
 onSelection.add(() => drawGizmo())
 
+/** How far up an item is drawn. */
+const height = (t: Target) => (t instanceof CueTarget ? 1e9 : t instanceof LayerTarget ? (t.layer.lane ?? 0) * 1e5 + layers.tracks.indexOf(t.layer) : -1)
+/** Whether a flat item covers what stands in space at this point. */
+function covered(e: PointerEvent) {
+  const v = view(),
+    [x, y] = [(e.clientX - v.left) / v.k, (e.clientY - v.top) / v.k]
+  if ((e.target as Element).hasAttribute('data-grip')) return true
+  if (isFree() || e.button || e.altKey || (e.target as Element).hasAttribute('data-axis')) return false
+  const flat = pick(x, y, 4 / v.k)
+  if (!flat) return false
+  if (flat.id === selection.id) return true
+  const deep = hit(e.clientX - v.left + v.x, e.clientY - v.top + v.y, 4)
+  return !deep || height(flat) > height(deep)
+}
 function press(e: PointerEvent) {
-  if (e.button) return
   const v = view()
+  setStage(v)
+  if (!tool && !covered(e) && press3d(e)) return
+  if (e.button) return
   const at = (p: PointerEvent): [number, number] => [(p.clientX - v.left) / v.k, (p.clientY - v.top) / v.k]
   if (tool) return tool.done(at(e))
   if (isPlaying()) return emit('cmd', 'shuttle-stop')

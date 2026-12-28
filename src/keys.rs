@@ -141,6 +141,15 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("thumbnail", "Make a thumbnail"),
         plain("studio", "Open Studio: speech, recipes, layer list"),
     ]),
+    ("3D", &[
+        plain("add-camera", "Add a 3D camera"),
+        plain("add-light", "Add a 3D light"),
+        plain("stand", "Selected item in 3D on or off"),
+        plain("spread", "Spread the layers in depth"),
+        plain("view-camera", "Look through the 3D camera"),
+        plain("view-free", "Look around freely in 3D"),
+        plain("camera-here", "Put the 3D camera where I am looking from"),
+    ]),
     ("Window", &[
         both("space-edit", "Editing workspace", &["Alt 1"]),
         both("space-color", "Color workspace", &["Alt 2"]),
@@ -148,6 +157,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("space-audio", "Audio workspace", &["Alt 4"]),
         both("space-text", "Text workspace", &["Alt 5"]),
         both("space-review", "Review workspace", &["Alt 6"]),
+        both("space-3d", "3D workspace", &["Alt 7"]),
         plain("space-reset", "Reset the panel sizes"),
         plain("scopes", "Show color scopes"),
         cmd("palette", "Find a command", &["Ctrl K"], &["Ctrl F"]),
@@ -175,10 +185,11 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "freeze", "reverse", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
+    ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
     ("Create", &["song", "compose", "recap", "images", "thumbnail", "-", "studio", "pages", "agent"]),
-    ("Window", &["space-edit", "space-color", "space-effects", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
+    ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
 ];
 
 fn all() -> impl Iterator<Item = &'static Command> {

@@ -3,6 +3,7 @@ import { addLayer, extra } from './actions'
 import { emit, toast } from './bus'
 import { button, el, picker } from './controls'
 import { shelfTab } from './extensions'
+import { shelf3d } from './shelf3d'
 import { luts, parseCube } from './fx'
 import { bounds } from './inspector'
 import { drawPoints } from './gizmo'
@@ -17,18 +18,18 @@ import type { TextCue } from './project'
 let root: HTMLElement | null = null
 let shown = ''
 const at = () => Math.round(monitorTime())
-function heading(text: string, note = '') {
+export function heading(text: string, note = '') {
   const h = el('div', '', 'shelf-title')
   h.append(el('h3', text))
   if (note) h.append(el('small', note))
   return h
 }
-function grid(...nodes: HTMLElement[]) {
+export function grid(...nodes: HTMLElement[]) {
   const g = el('div', '', 'cards')
   g.append(...nodes)
   return g
 }
-function card(label: string, art: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, click: () => unknown, title = '') {
+export function card(label: string, art: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, click: () => unknown, title = '') {
   const b = el('button', '', 'card'),
     c = el('canvas')
   c.width = 144
@@ -447,7 +448,7 @@ function tools() {
     }),
   )
 }
-const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, Effects: effects, Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
+const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Effects: effects, Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
   const now = document.querySelector<HTMLElement>('#shelf')
   if (!now || !TABS[tab]) {

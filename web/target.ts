@@ -58,7 +58,8 @@ export abstract class Target {
       for (const [name, raw] of Object.entries(values)) {
         const v = clampProp(name, raw)
         if (look.k?.[name]?.length) putKey(look, name, this.time, v)
-        else if (!this.setBase(name, v)) (look.v ??= {})[name] = v
+        else if (this.setBase(name, v)) delete look.v?.[name]
+        else (look.v ??= {})[name] = v
       }
     }, tag)
   }

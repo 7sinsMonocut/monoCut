@@ -17,7 +17,7 @@ export async function soundsOf(seq: Sequence, data: Layers, files: Map<string, F
   }
   for (const t of data.tracks) {
     const item = data.library.get(t.assetId)
-    if (t.gen || t.panel || !item || item.image || item.kind === 'font' || !isAudible(data, t) || t.start >= to || layerEnd(t) <= from) continue
+    if (t.gen || t.panel || !item || item.image || item.kind === 'font' || item.kind === 'model' || !isAudible(data, t) || t.start >= to || layerEnd(t) <= from) continue
     const audio = await open(item.file).getPrimaryAudioTrack()
     if (audio) sounds.push({ audio, start: t.start, end: layerEnd(t), from: t.from, to: t.to, speed: t.speed ?? 1, keepPitch: text(t.look, 'pitch') !== 'shift', gain: t.gain, fade: t.fade, look: t.look })
   }

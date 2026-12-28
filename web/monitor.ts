@@ -55,6 +55,12 @@ let last = 0,
   stalledSince = 0,
   wanted = 0,
   waiting = 0
+let free: Renderer['free']
+/** Show the 3D workshop from another point than the camera, or go back to the camera. */
+export function freeView(view: Renderer['free']) {
+  free = view
+  draw()
+}
 const hooks = new Set<(ctx: CanvasRenderingContext2D) => void>()
 /** Run after each composed frame: on-screen handles, scopes, color picker. */
 export const onFrame = (fn: (ctx: CanvasRenderingContext2D) => void) => hooks.add(fn)
@@ -134,7 +140,7 @@ function needs(from: number, to: number): Need[] {
   for (const t of layers.tracks) {
     if (t.panel || t.gen || t.start >= to || layerEnd(t) <= from) continue
     const item = layers.library.get(t.assetId)
-    if (!item || item.kind === 'font') continue
+    if (!item || item.kind === 'font' || item.kind === 'model') continue
     const picture = isPicture(layers, t) && isVisible(layers, t),
       audible = !item.image && isAudible(layers, t)
     if (!picture && !audible) continue
@@ -303,6 +309,9 @@ function compose() {
     else heard.fill(0)
     heardFor = ''
   }
+  renderer.free = free
+  // A soft background costs one picture per lens point, so playing uses fewer.
+  renderer.fine = playing ? (eco ? 4 : 10) : 32
   renderer.render(ctx, seq, layers, position, frames, { heard, paused: !playing })
   lastDraw = performance.now()
   for (const hook of hooks) hook(ctx)

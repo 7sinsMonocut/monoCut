@@ -130,6 +130,28 @@ export const PROPS: Record<string, Prop> = {
   animIn: prop('anim', 'Animate in', 400, 0, 5000, 50, 'ms'),
   animOut: prop('anim', 'Animate out', 400, 0, 5000, 50, 'ms'),
   reveal: prop('anim', 'Words shown', 100, 0, 100, 1, '%'),
+  // Space. Lengths are percent of the frame height; a larger depth is farther away.
+  z: prop('space', 'Depth', 0, -2000, 5000, 0.5, '%'),
+  tilt: prop('space', 'Tilt', 0, -3600, 3600, 0.5, '°'),
+  turn: prop('space', 'Turn', 0, -3600, 3600, 0.5, '°'),
+  deep: prop('solid', 'Thickness', 100, 0.1, 1000, 0.5, '%'),
+  bevel: prop('solid', 'Rounded edges', 0, 0, 100, 1, '%'),
+  metal: prop('material', 'Metal', 0, 0, 100, 1, '%'),
+  rough: prop('material', 'Roughness', 45, 0, 100, 1, '%'),
+  shine: prop('material', 'Own light', 0, 0, 400, 1, '%'),
+  copies: prop('copies', 'Copies', 1, 1, 200, 1),
+  copyX: prop('copies', 'Step sideways', 25, -500, 500, 0.5, '%'),
+  copyY: prop('copies', 'Step down', 0, -500, 500, 0.5, '%'),
+  copyZ: prop('copies', 'Step into depth', 0, -500, 500, 0.5, '%'),
+  copyTurn: prop('copies', 'Turn each copy', 0, -360, 360, 0.5, '°'),
+  dist: prop('camera', 'Distance', 100, 1, 2000, 0.5, '%'),
+  lens: prop('camera', 'Lens', 50, 8, 400, 1, 'mm'),
+  aperture: prop('camera', 'Background blur', 0, 0, 100, 0.5),
+  focus: prop('camera', 'Focus distance', 100, 1, 1000, 0.5, '%'),
+  shake: prop('camera', 'Hand-held shake', 0, 0, 100, 0.5),
+  haze: prop('camera', 'Haze', 0, 0, 100, 0.5),
+  power: prop('lamp', 'Brightness', 100, 0, 1000, 1, '%'),
+  cone: prop('lamp', 'Cone', 45, 1, 170, 1, '°'),
   ...nodeProps(),
 }
 const color = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
@@ -177,6 +199,10 @@ export const ANIMS: [string, string][] = [
   ['wave', 'Wave (continuous)'],
   ['blur', 'Soft focus'],
 ]
+export const SOLIDS: [string, string][] = [
+  ['cube', 'Cube'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['torus', 'Ring'], ['pyramid', 'Pyramid'],
+  ['gem', 'Gem'], ['capsule', 'Capsule'], ['plane', 'Plane'], ['star', 'Star'], ['heart', 'Heart'], ['text', '3D text'], ['floor', 'Shadow floor'],
+]
 export const MASKS = ['', 'rect', 'ellipse', 'star', 'heart', 'path']
 const STRINGS: Record<string, (v: string) => boolean> = {
   /** Color on the timeline. */
@@ -208,6 +234,17 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
   outlineColor: color,
   boxColor: color,
+  /** This picture stands in 3D space and is seen by the camera. */
+  space: oneOf('', '1'),
+  lit: oneOf('', '1'),
+  mesh: (v) => SOLIDS.some((s) => s[0] === v),
+  words: (v) => v.length <= 500,
+  face: (v) => v.length <= 120,
+  finish: oneOf('', 'toon', 'wire', 'flat'),
+  tex: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
+  lamp: oneOf('sun', 'point', 'spot'),
+  shadow: oneOf('', 'off'),
+  aim: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   weight: oneOf('300', '400', '500', '600', '700', '800', '900'),
   italic: oneOf('', '1'),
   upper: oneOf('', '1'),

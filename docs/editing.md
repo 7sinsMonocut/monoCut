@@ -56,6 +56,22 @@ Open **Speed ramp** on the right and pick a shape: slow in the middle, fast in t
 
 For your own ramp use **Speed here** and the diamond beside it, like any other keyframe. This changes the length of the clip. Sound follows the ramp and keeps its pitch unless you switch **Keep the pitch** off.
 
+## 3D
+
+Open the **3D** workspace (**Alt 7**) or the **3D** tab of the library.
+
+- **Objects.** Cube, sphere, ring, gem, star, heart, 3D text and more. Each is an ordinary layer with keyframes. On the right you set its form, thickness, rounded edges, color, metal, roughness, own light and a picture on its surface. **Anime** gives it two-tone shading. **Copies** makes a row, a stair or a spiral.
+- **3D files.** Import GLB, OBJ or STL files like any other media. Animations inside a GLB file play along. A `.gltf` file has to contain its own data.
+- **Pictures, clips, shapes and text.** Switch on **Stand in 3D** to give them depth and let them turn. At depth 0 nothing changes until you move something. **Spread the layers in depth** puts everything at the playhead one behind the other and keeps the front view as it is, ready for a camera move.
+- **Camera.** Add a camera move such as push in, swing around, dolly zoom or pull focus. Each one adds keyframes you can edit. A camera has distance, lens, background blur, focus, hand-held shake and haze, and can keep looking at a layer. Without a camera layer, 3D items are seen from the front. A camera only affects what stands in 3D.
+- **Lights.** Lamp, spotlight and sun, with color, brightness and shadows. **Shadow floor** is invisible and only catches shadows. Pictures take part once **Take light and shadow** is on.
+
+In the 3D workspace, pull the arrows to move along one direction, or switch to **Turn** or **Size**. **Free view** lets you look around without moving the camera: drag beside the objects or with the middle mouse button, hold Shift with the middle button to slide, and use the wheel to come closer. It shows only what stands in 3D. **Camera here** puts the camera where you are looking from.
+
+With the pointer over the preview the keys of Blender work: **G** move, **R** turn, **S** size, then **X**, **Y** or **Z** for one direction and a number for an exact amount. Click or press Enter to finish, Esc to cancel. **0** is the camera, **1**, **3** and **7** are front, side and top, and **.** centers the selected item.
+
+Neighboring 3D items share one space, so they can stand in front of and behind each other. A flat layer between two of them splits that space in two.
+
 ## Color and effects
 
 Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade, vectorscope and histogram.

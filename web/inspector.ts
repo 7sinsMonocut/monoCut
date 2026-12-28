@@ -4,11 +4,13 @@ import { el, hot } from './controls'
 import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
-import { layers, layerSpan, type Layer, type Layers } from './layers'
+import { cameraPanel, lightPanel, shape3d, solidPanel, space3d } from './inspector3d'
+import { layers, layerSpan, seen, type Layer, type Layers } from './layers'
 import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type Ease } from './look'
 import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
 import { sourceAt, timeOf } from './warp'
+import { isSolid } from './space'
 import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
 import { ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
@@ -17,11 +19,13 @@ import { visualNames } from './visualize'
 let root: HTMLElement | null = null
 let shown = ''
 let syncs: (() => void)[] = []
-const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape"]'))
+/** Keep a control up to date with the selected item. */
+export const sync = (fn: () => void) => syncs.push(fn)
+const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place"]'))
 const busy = (node: Element) => document.activeElement === node
 
 /** Slider, number and keyframe button for one animatable property. */
-function prop(name: string, label = PROPS[name].label, range?: [number, number]) {
+export function prop(name: string, label = PROPS[name].label, range?: [number, number]) {
   const p = PROPS[name]
   const line = el('div', '', 'prop'),
     title = el('span', label),
@@ -55,7 +59,7 @@ function prop(name: string, label = PROPS[name].label, range?: [number, number])
   })
   return line
 }
-function pickOne(label: string, options: [string, string][], get: () => string, set: (v: string) => void) {
+export function pickOne(label: string, options: [string, string][], get: () => string, set: (v: string) => void) {
   const line = el('label', '', 'prop choice'),
     input = el('select')
   input.setAttribute('aria-label', label)
@@ -69,9 +73,9 @@ function pickOne(label: string, options: [string, string][], get: () => string, 
   })
   return line
 }
-const style = (label: string, name: string, options: [string, string][], base = '') =>
+export const style = (label: string, name: string, options: [string, string][], base = '') =>
   pickOne(label, options, () => target().text(name, base), (v) => target().setText(name, v))
-function tick(label: string, get: () => boolean, set: (v: boolean) => void) {
+export function tick(label: string, get: () => boolean, set: (v: boolean) => void) {
   const line = el('label', '', 'prop tick'),
     input = el('input')
   input.type = 'checkbox'
@@ -80,7 +84,7 @@ function tick(label: string, get: () => boolean, set: (v: boolean) => void) {
   syncs.push(() => (input.checked = get()))
   return line
 }
-const flag = (label: string, name: string) => tick(label, () => !!target().text(name), (v) => target().setText(name, v ? '1' : ''))
+export const flag = (label: string, name: string) => tick(label, () => !!target().text(name), (v) => target().setText(name, v ? '1' : ''))
 function tint(label: string, get: () => string, set: (v: string) => void, none = '') {
   const line = el('div', '', 'prop tint'),
     input = el('input')
@@ -99,7 +103,7 @@ function tint(label: string, get: () => string, set: (v: string) => void, none =
   })
   return line
 }
-const colored = (label: string, name: string, base = '', none = '') =>
+export const colored = (label: string, name: string, base = '', none = '') =>
   tint(label, () => target().text(name, base), (v) => target().setText(name, v), none)
 /** Plain number in a compact labelled box. */
 function box(label: string, aria: string, get: () => number, set: (v: number) => void, step = 0.001, digits = 3) {
@@ -118,18 +122,18 @@ function box(label: string, aria: string, get: () => number, set: (v: number) =>
   })
   return line
 }
-function press(label: string, click: () => unknown, title = '') {
+export function press(label: string, click: () => unknown, title = '') {
   const b = el('button', label, 'subtle')
   b.onclick = click
   if (title) b.title = title
   return b
 }
-const line = (...nodes: HTMLElement[]) => {
+export const line = (...nodes: HTMLElement[]) => {
   const l = el('div', '', 'line')
   l.append(...nodes)
   return l
 }
-function section(name: string, names: string[], ...nodes: (HTMLElement | false | undefined)[]) {
+export function section(name: string, names: string[], ...nodes: (HTMLElement | false | undefined)[]) {
   const d = el('details'),
     s = el('summary', name)
   d.open = open.has(name)
@@ -156,7 +160,7 @@ function section(name: string, names: string[], ...nodes: (HTMLElement | false |
   root!.append(d)
   return d
 }
-const group = (name: string) => Object.keys(PROPS).filter((n) => PROPS[n].group === name)
+export const group = (name: string) => Object.keys(PROPS).filter((n) => PROPS[n].group === name)
 
 function curves() {
   const wrap = el('div', '', 'curves'),
@@ -474,6 +478,7 @@ function clipPanel(t: ClipTarget) {
   root!.append(easing())
   root!.append(beat())
   transform()
+  space3d(t)
   if (t.clip.kind === 'video') ramps()
   section(
     'Transition in', [...group('transition'), 'trans'],
@@ -513,7 +518,7 @@ function layerPanel(t: LayerTarget) {
   const patch = (f: Partial<Layer>, tag = '') => (target() as LayerTarget).patch(f, tag)
   const item = layers.library.get(t.layer.assetId)
   const audio = item?.kind === 'audio',
-    still = !!t.layer.gen || !!item?.image
+    still = !!t.layer.gen || !!item?.image || item?.kind === 'model'
   section(
     'Time', [],
     line(
@@ -532,12 +537,23 @@ function layerPanel(t: LayerTarget) {
     fades()
     return
   }
+  if (t.layer.gen === 'camera') return cameraPanel(t)
+  if (t.layer.gen === 'light') {
+    lightPanel(t)
+    return fades()
+  }
+  const solid = isSolid(layers, t.layer)
   if (t.layer.gen !== 'adjust') {
     const width = el('div')
     width.append(widthRow(() => layer().width, (v) => patch({ width: v }, 'width')))
     root!.append(beat())
     transform()
     root!.lastElementChild!.querySelector('summary')!.after(width)
+    if (!solid && t.layer.gen !== 'null') space3d(t)
+  }
+  if (solid) {
+    solidPanel(t)
+    return fades()
   }
   if (t.layer.gen === 'sound')
     section(
@@ -565,7 +581,7 @@ function layerPanel(t: LayerTarget) {
   section(
     'Layering', ['blend', 'parent', 'matte'],
     style('Blend', 'blend', BLENDS.map((b): [string, string] => [b, b === 'normal' ? 'Normal' : b === 'lighter' ? 'Add' : b[0].toUpperCase() + b.slice(1).replace('-', ' ')]), 'normal'),
-    pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || layers.library.get(x.assetId)?.kind === 'overlay')).map((x): [string, string] => [x.id, x.name || x.gen || layers.library.get(x.assetId)?.file.name || 'Layer'])], () => target().text('parent'), (v) => target().setText('parent', v)),
+    pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || seen(layers.library.get(x.assetId)?.kind))).map((x): [string, string] => [x.id, x.name || x.gen || layers.library.get(x.assetId)?.file.name || 'Layer'])], () => target().text('parent'), (v) => target().setText('parent', v)),
     style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'By its shape'], ['luma', 'By its brightness'], ['luma-invert', 'By its darkness']]),
   )
   if (item?.hasAudio) sound()
@@ -644,6 +660,7 @@ function cuePanel(t: CueTarget) {
   section('Animation', ['anim', ...group('anim')], style('Style', 'anim', ANIMS), prop('animIn', 'In', [0, 2000]), prop('animOut', 'Out', [0, 2000]), prop('reveal'))
   root!.append(easing(), beat())
   transform()
+  space3d(t)
   section(
     'Text details', [...group('type'), 'outlineColor', 'boxColor'],
     ...['spacing', 'leading', 'outlineW', 'shadow', 'textGlow', 'boxPad', 'boxRadius', 'boxOpacity'].map((n) => prop(n)),
@@ -669,7 +686,7 @@ function masterPanel() {
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t)])
 }
 /** Show how far each slider is along its track. */
 function fill() {

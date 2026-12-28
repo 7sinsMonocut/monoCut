@@ -197,7 +197,7 @@ impl Project {
             }
             if !matches!(
                 asset.kind.as_str(),
-                "video" | "image" | "audio" | "overlay" | "font"
+                "video" | "image" | "audio" | "overlay" | "font" | "model"
             ) {
                 return Err(format!("Asset {} has an unsupported media kind.", asset.id));
             }

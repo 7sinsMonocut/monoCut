@@ -1,3 +1,4 @@
+import { isModelFile } from './models'
 import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFiles } from './monitor'
 import { action } from './actions'
 import { autosave, flush, localProject, localProjects, localRevision, removeLocal, useBuilder } from './autosave'
@@ -200,7 +201,7 @@ export async function probe(file: File, assetId?: string, knownKind?: string) {
 
 const SHAPE_NAMES: Record<string, string> = {
   rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
-  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent',
+  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent', solid: '3D object', camera: 'Camera', light: 'Light',
 }
 async function buildProject(json: string) {
   const p = JSON.parse(json)
@@ -249,6 +250,12 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
       luts.set(crypto.randomUUID(), parseCube(await file.text(), file.name))
       toast('LUT added. Choose it under Color in the inspector.')
       emit('edit')
+      return 'null'
+    }
+    if (isModelFile(file)) {
+      const layer = await addFile(layers, file, 'model', Math.round(at), crypto.randomUUID(), !place)
+      emit('edit')
+      if (layer) emit('select', { kind: 'layer', id: layer.id })
       return 'null'
     }
     if (/\.(ttf|otf|woff2?)$/i.test(file.name)) {
@@ -361,7 +368,7 @@ export const media = {
         return {
           id: t.id,
           name: t.name || meta?.file.name || SHAPE_NAMES[t.gen ?? ''] || 'Layer',
-          kind: t.gen ? 'overlay' : (meta?.kind ?? 'audio'),
+          kind: t.gen || meta?.kind === 'model' ? 'overlay' : (meta?.kind ?? 'audio'),
           trackId: layerTrackId(layers, t),
           asset: t.assetId,
           shape: t.gen ?? '',
@@ -373,7 +380,7 @@ export const media = {
           speed: t.speed ?? 1,
           ramp: t.look?.k?.speed ?? null,
           lane: t.lane ?? 0,
-          still: !!t.gen || !!meta?.image,
+          still: !!t.gen || !!meta?.image || !!meta?.model,
           muted: !!t.muted,
           solo: !!t.solo,
           hidden: !!t.hidden,

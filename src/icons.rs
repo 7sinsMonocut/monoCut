@@ -37,6 +37,7 @@ pub fn icon(name: &str) -> Html {
         "trim-end"=>"M19 4v16M15 12H4m4-4-4 4 4 4",
         "text"=>"M5 6V4h14v2M12 4v16M9 20h6",
         "shape"=>"M3 13h8v8H3zM21 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 13l4 8h-8z",
+        "cube"=>"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",
         "effects"=>"M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5m-2-3h5",
         "looks"=>"M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18",
         "tools"=>"M4 7h10M18 7h2M4 17h2m4 0h10M16 9V5M8 19v-4",

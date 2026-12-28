@@ -3,9 +3,10 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
 import { luts, type Lut } from './fx'
 import { validateLook, value, type Look } from './look'
+import { readModel, type Model } from './models'
 import { spanOf } from './warp'
 
-export type Kind = 'audio' | 'overlay' | 'font'
+export type Kind = 'audio' | 'overlay' | 'font' | 'model'
 export interface TrackFlags {
   muted?: boolean
   solo?: boolean
@@ -38,7 +39,7 @@ export interface Layer {
   link?: string
   sync?: boolean
 }
-export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null']
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
 export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed' | 'look'>) => spanOf(t)
@@ -55,6 +56,7 @@ export interface LibraryItem {
   face?: FontFace
   image?: ImageBitmap
   hasAudio?: boolean
+  model?: Model
 }
 export type Style = Pick<
   TextCue,
@@ -87,7 +89,9 @@ export interface Layers {
   library: Map<string, LibraryItem>
 }
 export const neutralColor = (): ColorGrade => ({ brightness: 1, contrast: 1, saturation: 1 })
-export const isVideoLane = (data: Layers, t: Layer) => !!t.gen || data.library.get(t.assetId)?.kind === 'overlay'
+/** Kinds of files that are seen rather than heard. */
+export const seen = (kind: Kind | undefined) => kind === 'overlay' || kind === 'model'
+export const isVideoLane = (data: Layers, t: Layer) => !!t.gen || seen(data.library.get(t.assetId)?.kind)
 export function layerTrackId(data: Layers, t: Layer) {
   const lane = t.lane ?? 0
   return isVideoLane(data, t) ? 'V' + (lane + 2) : 'A' + (lane + 1)
@@ -202,6 +206,14 @@ export async function addFile(
     data.library.set(id, { file, kind, duration: STILL_MS, image })
     return restore ? undefined : place(5000, 0)
   }
+  if (kind === 'model') {
+    const model = await readModel(file)
+    data.library.set(id, { file, kind, duration: STILL_MS, model })
+    if (restore) return
+    const layer = place(5000, 0)
+    layer.width = 30
+    return layer
+  }
   const source = openInput(file)
   try {
     const track =
@@ -309,7 +321,7 @@ export async function restore(project: Project, assets: Map<string, File>) {
     library: new Map(),
   }
   for (const a of project.assets)
-    if (a.kind === 'audio' || a.kind === 'overlay' || a.kind === 'font') {
+    if (a.kind === 'audio' || a.kind === 'overlay' || a.kind === 'font' || a.kind === 'model') {
       await addFile(data, assets.get(a.id)!, a.kind, 0, a.id, true)
     }
   const saved = (raw as { luts?: Record<string, { name: string; size: number; data: string }> })?.luts ?? {}

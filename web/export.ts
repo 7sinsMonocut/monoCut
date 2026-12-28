@@ -142,6 +142,7 @@ export async function encode(
       })
   const pages = new SceneRenderer(files)
   const renderer = new Renderer()
+  renderer.fine = 48
   let decoder: Decoder | undefined, blocks: ReturnType<typeof mix> | undefined
   try {
     const scenes = plan.mangaScenes ?? []
@@ -177,12 +178,12 @@ export async function encode(
     }
     for (const t of mixData.tracks) {
       signal.throwIfAborted()
-      if (t.gen) continue
+      if (t.gen || data.library.get(t.assetId)?.kind === 'model') continue
       const item = data.library.get(t.assetId)!
       if (isPicture(data, t) && isVisible(data, t) && !sound) {
         const range = {
           id: t.id, start: t.start, end: layerEnd(t), from: t.from, to: t.to, source: (ms: number) => sourceAt(t, ms),
-          max: Math.max(width, height) * largest(t.look) * Math.max(0.05, t.width / 100) * 1.8,
+          max: Math.max(width, height) * largest(t.look) * Math.max(0.05, t.width / 100) * (text(t.look, 'space') ? 2.6 : 1.8),
         }
         if (item.image) pictures.push({ ...range, image: item.image })
         else {

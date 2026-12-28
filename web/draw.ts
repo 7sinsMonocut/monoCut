@@ -2,10 +2,13 @@
 // so what is on screen is what gets encoded.
 import { Effects } from './fx'
 import {
-  captionsVisible, isVisible, layerEnd, layers as live, neutralColor, primaryVisible, type Layer, type Layers,
+  captionsVisible, isVisible, layerEnd, layers as live, neutralColor, primaryVisible, seen, type Layer, type Layers,
 } from './layers'
 import { ease, neutral, pixels, text, value, type Look, type Pixels } from './look'
 import { sourceAt } from './warp'
+import { Matrix4, Vector3 } from 'three'
+import { Space, space, type Item, type Lamp } from './scene'
+import { active, cameraOf, inSpace, isSolid, placeOf, pose, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
 import { drawText } from './text'
@@ -131,6 +134,10 @@ export class Renderer {
   private pool = new Map<string, HTMLCanvasElement>()
   /** Set when an effect was requested but this device has no WebGL2. */
   missing = false
+  /** Look at the 3D objects from elsewhere while editing. Exports never set it. */
+  free?: (ms: number, ratio: number) => { view: View; lines: (data: Layers) => Float32Array; grid: boolean }
+  /** Points across the lens for a blurred background. */
+  fine = 12
   /** What the grading panel wants to see of one look. Exports never set it. */
   peek?: { look: () => Look | null | undefined; node: number; show: Peek }
   private pixels(look: Look | undefined | null, t: number): Pixels | undefined {
@@ -325,7 +332,8 @@ export class Renderer {
       rotation: value(look, 'rotation', t),
     }
   }
-  private clip(ctx: Ctx, c: SeqClip, ms: number, frames: Frames) {
+  /** With a `group`, a clip in space joins its neighbors instead of being drawn at once. */
+  private clip(ctx: Ctx, c: SeqClip, ms: number, frames: Frames, group?: (Item | undefined)[]) {
     const { width: W, height: H } = ctx.canvas
     const t = clipTime(c, ms)
     const frame = frames(c.id, Math.max(c.from, t))
@@ -344,9 +352,11 @@ export class Renderer {
         ctx.restore()
       }
     }
-    this.paint(ctx, frame, c.look, t, this.clipBox(c, ms, frame, W, H), alpha)
+    if (group && text(c.look, 'space')) group.push(this.clipItem(c, ms, frames, W, H))
+    else if (text(c.look, 'space')) this.stand(ctx, live, [this.clipItem(c, ms, frames, W, H)], ms)
+    else this.paint(ctx, frame, c.look, t, this.clipBox(c, ms, frame, W, H), alpha)
   }
-  private primary(ctx: Ctx, seq: Sequence, ms: number, frames: Frames) {
+  private primary(ctx: Ctx, seq: Sequence, ms: number, frames: Frames, group: (Item | undefined)[]) {
     const i = findClip(seq.clips, ms)
     if (i < 0) return
     const b = seq.clips[i],
@@ -354,7 +364,7 @@ export class Renderer {
     const kind = text(b.look, 'trans')
     const length = Math.min(value(b.look, 'transMs', 0), b.dur)
     const u = (ms - b.at) / length
-    if (!kind || u >= 1) return this.clip(ctx, b, ms, frames)
+    if (!kind || u >= 1) return this.clip(ctx, b, ms, frames, group)
     const { width: W, height: H } = ctx.canvas
     const A = this.scratch('from', W, H),
       B = this.scratch('to', W, H)
@@ -399,12 +409,142 @@ export class Renderer {
     }
     return box
   }
+  /** A flat picture that stands in space, already cropped, masked and with its effects. */
+  private flat(id: string, look: Look | undefined | null, t: number, box: Box, place: Matrix4, alpha: number, H: number, frame: Frame, cut?: Frame): Item | undefined {
+    if (alpha <= 0 || box.w < 0.5 || box.h < 0.5) return
+    // Keep more detail than the frame shows, for when the camera comes closer.
+    const k = Math.min(Math.max(1, Math.min(2, frame.w / box.w)), 4096 / Math.max(box.w, box.h)),
+      w = Math.max(2, Math.round(box.w * k)),
+      h = Math.max(2, Math.round(box.h * k)),
+      into = this.scratch('plane:' + id, w, h)
+    this.paint(into, frame, { ...look, s: { ...look?.s, blend: 'normal' } }, t, { cx: w / 2, cy: h / 2, w, h, rotation: 0 }, 1, false, cut)
+    return { ...this.thing(id, look, t, alpha), place, wide: (box.w / H) * 100, tall: box.h / box.w, picture: into.canvas }
+  }
+  /** The settings that every item in space has. */
+  private thing(id: string, look: Look | undefined | null, t: number, alpha: number): Item {
+    const get = reader(look, t)
+    return {
+      id, alpha, place: new Matrix4(), wide: 1, tall: 1, time: t, add: ['lighter', 'screen'].includes(text(look, 'blend')), color: text(look, 'fill', '#d9d9de') || '#d9d9de',
+      metal: get('metal') / 100, rough: get('rough') / 100, shine: get('shine') / 100, finish: text(look, 'finish'), lit: text(look, 'lit') === '1',
+      copies: { count: Math.round(get('copies')), step: [get('copyX'), get('copyY'), get('copyZ')], turn: get('copyTurn') },
+    }
+  }
+  /** One layer as an item in space, or undefined when nothing of it is visible. */
+  item(data: Layers, t: Layer, ms: number, frames: Frames, W: number, H: number): Item | undefined {
+    const at = layerTime(t, ms),
+      ratio = W / H,
+      alpha = (value(t.look, 'opacity', at, t.opacity * 100) / 100) * envelope(t.look, ms - t.start, layerEnd(t) - t.start, t.fade)
+    const place = placeOf(data, t, ms, ratio)
+    if (isSolid(data, t)) {
+      if (alpha <= 0) return
+      const get = reader(t.look, at),
+        model = data.library.get(t.assetId)?.model
+      return {
+        ...this.thing(t.id, t.look, at, alpha), place, model, image: data.library.get(text(t.look, 'tex'))?.image, wide: (ratio * t.width * get('scale')) / 100,
+        solid: model ? undefined : {
+          mesh: text(t.look, 'mesh', 'cube'), tall: get('ratio') / 100, deep: get('deep') / 100, bevel: get('bevel'), words: text(t.look, 'words', 'Text'), font: text(t.look, 'face'),
+        },
+      }
+    }
+    const frame = t.gen ? undefined : frames(t.id, at)
+    if (!t.gen && !frame) return
+    // Parents act through the place, so the size comes from the layer alone.
+    const w = (W * t.width * value(t.look, 'scale', at)) / 1e4,
+      tall = t.gen ? value(t.look, 'ratio', at) / 100 : frame!.h / frame!.w,
+      box = { cx: 0, cy: 0, w, h: w * tall, rotation: 0 }
+    if (!t.gen) {
+      const own = text(t.look, 'cut') ? frames(t.id + CUT, at - value(t.look, 'cutFrom', at)) : undefined
+      if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
+      return this.flat(t.id, t.look, at, box, place, alpha, H, frame!, own)
+    }
+    const drawn = this.drawn(t, box, at, ms, H)
+    return this.flat(t.id, t.look, at, { ...box, w: drawn.w, h: drawn.h }, place, alpha, H, drawn)
+  }
+  /** Width, height and thickness of a layer in space, before its place is applied. */
+  extent(data: Layers, t: Layer, ms: number, frame: { w: number; h: number } | undefined, W: number, H: number): [number, number, number] | undefined {
+    const at = layerTime(t, ms),
+      wide = ((W / H) * t.width * value(t.look, 'scale', at)) / 100
+    if (isSolid(data, t)) {
+      const i = this.item(data, { ...t, opacity: 1, fade: 0, look: { ...t.look, v: { ...t.look?.v, opacity: 100, fadeIn: 0, fadeOut: 0 }, k: { ...t.look?.k, opacity: [] } } }, ms, () => undefined, W, H)
+      return i && Space.size(i)
+    }
+    if (!t.gen && !frame) return
+    return [wide, wide * (t.gen ? value(t.look, 'ratio', at) / 100 : frame!.h / frame!.w), 0]
+  }
+  private clipItem(c: SeqClip, ms: number, frames: Frames, W: number, H: number): Item | undefined {
+    const t = clipTime(c, ms),
+      frame = frames(c.id, Math.max(c.from, t))
+    if (!frame) return
+    const alpha = (value(c.look, 'opacity', t) / 100) * envelope(c.look, ms - c.at, c.dur)
+    return this.flat(c.id, c.look, t, this.clipBox(c, ms, frame, W, H), pose(reader(c.look, t), W / H), alpha, H, frame)
+  }
+  private cueItem(c: TextCue, ms: number, karaoke: boolean, W: number, H: number): Item {
+    const into = this.scratch('plane:' + c.id, W, H),
+      t = ms - c.startMs,
+      get = reader(c.look, t),
+      ratio = W / H
+    drawText(into, c, ms, karaoke)
+    // The text is drawn over the whole frame, so it has to turn around its own middle.
+    const middle = new Vector3((get('x', c.positionX) - 50) * ratio, 50 - get('y', c.positionY), 0),
+      place = pose((name, base) => (name === 'rotation' ? 0 : get(name, base)), ratio, c.positionX, c.positionY).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, 0))
+    return { ...this.thing(c.id, c.look, t, 1), place, wide: ratio * 100, tall: 1 / ratio, picture: into.canvas }
+  }
+  /** Draw neighbors in space together, so that they can hide, cross and shade each other. */
+  private stand(ctx: Ctx, data: Layers, items: (Item | undefined)[], ms: number) {
+    const list = items.filter((i) => i !== undefined)
+    if (!list.length) return
+    const { width: W, height: H } = ctx.canvas,
+      three = space()
+    if (!three) {
+      this.missing = true
+      return
+    }
+    ctx.drawImage(three.draw(list, lampsOf(data, ms, W / H), cameraOf(data, ms, W / H), W, H, this.fine), 0, 0)
+  }
+  /** The workshop view: only what stands in space, with a floor grid and marks for camera and lights. */
+  private workshop(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames) {
+    const { width: W, height: H } = ctx.canvas,
+      { view, lines, grid } = this.free!(ms, W / H),
+      three = space()
+    ctx.fillStyle = '#2b2d31'
+    ctx.fillRect(0, 0, W, H)
+    if (!three) return
+    const items = this.standing(seq, data, ms, frames, W, H)
+    ctx.drawImage(three.draw(items, lampsOf(data, ms, W / H), { ...view, aperture: 0, haze: 0 }, W, H, 1, { lines: lines(data), grid }), 0, 0)
+  }
+  /** Everything in space at one moment. */
+  standing(seq: Sequence, data: Layers, ms: number, frames: Frames, W: number, H: number): Item[] {
+    const clip = seq.clips[findClip(seq.clips, ms)]
+    return [
+      clip && primaryVisible(data) && text(clip.look, 'space') ? this.clipItem(clip, ms, frames, W, H) : undefined,
+      ...drawOrder(data, ms).filter((t) => inSpace(data, t)).map((t) => this.item(data, t, ms, frames, W, H)),
+      ...(captionsVisible(data) ? seq.cues.filter((c) => text(c.look, 'space') && c.startMs <= ms && ms < c.endMs && !data.hidden.includes(c.id)).map((c) => this.cueItem(c, ms, data.karaoke, W, H)) : []),
+    ].filter((i) => i !== undefined)
+  }
+  private drawn(t: Layer, box: Box, at: number, ms: number, H: number): Frame {
+    if (t.gen !== 'sound') return this.shape(t.gen!, t.look, box.w, box.h, at, H)
+    const made = this.scratch('sound', box.w, box.h)
+    visualize(made, this.heard, ms, text(t.look, 'sound', 'spectrum'), { color: text(t.look, 'fill'), back: text(t.look, 'fill2') }, this.paused ? undefined : t)
+    return { image: made.canvas, w: made.canvas.width, h: made.canvas.height }
+  }
   private layer(ctx: Ctx, data: Layers, t: Layer, ms: number, frames: Frames) {
     const { width: W, height: H } = ctx.canvas
     const at = layerTime(t, ms),
       length = layerEnd(t) - t.start
     const alpha = (value(t.look, 'opacity', at, t.opacity * 100) / 100) * envelope(t.look, ms - t.start, length, t.fade)
-    if (t.gen === 'null' || alpha <= 0) return
+    if (['null', 'camera', 'light'].includes(t.gen ?? '') || alpha <= 0) return
+    if (inSpace(data, t)) {
+      const own = text(t.look, 'blend', 'normal')
+      if (own === 'normal' || own === 'lighter') return this.stand(ctx, data, [this.item(data, t, ms, frames, W, H)], ms)
+      // Other blend modes need the picture below, which is not in the 3D scene.
+      const alone = this.scratch('alone', W, H)
+      this.stand(alone, data, [this.item(data, t, ms, frames, W, H)], ms)
+      ctx.save()
+      ctx.globalCompositeOperation = own as GlobalCompositeOperation
+      ctx.drawImage(alone.canvas, 0, 0)
+      ctx.restore()
+      return
+    }
     if (t.gen === 'adjust') {
       const copy = this.scratch('adjust', W, H)
       copy.drawImage(ctx.canvas, 0, 0)
@@ -421,12 +561,7 @@ export class Renderer {
       if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
       return this.paint(ctx, frame!, t.look, at, box, alpha, false, own)
     }
-    if (t.gen === 'sound') {
-      const made = this.scratch('sound', box.w, box.h)
-      visualize(made, this.heard, ms, text(t.look, 'sound', 'spectrum'), { color: text(t.look, 'fill'), back: text(t.look, 'fill2') }, this.paused ? undefined : t)
-      return this.paint(ctx, { image: made.canvas, w: made.canvas.width, h: made.canvas.height }, t.look, at, box, alpha)
-    }
-    const drawn = this.shape(t.gen, t.look, box.w, box.h, at, H)
+    const drawn = this.drawn(t, box, at, ms, H)
     this.paint(ctx, drawn, t.look, at, { ...box, w: drawn.w, h: drawn.h }, alpha)
   }
   render(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames, extra?: { before?: () => void; after?: () => void; heard?: Heard; paused?: boolean }) {
@@ -438,14 +573,27 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over'
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, W, H)
+    if (this.free) return this.workshop(ctx, seq, data, ms, frames)
+    let group: (Item | undefined)[] = []
+    const flush = () => {
+      if (group.length) this.stand(ctx, data, group, ms)
+      group = []
+    }
     extra?.before?.()
-    if (primaryVisible(data) && seq.clips.length) this.primary(ctx, seq, ms, frames)
+    if (primaryVisible(data) && seq.clips.length) this.primary(ctx, seq, ms, frames, group)
+    if (data.blur) flush()
     if (data.blur) this.master(ctx, { v: { blur: Math.min(100, (data.blur / 540) * 625) } }, ms)
     const shown = drawOrder(data, ms)
     for (let i = 0; i < shown.length; i++) {
       const t = shown[i],
         above = shown[i + 1]
       const matte = above && text(t.look, 'matte')
+      if (['null', 'camera', 'light'].includes(t.gen ?? '')) continue
+      if (!matte && inSpace(data, t) && ['normal', 'lighter'].includes(text(t.look, 'blend', 'normal'))) {
+        group.push(this.item(data, t, ms, frames, W, H))
+        continue
+      }
+      flush()
       if (matte) {
         const hold = this.scratch('matte', W, H),
           cut = this.scratch('matte-cut', W, H)
@@ -462,6 +610,7 @@ export class Renderer {
         i++
       } else this.layer(ctx, data, t, ms, frames)
     }
+    flush()
     const c = data.color ?? neutralColor()
     if (c.brightness !== 1 || c.contrast !== 1 || c.saturation !== 1)
       this.master(ctx, { v: { brightness: c.brightness * 100, contrast: c.contrast * 100, saturation: c.saturation * 100 } }, ms)
@@ -470,7 +619,13 @@ export class Renderer {
     extra?.after?.()
     if (captionsVisible(data))
       for (const cue of seq.cues)
-        if (cue.startMs <= ms && ms < cue.endMs && !data.hidden.includes(cue.id)) drawText(ctx, cue, ms, data.karaoke)
+        if (cue.startMs <= ms && ms < cue.endMs && !data.hidden.includes(cue.id)) {
+          if (text(cue.look, 'space')) group.push(this.cueItem(cue, ms, data.karaoke, W, H))
+          else (flush(), drawText(ctx, cue, ms, data.karaoke))
+        }
+    flush()
+    // Pictures of items that are gone need no memory.
+    if (this.pool.size > 48) for (const name of this.pool.keys()) if (name.startsWith('plane:')) this.pool.delete(name)
   }
   private master(ctx: Ctx, look: Look, ms: number) {
     const px = this.pixels(look, ms)
@@ -485,6 +640,22 @@ export class Renderer {
     this.made.clear()
   }
 }
+export const lampsOf = (data: Layers, ms: number, ratio: number): Lamp[] =>
+  active(data, ms, 'light').slice(0, 8).map((t) => {
+    const get = reader(t.look, layerTime(t, ms))
+    return {
+      id: t.id, kind: text(t.look, 'lamp', 'point'), place: aimed(data, t, placeOf(data, t, ms, ratio), ms, ratio), power: ((get('power') / 100) * get('opacity', t.opacity * 100)) / 100, cone: get('cone'),
+      color: text(t.look, 'fill', '#ffffff') || '#ffffff', shadow: text(t.look, 'shadow') !== 'off',
+    }
+  })
+/** A light that points at something turns with it. */
+function aimed(data: Layers, t: Layer, place: Matrix4, ms: number, ratio: number) {
+  const id = text(t.look, 'aim'),
+    to = id && id !== t.id ? data.tracks.find((x) => x.id === id) : undefined
+  if (!to) return place
+  const from = new Vector3().setFromMatrixPosition(place)
+  return new Matrix4().lookAt(from, new Vector3().setFromMatrixPosition(placeOf(data, to, ms, ratio)), new Vector3(0, 1, 0.0001)).setPosition(from)
+}
 export function drawOrder(data: Layers, ms: number) {
   return data.tracks
     .map((t, i) => ({ t, z: (t.lane ?? 0) * 100000 + i }))
@@ -494,7 +665,7 @@ export function drawOrder(data: Layers, ms: number) {
 }
 /** Whether any picture on the timeline is drawn from the sound. */
 export const showsSound = (data: Layers) => data.visual !== 'off' || data.tracks.some((t) => t.gen === 'sound')
-export const isPicture = (data: Layers, t: Layer) => !!t.gen || data.library.get(t.assetId)?.kind === 'overlay'
+export const isPicture = (data: Layers, t: Layer) => !!t.gen || seen(data.library.get(t.assetId)?.kind)
 export function findClip(clips: SeqClip[], ms: number) {
   let lo = 0,
     hi = clips.length - 1

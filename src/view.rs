@@ -33,6 +33,7 @@ pub const SPACES: &[(&str, &str, &str)] = &[
     ("space-edit", "Editing", ""),
     ("space-color", "Color", ""),
     ("space-effects", "Effects", "Effects"),
+    ("space-3d", "3D", "3D"),
     ("space-audio", "Audio", "Audio"),
     ("space-text", "Text", "Text"),
     ("space-review", "Review", ""),
@@ -43,6 +44,7 @@ pub const SHELVES: &[(&str, &str)] = &[
     ("Audio", "sound"),
     ("Text", "text"),
     ("Shapes", "shape"),
+    ("3D", "cube"),
     ("Effects", "effects"),
     ("Transitions", "transition"),
     ("Tools", "tools"),
@@ -147,7 +149,7 @@ impl App {
         html! {
         <main class="editor" data-colors={self.settings.colors.clone()} data-space={self.settings.workspace.clone()} ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
-            <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.ttf,.otf,.woff,.woff2" ref={self.picker.clone()}
+            <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.ttf,.otf,.woff,.woff2,.glb,.gltf,.obj,.stl" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg
@@ -205,7 +207,7 @@ impl App {
                                 <span class="upload">{icon("upload")}</span>
                                 <b>{"Import media"}</b>
                                 <span>{"Drop files here, or click to browse"}</span>
-                                <small>{"Video, pictures, music, subtitles, fonts and .cube LUTs"}</small>
+                                <small>{"Video, pictures, music, 3D files, subtitles, fonts and .cube LUTs"}</small>
                             </button>
                         }
                         {for self.sources.iter().enumerate().map(|(i,s)| {

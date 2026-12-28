@@ -7,7 +7,7 @@ import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } 
 export interface ProjectAsset {
   id: string
   name: string
-  kind: 'video' | 'image' | 'audio' | 'overlay' | 'font'
+  kind: 'video' | 'image' | 'audio' | 'overlay' | 'font' | 'model'
   path: string
   size: number
   sha256: string
@@ -106,7 +106,7 @@ export function validateProject(value: unknown): asserts value is Project {
       typeof a.name !== 'string' ||
       !Number.isSafeInteger(a.size) ||
       a.size <= 0 ||
-      !['video', 'image', 'audio', 'overlay', 'font'].includes(a.kind ?? 'video') ||
+      !['video', 'image', 'audio', 'overlay', 'font', 'model'].includes(a.kind ?? 'video') ||
       !/^[a-f0-9]{64}$/i.test(a.sha256) ||
       a.path === 'project.json' ||
       !pathSafe(a.path) ||
