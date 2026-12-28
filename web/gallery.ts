@@ -1,0 +1,162 @@
+// Live previews for the library: the real effects and backgrounds in small, moving under the pointer.
+import { el } from './controls'
+import type { Look } from './look'
+import { shade } from './shade'
+import { EFFECTS, stackAt } from './stylize'
+import { PROPS } from './look'
+import { drawBackdrop } from './backdrop'
+
+const W = 160,
+  H = 90
+type Paint = (ctx: CanvasRenderingContext2D, seconds: number) => void
+const waiting: (() => void)[] = []
+let busy = 0
+/** A few at a time, so opening a long list never stalls. */
+function work() {
+  busy = 0
+  const until = performance.now() + 10
+  while (waiting.length && performance.now() < until) waiting.shift()!()
+  if (waiting.length) busy = requestAnimationFrame(work)
+}
+const seen = new IntersectionObserver((list) => {
+  for (const e of list) {
+    if (!e.isIntersecting) continue
+    seen.unobserve(e.target)
+    waiting.push((e.target as HTMLElement & { show: () => void }).show)
+    busy ||= requestAnimationFrame(work)
+  }
+}, { rootMargin: '120px' })
+
+export function liveCard(label: string, about: string, paint: Paint, click: () => unknown) {
+  const b = el('button', '', 'card'),
+    c = el('canvas'),
+    ctx = c.getContext('2d')!
+  c.width = W
+  c.height = H
+  const show = (s: number) => {
+    ctx.clearRect(0, 0, W, H)
+    paint(ctx, s)
+  }
+  b.append(c, el('span', label))
+  b.title = about ? `${label}: ${about}` : label
+  b.dataset.find = `${label} ${about}`.toLowerCase()
+  b.onclick = click
+  let run = 0
+  const play = () => {
+    if (run || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const from = performance.now()
+    const next = () => {
+      if (!b.isConnected) return (run = 0)
+      show(4 + (performance.now() - from) / 1000)
+      run = requestAnimationFrame(next)
+    }
+    run = requestAnimationFrame(next)
+  }
+  const stop = () => {
+    cancelAnimationFrame(run)
+    if (run) show(4)
+    run = 0
+  }
+  b.onpointerenter = b.onfocus = play
+  b.onpointerleave = b.onblur = stop
+  Object.assign(b, { show: () => b.isConnected && show(4) })
+  seen.observe(b)
+  return b
+}
+let scene: HTMLCanvasElement | undefined,
+  figure: HTMLCanvasElement | undefined
+/** A small landscape that shows color, edges, bright spots and shade. */
+function sample() {
+  if (scene) return scene
+  scene = el('canvas')
+  scene.width = W
+  scene.height = H
+  const c = scene.getContext('2d')!,
+    sky = c.createLinearGradient(0, 0, 0, H)
+  for (const [at, color] of [[0, '#1c2f6b'], [0.45, '#b0609a'], [0.7, '#ffb27a']] as const) sky.addColorStop(at, color)
+  c.fillStyle = sky
+  c.fillRect(0, 0, W, H)
+  c.fillStyle = '#fff6da'
+  c.beginPath()
+  c.arc(108, 46, 13, 0, 7)
+  c.fill()
+  for (const [color, y, a] of [['#53407f', 58, 9], ['#2c2857', 68, 7], ['#14142f', 78, 5]] as const) {
+    c.fillStyle = color
+    c.beginPath()
+    c.moveTo(0, H)
+    for (let x = 0; x <= W; x += 4) c.lineTo(x, y + Math.sin(x * 0.06 + a) * a + Math.sin(x * 0.17 + a) * 2.5)
+    c.lineTo(W, H)
+    c.fill()
+  }
+  c.drawImage(person(), 0, 0)
+  return scene
+}
+function person() {
+  if (figure) return figure
+  figure = el('canvas')
+  figure.width = W
+  figure.height = H
+  const c = figure.getContext('2d')!
+  c.fillStyle = '#e8506a'
+  c.beginPath()
+  c.moveTo(36, 78)
+  c.quadraticCurveTo(38, 44, 52, 43)
+  c.quadraticCurveTo(66, 44, 68, 78)
+  c.fill()
+  c.fillStyle = '#ffd9bd'
+  c.beginPath()
+  c.arc(52, 32, 11, 0, 7)
+  c.fill()
+  c.fillStyle = '#3a2a55'
+  c.beginPath()
+  c.arc(52, 29, 12.5, Math.PI * 0.95, Math.PI * 2.05)
+  c.fill()
+  return figure
+}
+export function effectArt(id: string): Paint {
+  const e = EFFECTS[id],
+    look: Look = { s: { fx: id } },
+    around = e.group === 'Around it' && id !== 'corners'
+  return (ctx, seconds) => {
+    const stack = stackAt(look, (n) => {
+      // What is animated in use also moves here.
+      if (e.group === 'Appear' && ['Shown', 'Gone'].some((w) => n.endsWith(w))) return 50 - 50 * Math.cos((seconds - 4) * 1.6 + 1.5)
+      // Dots and lamps would vanish in a picture this small.
+      if (/^fx(Halftone|Bulbs|Paint)Grain$/.test(n)) return PROPS[n].def * 3
+      return PROPS[n].def * (around && !/Way|Power|Pulse|Soft/.test(n) ? 2.4 : 1)
+    })!
+    if (around) {
+      ctx.fillStyle = '#4b5568'
+      ctx.fillRect(0, 0, W, H)
+    }
+    const out = shade().effects(around ? person() : sample(), stack, H / 100, seconds)
+    if (out) ctx.drawImage(out, 0, 0)
+  }
+}
+export function backdropArt(look: Look): Paint {
+  return (ctx, seconds) => {
+    const out = drawBackdrop({ ...look, s: { ...look.s, clear: '' } }, seconds * 1000, W, H)
+    if (out) ctx.drawImage(out, 0, 0)
+  }
+}
+/** A field that narrows the cards below it. */
+export function finder(root: HTMLElement, label: string) {
+  const input = el('input', '', 'find')
+  input.type = 'search'
+  input.placeholder = label
+  input.setAttribute('aria-label', label)
+  input.oninput = () => {
+    const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    for (const c of root.querySelectorAll<HTMLElement>('.card')) {
+      const all = c.dataset.find ?? c.textContent!.toLowerCase()
+      c.hidden = !words.every((w) => all.includes(w))
+    }
+    // A heading without cards says nothing.
+    for (const g of root.querySelectorAll<HTMLElement>('.cards')) {
+      g.hidden = ![...g.children].some((c) => !(c as HTMLElement).hidden)
+      const title = g.previousElementSibling as HTMLElement | null
+      if (title?.classList.contains('shelf-title')) title.hidden = g.hidden
+    }
+  }
+  return input
+}

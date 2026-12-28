@@ -9,6 +9,9 @@ import { ease, neutral, pixels, text, value, type Look, type Pixels } from './lo
 import { sourceAt } from './warp'
 import { Matrix4, Vector3 } from 'three'
 import { Space, space, type Item, type Lamp } from './scene'
+import { drawBackdrop } from './backdrop'
+import { shade } from './shade'
+import { stackAt, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, placeOf, pose, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
@@ -248,20 +251,40 @@ export class Renderer {
     }
     return { image: c, w: c.width, h: c.height }
   }
+  /** The stacked effects over a finished picture. Without WebGL2 the picture stays as it is. */
+  private stacked(image: HTMLCanvasElement, stack: Stack, unit: number, t: number) {
+    const out = shade().effects(image, stack, unit, (t / 1000) % 3600)
+    if (!out) this.missing = true
+    return out ?? image
+  }
+  /** Text with its stacked effects. */
+  private words(ctx: Ctx, c: TextCue, ms: number, karaoke: boolean) {
+    const t = ms - c.startMs,
+      stack = stackAt(c.look, (name) => value(c.look, name, t))
+    if (!stack) return drawText(ctx, c, ms, karaoke)
+    const { width: W, height: H } = ctx.canvas,
+      own = this.scratch('words', W, H)
+    drawText(own, c, ms, karaoke)
+    ctx.drawImage(this.stacked(own.canvas, stack, H / 100, t), 0, 0)
+  }
   /** Draw one picture. `size` is its untransformed box in frame pixels. */
-  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame) {
+  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame, tall = ctx.canvas.height) {
     const crop = flat ? [0, 0, 0, 0] : ['cropL', 'cropT', 'cropR', 'cropB'].map((n) => value(look, n, t) / 100)
     const px = this.pixels(look, t)
     if (px && cut) px.cut = cut.image
-    const mask = text(look, 'mask')
+    const mask = text(look, 'mask'),
+      stack = stackAt(look, (name) => value(look, name, t))
     const keep = [Math.max(0.01, 1 - crop[0] - crop[2]), Math.max(0.01, 1 - crop[1] - crop[3])]
     if (alpha <= 0 || box.w < 0.5 || box.h < 0.5) return
     let image: CanvasImageSource = frame.image,
       sw = frame.w,
       sh = frame.h
-    if (px || mask) {
+    let stacked: HTMLCanvasElement | undefined,
+      wide = box.w,
+      high = box.h
+    if (px || mask || stack) {
       // Work at the size it will appear, never above the source or a sane limit.
-      const limit = Math.min(1, 4096 / Math.max(box.w, box.h), Math.max(frame.w / box.w, frame.h / box.h, 0.05))
+      const limit = Math.min(1, (stack ? 2560 : 4096) / Math.max(box.w, box.h), stack ? 1 : Math.max(frame.w / box.w, frame.h / box.h, 0.05))
       let w = Math.max(2, Math.round(box.w * limit)),
         h = Math.max(2, Math.round(box.h * limit))
       // A slow zoom on a still changes size every frame: step it so the result can be reused.
@@ -304,6 +327,16 @@ export class Renderer {
         sw = w
         sh = h
       }
+      if (stack) {
+        const unit = ((tall / 100) * w) / box.w,
+          room = flat ? 0 : Math.ceil(stack.room * unit),
+          whole = this.scratch('stack', w + room * 2, h + room * 2)
+        whole.imageSmoothingQuality = 'medium'
+        whole.drawImage(image, crop[0] * sw, crop[1] * sh, keep[0] * sw, keep[1] * sh, room + crop[0] * w, room + crop[1] * h, keep[0] * w, keep[1] * h)
+        stacked = this.stacked(whole.canvas, stack, unit, t)
+        wide *= whole.canvas.width / w
+        high *= whole.canvas.height / h
+      }
     }
     ctx.save()
     ctx.globalAlpha *= Math.min(1, alpha)
@@ -313,7 +346,8 @@ export class Renderer {
     if (box.rotation) ctx.rotate((box.rotation * Math.PI) / 180)
     if (!flat) ctx.scale(text(look, 'flipX') ? -1 : 1, text(look, 'flipY') ? -1 : 1)
     ctx.imageSmoothingQuality = 'medium'
-    ctx.drawImage(
+    if (stacked) ctx.drawImage(stacked, -wide / 2, -high / 2, wide, high)
+    else ctx.drawImage(
       image, crop[0] * sw, crop[1] * sh, keep[0] * sw, keep[1] * sh,
       (crop[0] - 0.5) * box.w, (crop[1] - 0.5) * box.h, keep[0] * box.w, keep[1] * box.h,
     )
@@ -433,9 +467,11 @@ export class Renderer {
     const k = Math.min(Math.max(1, Math.min(2, frame.w / box.w)), 4096 / Math.max(box.w, box.h)),
       w = Math.max(2, Math.round(box.w * k)),
       h = Math.max(2, Math.round(box.h * k)),
-      into = this.scratch('plane:' + id, w, h)
-    this.paint(into, frame, { ...look, s: { ...look?.s, blend: 'normal' } }, t, { cx: w / 2, cy: h / 2, w, h, rotation: 0 }, 1, false, cut)
-    return { ...this.thing(id, look, t, alpha), place, wide: (box.w / H) * 100, tall: box.h / box.w, picture: into.canvas }
+      room = Math.ceil(((stackAt(look, (name) => value(look, name, t))?.room ?? 0) / 100) * H * k),
+      into = this.scratch('plane:' + id, w + room * 2, h + room * 2),
+      { width, height } = into.canvas
+    this.paint(into, frame, { ...look, s: { ...look?.s, blend: 'normal' } }, t, { cx: width / 2, cy: height / 2, w, h, rotation: 0 }, 1, false, cut, H * k)
+    return { ...this.thing(id, look, t, alpha), place, wide: ((box.w * width) / w / H) * 100, tall: height / width, picture: into.canvas }
   }
   /** The settings that every item in space has. */
   private thing(id: string, look: Look | undefined | null, t: number, alpha: number): Item {
@@ -500,7 +536,7 @@ export class Renderer {
       t = ms - c.startMs,
       get = reader(c.look, t),
       ratio = W / H
-    drawText(into, c, ms, karaoke)
+    this.words(into, c, ms, karaoke)
     // The text is drawn over the whole frame, so it has to turn around its own middle.
     const middle = new Vector3((get('x', c.positionX) - 50) * ratio, 50 - get('y', c.positionY), 0),
       place = pose((name, base) => (name === 'rotation' ? 0 : get(name, base)), ratio, c.positionX, c.positionY).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, 0))
@@ -543,6 +579,12 @@ export class Renderer {
       const face = this.scratch('mouth', box.w, box.h)
       drawMouth(face, face.canvas.width, face.canvas.height, t.look, at, H)
       return { image: face.canvas, w: face.canvas.width, h: face.canvas.height }
+    }
+    if (t.gen === 'scene') {
+      const made = drawBackdrop(t.look, at, box.w, box.h)
+      if (made) return { image: made, w: box.w, h: box.h }
+      this.missing = true
+      return this.shape('rect', t.look, box.w, box.h, at, H)
     }
     if (t.gen !== 'sound') return this.shape(t.gen!, t.look, box.w, box.h, at, H)
     const made = this.scratch('sound', box.w, box.h)
@@ -643,18 +685,19 @@ export class Renderer {
       for (const cue of seq.cues)
         if (cue.startMs <= ms && ms < cue.endMs && !data.hidden.includes(cue.id)) {
           if (text(cue.look, 'space')) group.push(this.cueItem(cue, ms, data.karaoke, W, H))
-          else (flush(), drawText(ctx, cue, ms, data.karaoke))
+          else (flush(), this.words(ctx, cue, ms, data.karaoke))
         }
     flush()
     // Pictures of items that are gone need no memory.
     if (this.pool.size > 48) for (const name of this.pool.keys()) if (name.startsWith('plane:')) this.pool.delete(name)
   }
   private master(ctx: Ctx, look: Look, ms: number) {
-    const px = this.pixels(look, ms)
-    if (!px) return
-    const { width: W, height: H } = ctx.canvas
-    const out = this.effect(ctx.canvas, W, H, px)
+    const px = this.pixels(look, ms),
+      { width: W, height: H } = ctx.canvas
+    const out = px && this.effect(ctx.canvas, W, H, px)
     if (out) ctx.drawImage(out, 0, 0)
+    const stack = stackAt(look, (name) => value(look, name, ms))
+    if (stack) ctx.drawImage(this.stacked(ctx.canvas, stack, H / 100, ms), 0, 0)
   }
   close() {
     this.fx?.close()

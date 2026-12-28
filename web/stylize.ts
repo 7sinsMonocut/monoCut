@@ -1,0 +1,320 @@
+// Effects that can be stacked on any clip, layer, text or the whole video, in any order.
+// To add one, write one entry in EFFECTS: its settings become sliders with keyframes by themselves.
+import type { Look, Prop } from './look'
+
+type Setting = [label: string, def: number, min: number, max: number, step?: number, unit?: string]
+export interface Effect {
+  name: string
+  group: 'Around it' | 'Distort' | 'Blur' | 'Light' | 'Style' | 'Color' | 'Screen' | 'Appear'
+  about: string
+  set: Record<string, Setting>
+  colors?: Record<string, [label: string, def: string]>
+  /** Room it needs outside of the picture, in percent of the frame height. */
+  room?: (get: (key: string) => number) => number
+  /** Body of `vec4 run(vec2 at)`. `at` runs from the top left corner. Colors are premultiplied. */
+  code: string
+}
+const mix: Setting = ['Strength', 100, 0, 100, 1, '%'],
+  angle = (def = 0): Setting => ['Angle', def, -360, 360, 1, '°'],
+  speed: Setting = ['Speed', 100, 0, 400, 1, '%'],
+  middle: Record<string, Setting> = { x: ['Center X', 50, -50, 150, 0.5, '%'], y: ['Center Y', 50, -50, 150, 0.5, '%'] }
+
+export const EFFECTS: Record<string, Effect> = {
+  outline: {
+    name: 'Sticker outline', group: 'Around it', about: 'A line around a cut-out character, a shape or text.',
+    set: { width: ['Width', 0.9, 0, 12, 0.05, '%'], soft: ['Softness', 0, 0, 100] }, colors: { ink: ['Color', '#ffffff'] },
+    room: (get) => get('width') * (1 + get('soft') / 100),
+    code: `vec4 c = pick(at); float a = 0.; float r = width*unit*(1.+soft*.01);
+      for(int i=0;i<32;i++) for(int j=1;j<=3;j++){ float q = float(i)*.19635, k = float(j)/3.;
+        float s = pick(at+vec2(cos(q),sin(q))*r*k/size).a; a = max(a, s*mix(1., 1.-k*k, soft*.01)); }
+      return c + vec4(ink,1.)*a*(1.-c.a);`,
+  },
+  shade: {
+    name: 'Drop shadow', group: 'Around it', about: 'A shadow on what lies behind.',
+    set: { far: ['Distance', 1.6, 0, 30, 0.1, '%'], way: angle(45), soft: ['Softness', 1.6, 0, 20, 0.1, '%'], power: ['Opacity', 60, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#000000'] },
+    room: (get) => get('far') + get('soft') * 1.1,
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*far*unit/size;
+      return c + vec4(ink,1.)*halo(at-d, soft*unit)*power*.01*(1.-c.a);`,
+  },
+  aura: {
+    name: 'Glow around it', group: 'Around it', about: 'Light around a cut-out character, a shape or text.',
+    set: { reach: ['Size', 5, 0, 30, 0.1, '%'], power: ['Brightness', 120, 0, 400, 1, '%'], pulse: ['Pulse', 0, 0, 100] }, colors: { ink: ['Color', '#6fb7ff'] },
+    room: (get) => get('reach') * 1.1,
+    code: `vec4 c = pick(at); float a = halo(at, reach*unit)*power*.01*(1.-pulse*.005*(1.-sin(time*4.)));
+      return c + vec4(ink,1.)*clamp(a,0.,1.)*(1.-c.a);`,
+  },
+  corners: {
+    name: 'Round and soft edges', group: 'Around it', about: 'Rounded corners, or a border that fades out.',
+    set: { round: ['Corners', 6, 0, 50, 0.5, '%'], soft: ['Soft edge', 0, 0, 40, 0.5, '%'] },
+    code: `vec2 h = size*.5; float r = round_*.01*min(size.x,size.y)*1.; vec2 q = abs(at*size-h)-h+r;
+      float d = length(max(q,0.))+min(max(q.x,q.y),0.)-r; float s = max(1., soft*unit);
+      return pick(at)*clamp(soft > 0. ? smoothstep(0.,1.,-d/s) : .5-d, 0., 1.);`,
+  },
+  swirl: {
+    name: 'Swirl', group: 'Distort', about: 'Twists the picture around a point.',
+    set: { turn: ['Turn', 140, -1440, 1440, 1, '°'], reach: ['Size', 70, 1, 200, 1, '%'], ...middle },
+    code: `vec2 m = spot(x,y), p = plane(at)-m; float f = 1.-smoothstep(0., reach*.01, length(p)); return pick(paper(rot(radians(turn)*f*f)*p+m));`,
+  },
+  bulge: {
+    name: 'Bulge and pinch', group: 'Distort', about: 'A magnifying lens. Below zero it pulls inwards.',
+    set: { power: ['Strength', 60, -100, 100], reach: ['Size', 55, 1, 200, 1, '%'], ...middle },
+    code: `vec2 m = spot(x,y), p = plane(at)-m; float f = max(0.,1.-length(p)/(reach*.01)); return pick(paper(p*(1.-power*.009*f*f*(3.-2.*f))+m));`,
+  },
+  ripple: {
+    name: 'Water ripple', group: 'Distort', about: 'Rings that spread from a point.',
+    set: { power: ['Strength', 30, 0, 100], width: ['Ring size', 12, 1, 100, 0.5, '%'], speed, ...middle },
+    code: `vec2 m = spot(x,y), p = plane(at)-m; float r = length(p); return pick(paper(p + p/max(r,.001)*sin((r*100./width-time*speed*.012)*6.2832)*power*.0006 + m));`,
+  },
+  heat: {
+    name: 'Heat haze', group: 'Distort', about: 'Shimmering air over hot ground or fire.',
+    set: { power: ['Strength', 30, 0, 100], grain: ['Size', 30, 1, 100], speed },
+    code: `vec2 p = plane(at)*(400./(grain+4.)), t = vec2(0.,time*speed*.02); return pick(at + (vec2(noise(p+t),noise(p+t+31.7))-.5)*power*.0009);`,
+  },
+  mirror: {
+    name: 'Mirror', group: 'Distort', about: 'One half is repeated on the other side of a line.',
+    set: { way: angle(), shift: ['Move the line', 0, -100, 100, 0.5, '%'] },
+    code: `vec2 p = rot(radians(way))*plane(at); float s = shift*.005*size.x/size.y; p.x = s-abs(p.x-s); return pick(paper(rot(-radians(way))*p));`,
+  },
+  kaleido: {
+    name: 'Kaleidoscope', group: 'Distort', about: 'The picture is folded into a pattern.',
+    set: { parts: ['Parts', 6, 2, 32, 1], turn: ['Turn', 0, -3600, 3600, 1, '°'], zoom: ['Zoom', 100, 10, 500, 1, '%'], ...middle },
+    code: `vec2 p = plane(at); float r = length(p)*100./zoom, w = 6.28318/floor(parts), a = mod(atan(p.y,p.x)+radians(turn), w); a = abs(a-w*.5);
+      return pick(paper(vec2(cos(a),sin(a))*r+spot(x,y)));`,
+  },
+  tiles: {
+    name: 'Tiles', group: 'Distort', about: 'The picture many times, side by side.',
+    set: { many: ['Across', 3, 1, 24, 0.1], gap: ['Gap', 0, 0, 50, 0.5, '%'], flip: ['Turn every second one', 0, 0, 1, 1], slide: ['Slide', 0, -400, 400, 1, '%'] },
+    code: `vec2 q = (at-.5)*many+.5+vec2(slide*.01*time*.25,0.), n = floor(q); q = fract(q);
+      if(flip > .5 && mod(n.x+n.y,2.) > .5) q = 1.-q; vec2 e = (q-.5)/(1.-gap*.01)+.5;
+      return any(lessThan(e,vec2(0.))) || any(greaterThan(e,vec2(1.))) ? vec4(0.) : pick(e);`,
+  },
+  shaking: {
+    name: 'Camera shake', group: 'Distort', about: 'A steady tremble or a hard quake.',
+    set: { power: ['Strength', 35, 0, 100], speed, turn: ['Turning', 30, 0, 100] },
+    code: `float t = time*speed*.12; vec2 d = vec2(noise(vec2(t,1.7)),noise(vec2(t,9.3)))-.5; float a = (noise(vec2(t,5.1))-.5)*turn*power*.00004*6.;
+      return pick(paper(rot(a)*plane(at)*(1.-power*.0006)+d*power*.0016));`,
+  },
+  blocks: {
+    name: 'Broken blocks', group: 'Distort', about: 'Pieces of the picture jump, like a damaged file.',
+    set: { power: ['Strength', 45, 0, 100], grain: ['Block size', 9, 1, 50, 0.5, '%'], speed },
+    code: `float t = floor(time*speed*.1); vec2 cell = floor(at*size/(vec2(2.2,1.)*grain*unit)); float h = hash(cell+t*7.3);
+      if(h < power*.006){ at += (vec2(hash(cell+t),hash(cell-t))-.5)*vec2(.35,.08); vec4 c = pick(at), d = pick(at+vec2(.012,0.)); return h < power*.002 ? vec4(d.r,c.gb,max(c.a,d.a)) : c; } return pick(at);`,
+  },
+  rush: {
+    name: 'Zoom blur', group: 'Blur', about: 'Everything flies towards a point. Good for hits and drops.',
+    set: { power: ['Strength', 35, 0, 100], ...middle },
+    code: `vec2 m = vec2(x,y)*.01; vec4 s = vec4(0.); float j = hash(at*size); for(int i=0;i<28;i++) s += pick(mix(at,m,(float(i)+j)/28.*power*.005)); return s/28.;`,
+  },
+  motion: {
+    name: 'Motion blur', group: 'Blur', about: 'Blur in one direction.',
+    set: { reach: ['Length', 8, 0, 60, 0.1, '%'], way: angle() },
+    room: (get) => get('reach') * 0.5,
+    code: `vec2 d = vec2(cos(radians(way)),sin(radians(way)))*reach*unit/size; vec4 s = vec4(0.); float j = hash(at*size); for(int i=0;i<32;i++) s += pick(at+d*((float(i)+j)/32.-.5)); return s/32.;`,
+  },
+  whirl: {
+    name: 'Spin blur', group: 'Blur', about: 'Blur around a point, like a turning wheel.',
+    set: { turn: ['Strength', 14, 0, 180, 0.5, '°'], ...middle },
+    code: `vec2 m = spot(x,y), p = plane(at)-m; vec4 s = vec4(0.); float j = hash(at*size); for(int i=0;i<32;i++) s += pick(paper(rot(radians(turn)*((float(i)+j)/32.-.5))*p+m)); return s/32.;`,
+  },
+  tiltshift: {
+    name: 'Tilt shift', group: 'Blur', about: 'Only a band stays sharp, so a city looks like a toy.',
+    set: { power: ['Blur', 1.6, 0, 8, 0.05, '%'], place: ['Position', 55, 0, 100, 0.5, '%'], band: ['Sharp band', 25, 0, 100, 0.5, '%'], way: angle() },
+    code: `vec2 p = rot(radians(way))*plane(at); float r = smoothstep(0.,.35,abs(p.y+.5-place*.01)-band*.005)*power*unit; vec4 s = pick(at); float w = 1., j = hash(at*size)*6.28;
+      for(int i=0;i<36;i++){ float q = float(i)*2.39996+j; s += pick(at+vec2(cos(q),sin(q))*sqrt((float(i)+.5)/36.)*r/size); w += 1.; } return s/w;`,
+  },
+  streaks: {
+    name: 'Light streaks', group: 'Light', about: 'Bright spots draw long lines, like a film lens.',
+    set: { power: ['Strength', 55, 0, 300, 1, '%'], level: ['From brightness', 75, 0, 100, 1, '%'], reach: ['Length', 35, 1, 100, 0.5, '%'], way: angle() }, colors: { ink: ['Color', '#5aa9ff'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*reach*unit/size; vec3 s = vec3(0.); float w = 0., j = hash(at*size);
+      for(int i=0;i<40;i++){ float k = (float(i)+j)/20.-1., g = exp(-k*k*4.); s += bright(at+d*k, level*.01)*g; w += g; }
+      s = s/w*mix(vec3(1.),ink,.75)*power*.05; return lit(c, s);`,
+  },
+  rays: {
+    name: 'Light rays', group: 'Light', about: 'Rays shine from the bright parts, as through fog.',
+    set: { power: ['Strength', 100, 0, 300, 1, '%'], level: ['From brightness', 60, 0, 100, 1, '%'], reach: ['Length', 60, 1, 100, 1, '%'], x: ['Source X', 50, -50, 150, 0.5, '%'], y: ['Source Y', 20, -50, 150, 0.5, '%'] }, colors: { ink: ['Color', '#ffe9c0'] },
+    code: `vec4 c = pick(at); vec2 d = (vec2(x,y)*.01-at)*reach*.01; vec3 s = vec3(0.); float j = hash(at*size);
+      for(int i=0;i<40;i++){ float k = (float(i)+j)/40.; s += bright(at+d*k, level*.01)*(1.-k); } return lit(c, s/20.*ink*power*.012);`,
+  },
+  leak: {
+    name: 'Light leak', group: 'Light', about: 'Warm light drifts over the picture, like an old camera.',
+    set: { power: ['Strength', 70, 0, 200, 1, '%'], speed, grain: ['Size', 50, 5, 200] }, colors: { ink: ['Color', '#ff7a2e'], other: ['Second color', '#ff2e6b'] },
+    code: `vec2 p = plane(at)*(90./grain); float t = time*speed*.0022; float a = pow(fbm(p*.7+vec2(t,-t*.6)),2.2)*2.6, b = pow(fbm(p*.6-vec2(t*.8,t*.3)+17.),2.2)*2.6;
+      float edge = smoothstep(.05,.75,length(at-.5)); return lit(pick(at), (ink*a+other*b)*(.35+edge)*power*.01);`,
+  },
+  flash: {
+    name: 'Flash', group: 'Light', about: 'Short flashes, evenly spaced. One per beat at the right number.',
+    set: { power: ['Strength', 80, 0, 100, 1, '%'], rate: ['Flashes a minute', 120, 1, 1200, 0.1], fade: ['Length', 35, 1, 100, 1, '%'] }, colors: { ink: ['Color', '#ffffff'] },
+    code: `vec4 c = pick(at); float u = fract(time*rate/60.), k = power*.01*pow(max(0.,1.-u/(fade*.01)),2.); return vec4(mix(c.rgb, ink*c.a, k), c.a);`,
+  },
+  flicker: {
+    name: 'Flicker', group: 'Light', about: 'Uneven light, like a candle or a faulty lamp.',
+    set: { power: ['Strength', 35, 0, 100], speed },
+    code: `vec4 c = pick(at); float t = time*speed*.09; float k = noise(vec2(t,2.))*.6+noise(vec2(t*3.1,8.))*.4; c.rgb *= 1.-power*.012*k; return c;`,
+  },
+  mist: {
+    name: 'Drifting fog', group: 'Light', about: 'Fog passes in front of the picture.',
+    set: { power: ['Strength', 55, 0, 100], grain: ['Size', 60, 5, 300], speed, low: ['Only near the ground', 0, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#dfe6f2'] },
+    code: `vec4 c = pick(at); vec2 p = plane(at)*vec2(1.,1.8)*(120./grain); float t = time*speed*.0012; float f = smoothstep(.25,.85,fbm(p+vec2(t*3.,0.)+fbm(p*1.7-t)));
+      f *= mix(1., smoothstep(.2,1.,at.y), low*.01); return vec4(mix(c.rgb, ink*c.a, f*power*.01), c.a);`,
+  },
+  neon: {
+    name: 'Neon edges', group: 'Style', about: 'Edges light up and the rest goes dark.',
+    set: { power: ['Brightness', 120, 0, 400, 1, '%'], width: ['Line width', 0.22, 0.02, 2, 0.01, '%'], keep: ['Keep the picture', 15, 0, 100, 1, '%'], own: ['Its own colors', 40, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#ff3df0'] },
+    code: `vec4 c = pick(at); vec2 e = max(vec2(1.),vec2(width*unit))/size; float g = edge(at,e)+edge(at,e*2.2)*.5; vec3 own_ = c.a > 0. ? c.rgb/c.a : vec3(0.);
+      own_ /= max(.2,max(own_.r,max(own_.g,own_.b))); return vec4(clamp(c.rgb*keep*.01+mix(ink,own_,own*.01)*g*power*.022,0.,1.)*max(c.a,.0), c.a);`,
+  },
+  poster: {
+    name: 'Few colors', group: 'Style', about: 'Smooth shading turns into flat steps.',
+    set: { levels: ['Steps', 5, 2, 24, 1], mix },
+    code: `vec4 c = pick(at); vec3 q = plain(c); vec3 p = floor(q*(levels-1.)+.5)/(levels-1.); return vec4(mix(q,p,mix_*.01)*c.a, c.a);`,
+  },
+  halftone: {
+    name: 'Print dots', group: 'Style', about: 'Dots like in comics and manga.',
+    set: { grain: ['Dot size', 1.3, 0.3, 8, 0.05, '%'], way: angle(45), own: ['Its own colors', 0, 0, 100, 1, '%'], mix }, colors: { ink: ['Ink', '#111114'], paper_: ['Paper', '#ffffff'] },
+    code: `vec4 c = pick(at); float s = grain*unit; vec2 q = rot(radians(way))*(at*size)/s, m = rot(-radians(way))*((floor(q)+.5)*s)/size; vec4 k = pick(m);
+      float l = dot(plain(k),LUMA), r = sqrt(1.-clamp(l,0.,1.))*.72, d = length(fract(q)-.5), a = smoothstep(r+.7/s, r-.7/s, d); vec3 own_ = plain(k);
+      vec3 z = mix(mix(paper_,vec3(1.),own*.01), mix(ink,own_*.8,own*.01), a); return vec4(mix(plain(c),z,mix_*.01)*c.a, c.a);`,
+  },
+  ink: {
+    name: 'Black and white ink', group: 'Style', about: 'Hard black and white, like a manga page.',
+    set: { level: ['Threshold', 45, 0, 100, 0.5, '%'], soft: ['Softness', 4, 0, 60, 0.5, '%'], lines: ['Draw the edges', 60, 0, 200, 1, '%'] }, colors: { ink: ['Ink', '#0c0c10'], paper_: ['Paper', '#ffffff'] },
+    code: `vec4 c = pick(at); float l = dot(plain(c),LUMA); l -= edge(at,vec2(1.)/size*max(1.,unit*.12))*lines*.012; float k = smoothstep(level*.01-soft*.01-.002, level*.01+soft*.01+.002, l); return vec4(mix(ink,paper_,k)*c.a, c.a);`,
+  },
+  pencil: {
+    name: 'Pencil drawing', group: 'Style', about: 'Edges and hatching on paper.',
+    set: { width: ['Line width', 0.16, 0.02, 1, 0.01, '%'], hatch: ['Hatching', 60, 0, 100, 1, '%'], own: ['Its own colors', 0, 0, 100, 1, '%'] }, colors: { ink: ['Pencil', '#26262b'], paper_: ['Paper', '#f6f2e8'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = dot(q,LUMA), e = clamp(edge(at,max(vec2(1.),vec2(width*unit))/size)*2.4,0.,1.); vec2 p = at*size/unit;
+      float n = noise(p*6.)*.5, h = 0.; float a = abs(fract((p.x+p.y)*1.15+n*.2)-.5), b = abs(fract((p.x-p.y)*1.15+n*.2)-.5);
+      h += smoothstep(.65,.35,l)*smoothstep(.3,.1,a)*.6; h += smoothstep(.35,.12,l)*smoothstep(.3,.1,b)*.6; float k = clamp(e+h*hatch*.01,0.,1.)*(.7+n*.6);
+      vec3 z = mix(paper_*(.97+.05*noise(p*9.)), mix(ink,q*.55,own*.01), clamp(k,0.,1.)); return vec4(z*mix(vec3(1.),q*.6+.45,own*.01)*c.a, c.a);`,
+  },
+  paint: {
+    name: 'Oil painting', group: 'Style', about: 'Small areas melt into brush strokes.',
+    set: { grain: ['Brush size', 0.7, 0.05, 3, 0.05, '%'] },
+    code: `vec2 e = grain*unit/4./size; float best = 1e9; vec4 z = vec4(0.);
+      for(int q=0;q<4;q++){ vec2 s = vec2(q<2?-1.:1., q==0||q==2?-1.:1.); vec4 m = vec4(0.); vec3 v = vec3(0.);
+        for(int i=0;i<=4;i++) for(int j=0;j<=4;j++){ vec4 k = pick(at+s*vec2(float(i),float(j))*e); m += k; v += k.rgb*k.rgb; }
+        m /= 25.; v = v/25.-m.rgb*m.rgb; float d = v.r+v.g+v.b; if(d < best){ best = d; z = m; } } return z;`,
+  },
+  emboss: {
+    name: 'Emboss', group: 'Style', about: 'Pressed into metal or paper.',
+    set: { power: ['Depth', 60, 0, 200, 1, '%'], width: ['Width', 0.2, 0.02, 2, 0.01, '%'], way: angle(45), keep: ['Keep the colors', 40, 0, 100, 1, '%'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*max(1.,width*unit)/size; float g = dot(plain(pick(at+d))-plain(pick(at-d)),LUMA)*power*.02;
+      return vec4(clamp(mix(vec3(.5),plain(c),keep*.01)+g,0.,1.)*c.a, c.a);`,
+  },
+  bulbs: {
+    name: 'LED wall', group: 'Screen', about: 'The picture made of small round lamps.',
+    set: { grain: ['Lamp size', 1.4, 0.3, 10, 0.05, '%'], gap: ['Gap', 25, 0, 80, 1, '%'], power: ['Brightness', 130, 0, 300, 1, '%'] },
+    code: `float s = grain*unit; vec2 q = at*size/s; vec4 c = pick((floor(q)+.5)*s/size); float d = length(fract(q)-.5)*2.; float k = smoothstep(1.-gap*.01+.12,1.-gap*.01-.12,d);
+      return vec4(min(c.rgb*k*power*.01+c.rgb*.06, vec3(c.a)), c.a);`,
+  },
+  crt: {
+    name: 'Old monitor', group: 'Screen', about: 'Scan lines, curved glass and a slow bright bar.',
+    set: { lines: ['Scan lines', 45, 0, 100], curve: ['Curved glass', 25, 0, 100], dots: ['Color dots', 30, 0, 100], bar: ['Moving bar', 25, 0, 100] },
+    code: `vec2 p = at-.5; p *= 1.+dot(p,p)*curve*.006; at = p+.5; if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.)))) return vec4(0.,0.,0.,curve > 0. ? 1. : 0.);
+      vec4 c = pick(at); c.rgb *= 1.-lines*.007*(.5+.5*cos(at.y*size.y/max(unit*.42,2.)*6.2832)); float m = mod(floor(at.x*size.x/max(1.,unit*.14)),3.);
+      c.rgb *= mix(vec3(1.), vec3(m<.5?1.5:.75, m>.5&&m<1.5?1.5:.75, m>1.5?1.5:.75), dots*.01); c.rgb *= 1.+bar*.006*smoothstep(.25,0.,abs(fract(at.y-time*.13)-.5)); return vec4(min(c.rgb,vec3(c.a)), c.a);`,
+  },
+  tape: {
+    name: 'Video tape', group: 'Screen', about: 'Smeared colors, shaky lines and noise at the bottom.',
+    set: { power: ['Wear', 50, 0, 100], noise_: ['Noise', 35, 0, 100], smear: ['Color smear', 50, 0, 100] },
+    code: `float t = floor(time*24.), y = floor(at.y*240.); float j = (hash(vec2(y,t))-.5)*.0035*power*.02, w = smoothstep(.93,1.,at.y)*power*.01; j += w*(hash(vec2(y,t+3.))-.5)*.12;
+      float r = smoothstep(.985,1.,sin(at.y*3.+time*1.7))*power*.0004; at.x += j+r; vec4 c = pick(at); vec3 q = plain(c), s = vec3(0.); for(int i=0;i<8;i++) s += plain(pick(at-vec2(float(i)*smear*.00006*8.,0.))); s /= 8.;
+      float l = dot(q,LUMA); vec3 z = mix(q, vec3(l)+(s-dot(s,LUMA))*1.15, smear*.01); z += (hash(at*size*.5+t)-.5)*noise_*.004; z += step(.9985-noise_*.00003,hash(vec2(floor(at.x*90.)+y*3.,t)))*noise_*.008; return vec4(clamp(z,0.,1.)*c.a, c.a);`,
+  },
+  oldfilm: {
+    name: 'Old film', group: 'Screen', about: 'Dust, scratches and an unsteady picture.',
+    set: { dust: ['Dust', 45, 0, 100], scratch: ['Scratches', 40, 0, 100], sway: ['Unsteady', 30, 0, 100], sepia: ['Yellowed', 40, 0, 100, 1, '%'] },
+    code: `float t = floor(time*16.); at += (vec2(hash(vec2(t,1.)),hash(vec2(t,2.)))-.5)*sway*.00012; vec4 c = pick(at); vec3 q = plain(c); q = mix(q, dot(q,LUMA)*vec3(1.12,.95,.7), sepia*.01); q *= 1.-sway*.002*hash(vec2(t,5.));
+      vec2 p = plane(at); for(int i=0;i<7;i++){ float f = float(i); vec2 m = (vec2(hash(vec2(t,f)),hash(vec2(f,t+4.)))-.5)*vec2(size.x/size.y,1.); if(hash(vec2(t+9.,f)) < dust*.008){ float d = length((p-m)*rot(f)*vec2(1.,1.+3.*hash(vec2(f,t)))); q *= mix(.25,1.,smoothstep(.003,.008+.007*hash(vec2(f,1.)),d)); } }
+      for(int i=0;i<3;i++){ float f = float(i), k = floor(time*3.+f); if(hash(vec2(k,f+20.)) < scratch*.008){ float m = hash(vec2(k,f+3.))+sin(at.y*4.+time)*.002; q += smoothstep(.0012,0.,abs(at.x-m))*.35*hash(vec2(floor(at.y*40.),t)); } } return vec4(clamp(q,0.,1.)*c.a, c.a);`,
+  },
+  bars: {
+    name: 'Cinema bars', group: 'Screen', about: 'Black bars for a wide film picture.',
+    set: { shape: ['Picture shape', 2.35, 0.3, 4, 0.01], open: ['Closed', 100, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#000000'] },
+    code: `float a = size.x/size.y, k = open*.01; vec2 h = (a < shape ? vec2(.5,.5*a/shape) : vec2(.5*shape/a,.5)); h = mix(vec2(.5),h,k); vec2 d = abs(at-.5)-h; vec4 c = pick(at); return max(d.x,d.y) > 0. ? vec4(ink,1.) : c;`,
+  },
+  duotone: {
+    name: 'Two colors', group: 'Color', about: 'Dark parts take one color, bright parts the other.',
+    set: { mix, level: ['Balance', 50, 1, 99, 1, '%'] }, colors: { dark: ['Dark parts', '#1b1464'], light: ['Bright parts', '#ffd166'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = pow(clamp(dot(q,LUMA),0.,1.), log(.5)/log(clamp(level*.01,.01,.99))); return vec4(mix(q, mix(dark,light,l), mix_*.01)*c.a, c.a);`,
+  },
+  wash: {
+    name: 'Color wash', group: 'Color', about: 'Two colors of light across the picture.',
+    set: { mix: ['Strength', 60, 0, 100, 1, '%'], way: angle(30), turn: ['Turning', 0, -400, 400, 1, '%'] }, colors: { ink: ['Color', '#ff3d81'], other: ['Second color', '#3d7bff'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float a = radians(way)+time*turn*.01; float k = clamp(dot(plane(at),vec2(cos(a),sin(a)))*.8+.5,0.,1.); vec3 w = mix(ink,other,k);
+      vec3 z = mix(2.*q*w, 1.-2.*(1.-q)*(1.-w), step(.5,q)); return vec4(mix(q,z,mix_*.01)*c.a, c.a);`,
+  },
+  rainbow: {
+    name: 'Changing colors', group: 'Color', about: 'All colors wander through the picture.',
+    set: { mix, speed, spread: ['Spread', 60, 0, 400, 1, '%'], way: angle() },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float a = time*speed*.012+dot(plane(at),vec2(cos(radians(way)),sin(radians(way))))*spread*.06; vec3 k = vec3(.57735); vec3 z = q*cos(a)+cross(k,q)*sin(a)+k*dot(k,q)*(1.-cos(a)); return vec4(clamp(mix(q,z,mix_*.01),0.,1.)*c.a, c.a);`,
+  },
+  negative: {
+    name: 'Negative', group: 'Color', about: 'Colors turned around.', set: { mix },
+    code: `vec4 c = pick(at); vec3 q = plain(c); return vec4(mix(q,1.-q,mix_*.01)*c.a, c.a);`,
+  },
+  drift: {
+    name: 'Color wobble', group: 'Color', about: 'Red, green and blue tremble apart.',
+    set: { power: ['Strength', 35, 0, 100], speed },
+    room: (get) => get('power') * 0.02,
+    code: `float t = time*speed*.05; vec2 a = (vec2(noise(vec2(t,1.)),noise(vec2(t,2.)))-.5)*power*.04*unit/size, b = (vec2(noise(vec2(t,3.)),noise(vec2(t,4.)))-.5)*power*.04*unit/size;
+      vec4 r = pick(at+a), g = pick(at), z = pick(at+b); return vec4(r.r,g.g,z.b,max(g.a,max(r.a,z.a)));`,
+  },
+  burn: {
+    name: 'Burn away', group: 'Appear', about: 'Dissolves with a glowing edge. Animate "Gone" from 100 to 0 to let it appear.',
+    set: { gone: ['Gone', 35, 0, 100, 0.5, '%'], grain: ['Size', 30, 2, 200], width: ['Glowing edge', 30, 0, 100] }, colors: { ink: ['Edge color', '#ff9a3d'] },
+    code: `vec4 c = pick(at); float n = fbm(plane(at)*(160./grain))*.9+noise(at*size/max(1.,unit*.5))*.05, k = gone*.0112-.06; float s = smoothstep(k,k+.015,n), e = smoothstep(k+width*.0022+.001,k,n)*step(.001,width);
+      return vec4(mix(c.rgb, min(ink*1.2,vec3(1.))*c.a, e), c.a)*s*step(gone,99.9);`,
+  },
+  wipe: {
+    name: 'Wipe', group: 'Appear', about: 'Uncovers the picture along a line. Animate "Shown".',
+    set: { shown: ['Shown', 60, 0, 100, 0.5, '%'], way: angle(), soft: ['Soft edge', 5, 0, 100, 0.5, '%'] },
+    code: `float a = radians(way); vec2 d = vec2(cos(a),sin(a)); float reach_ = abs(d.x)*.5+abs(d.y)*.5, k = (dot(at-.5,d)+reach_)/(2.*reach_), s = soft*.01+.0005; return pick(at)*smoothstep(0.,s,shown*.01*(1.+s)-k);`,
+  },
+  slats: {
+    name: 'Strips', group: 'Appear', about: 'Opens in strips, one after the other. Animate "Shown".',
+    set: { shown: ['Shown', 60, 0, 100, 0.5, '%'], many: ['Strips', 12, 1, 80, 1], way: angle(), after: ['One after the other', 60, 0, 100, 1, '%'] },
+    code: `float a = radians(way); vec2 d = vec2(cos(a),sin(a)); float r = abs(d.x)*.5+abs(d.y)*.5, k = (dot(at-.5,d)+r)/(2.*r)*many, n = floor(k)/max(1.,many-1.), w = after*.01; float u = clamp((shown*.01*(1.+w)-n*w),0.,1.); return pick(at)*step(fract(k),u-.0001);`,
+  },
+}
+/** Names that mean something else in the shader. */
+const inShader = (key: string) => (['mix', 'round'].includes(key) ? key + '_' : key)
+const nameOf = (id: string, key: string) => 'fx' + id[0].toUpperCase() + id.slice(1) + key[0].toUpperCase() + key.slice(1).replace(/_$/, '')
+export const settingsOf = (id: string) => Object.keys(EFFECTS[id].set).map((k) => nameOf(id, k))
+export const colorsOf = (id: string) => Object.entries(EFFECTS[id].colors ?? {}).map(([k, [label, def]]): [string, string, string] => [nameOf(id, k), label, def])
+
+export const styleProps = (): Record<string, Prop> =>
+  Object.fromEntries(Object.entries(EFFECTS).flatMap(([id, e]) => Object.entries(e.set).map(([k, [label, def, min, max, step = 1, unit = '']]) => [nameOf(id, k), { group: 'fx:' + id, label, def, min, max, step, unit }])))
+export const styleStrings = (): Record<string, (v: string) => boolean> => ({
+  /** The stack: ids from first to last. An exclamation mark switches one off. */
+  fx: (v) => {
+    const ids = v.split(',').map((id) => id.replace('!', ''))
+    return v === '' || (ids.length <= 24 && new Set(ids).size === ids.length && ids.every((id) => Object.hasOwn(EFFECTS, id)))
+  },
+  ...Object.fromEntries(Object.keys(EFFECTS).flatMap((id) => colorsOf(id).map(([n]) => [n, (v: string) => v === '' || /^#[a-f0-9]{6}$/i.test(v)]))),
+})
+export const stackOf = (look: Look | null | undefined) => (look?.s?.fx ? look.s.fx.split(',').map((id) => ({ id: id.replace('!', ''), on: id[0] !== '!' })) : [])
+
+/** One effect with its settings at a moment, ready for the graphics card. */
+export interface Step { id: string; n: Record<string, number>; c: Record<string, string> }
+export interface Stack { steps: Step[]; room: number }
+export function stackAt(look: Look | null | undefined, value: (name: string) => number): Stack | undefined {
+  if (!look?.s?.fx) return
+  const steps: Step[] = []
+  let room = 0
+  for (const { id, on } of stackOf(look)) {
+    if (!on || !EFFECTS[id]) continue
+    const e = EFFECTS[id],
+      n = Object.fromEntries(Object.keys(e.set).map((k) => [inShader(k), value(nameOf(id, k))]))
+    steps.push({ id, n, c: Object.fromEntries(Object.entries(e.colors ?? {}).map(([k, [, def]]) => [k, look.s![nameOf(id, k)] || def])) })
+    room = Math.max(room, 0) + (e.room?.((k) => n[inShader(k)]) ?? 0)
+  }
+  return steps.length ? { steps, room } : undefined
+}
+export const sourceOf = (id: string) => {
+  const e = EFFECTS[id]
+  return `${Object.keys(e.set).map((k) => `uniform float ${inShader(k)};`).join('')}${Object.keys(e.colors ?? {}).map((k) => `uniform vec3 ${k};`).join('')}
+vec4 run(vec2 at){ ${e.code} }
+void main(){ o = run(uv); }`
+}

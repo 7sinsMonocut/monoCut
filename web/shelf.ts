@@ -5,9 +5,14 @@ import { button, el, picker } from './controls'
 import { shelfTab } from './extensions'
 import { shelf3d } from './shelf3d'
 import { luts, parseCube } from './fx'
+import { BACKDROPS, backdropLayer } from './backdrop'
+import { backdropArt, effectArt, finder, liveCard } from './gallery'
 import { bounds } from './inspector'
+import { addEffect } from './stack'
+import { EFFECTS } from './stylize'
 import { drawPoints } from './gizmo'
-import { addFile, layers, type Layer } from './layers'
+import { isPicture } from './draw'
+import { addFile, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
@@ -279,9 +284,35 @@ function applyMotion(make: Motion, name: string) {
   })
   toast(name + ' added')
 }
+/** Entries of a registry under one heading for each group. */
+function grouped<T extends { group: string }>(all: Record<string, T>, make: (id: string, e: T) => HTMLElement) {
+  return [...new Set(Object.values(all).map((e) => e.group))].flatMap((name) => [heading(name), grid(...Object.entries(all).filter(([, e]) => e.group === name).map(([id, e]) => make(id, e)))])
+}
+function addBackdrop(id: string) {
+  const b = BACKDROPS[id],
+    seq = sequence(),
+    start = at(),
+    length = Math.max(5000, seq.total - start),
+    row = layers.tracks.filter((t) => !t.panel && isPicture(layers, t))
+  // A background belongs under the other layers.
+  if (!b.over && row.some((t) => !(t.lane ?? 0) && t.start < start + length && layerEnd(t) > start)) for (const t of row) t.lane = Math.min(62, (t.lane ?? 0) + 1)
+  addLayer(backdropLayer(id, (seq.height / seq.width) * 100), start, length)
+  if (b.over) return
+  if (seq.total > start) toast('It covers the main track. Tick "See-through" or lower its opacity to mix them.')
+}
+function backgrounds() {
+  root!.append(
+    finder(root!, 'Search backgrounds'),
+    el('small', 'Drawn by monoCut, so they fit any size and never repeat. Colors, amount, size and speed are on the right.', 'shelf-note'),
+    ...grouped(BACKDROPS, (id, b) => liveCard(b.name, '', backdropArt(backdropLayer(id, 56.25).look!), () => addBackdrop(id))),
+  )
+}
 function effects() {
   root!.append(
-    heading('Looks', 'Applied to the selected item, or to the whole video.'),
+    finder(root!, 'Search effects'),
+    el('small', 'Added to the selected clip, layer or text, or to the whole video when nothing is selected. Change, reorder and animate them on the right.', 'shelf-note'),
+    ...grouped(EFFECTS, (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
+    heading('Looks', 'Color and finish in one click.'),
     grid(...LOOKS.map(([name, look, css]) => {
       const c = card(name, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, w, h)
@@ -456,7 +487,7 @@ function tools() {
     }),
   )
 }
-const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Effects: effects, Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
+const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Backgrounds: backgrounds, Effects: effects, Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
   const now = document.querySelector<HTMLElement>('#shelf')
   if (!now || !TABS[tab]) {

@@ -11,7 +11,9 @@ import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type 
 import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
 import { sourceAt, timeOf } from './warp'
+import { BACKDROPS, backdropNames } from './backdrop'
 import { facePanel } from './lips'
+import { stackPanel } from './stack'
 import { isSolid } from './space'
 import { channelPanel } from './mixer'
 import { monitorCanvas, sequence } from './monitor'
@@ -144,7 +146,7 @@ export type SectionPart = HTMLElement | false | undefined
 export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
-  d.open = open.has(name)
+  d.open = open.has(name) || name === 'Added effects' || name === 'Background'
   d.ontoggle = () => {
     if (d.open) open.add(name)
     else open.delete(name)
@@ -385,6 +387,7 @@ function transform(size = true) {
   )
 }
 function color(master = false) {
+  stackPanel()
   const names = [...group('color'), 'lut']
   const preset = pickOne('LUT', [['', 'None'], ...[...luts].map(([id, l]): [string, string] => [id, l.name])], () => target().text('lut'), (v) => target().setText('lut', v))
   section('Color', names, ...['exposure', 'brightness', 'contrast', 'saturation', 'temperature', 'tint', 'hue', 'highlights', 'shadows'].map((n) => prop(n, PROPS[n].label, n === 'exposure' ? [-2, 2] : undefined)), preset, prop('lutMix'))
@@ -575,7 +578,22 @@ function layerPanel(t: LayerTarget) {
       colored('Color', 'fill', '', 'Style color'), colored('Body color', 'fill2', '', 'Style color'),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth'].includes(t.layer.gen)) {
+  if (t.layer.gen === 'scene')
+    section(
+      'Background', group('scene'),
+      pickOne('Kind', backdropNames(), () => target().text('scene', 'flow'), (v) => target().change((look) => {
+        // Colors that were never changed belong to the kind.
+        const s = (look.s ??= {}),
+          old = BACKDROPS[s.scene ?? 'flow']?.colors ?? [];
+        ['fill', 'fill2', 'strokeColor'].forEach((n, i) => (!s[n] || s[n] === old[i]) && (s[n] = BACKDROPS[v].colors[i]))
+        s.scene = v
+      })),
+      flag('See-through: show what is under it', 'clear'),
+      colored('Behind', 'fill', '#000000'), colored('First color', 'fill2', '#ffffff'), colored('Second color', 'strokeColor', '#ffffff'),
+      prop('sceneMany', 'Amount'), prop('sceneSize', 'Size', [20, 400]), prop('sceneSpeed', 'Speed', [-300, 300]), prop('sceneSoft', 'Softness'), prop('sceneTurn', 'Direction', [-180, 180]), prop('sceneSeed', 'Variation', [0, 99]),
+      prop('ratio', 'Height ratio', [1, 300]),
+    )
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],
@@ -679,6 +697,7 @@ function cuePanel(t: CueTarget) {
     ...['spacing', 'leading', 'outlineW', 'shadow', 'textGlow', 'boxPad', 'boxRadius', 'boxOpacity'].map((n) => prop(n)),
     colored('Outline color', 'outlineColor', '#000000'), colored('Box color', 'boxColor', '#000000'),
   )
+  stackPanel()
 }
 function masterPanel() {
   section(
@@ -699,7 +718,7 @@ function masterPanel() {
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look)] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t)])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t), t.text('fx')])
 }
 /** Show how far each slider is along its track. */
 function fill() {

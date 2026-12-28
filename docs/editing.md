@@ -96,6 +96,14 @@ Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse,
 
 You choose from two pictures. The one you take becomes a layer exactly over the area, for the whole shot or from the playhead on, and it moves along when you move, scale or turn the picture under it. A filled area is a still picture: it suits drawings and shots with a resting camera. When the camera moves, select the layer and use **Follow the video**. Things that pass in front of the area are covered by it. This needs FLUX.2 klein from [Extensions](../companion/README.md#extensions).
 
+### Effects and backgrounds
+
+**Effects** holds more than 40 effects with live previews: outlines, shadows and glow around a cut-out, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+
+On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
+
+**Backgrounds** are drawn by monoCut: northern lights, rain, snow, cherry petals, focus lines, neon grid, paper and many more. They fit any size and never repeat. Colors, amount, size, speed, softness and direction are on the right. **See-through** puts rain or petals over your video. The same moment always looks the same, in the preview and in the export.
+
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 
 **Move with the music** turns the bass of your song into keyframes for the selected clip, layer or text: size, position and 3D glasses colors. Change or delete the keyframes like any others.

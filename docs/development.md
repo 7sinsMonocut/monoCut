@@ -32,6 +32,9 @@
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |
 | `web/extensions.ts` | Extensions tab. The catalogue itself is `companion/extensions.py` and one JSON file per model |
 | `web/cutout.ts`, `web/images.ts`, `web/stems.ts` | Windows for background removal, pictures and separated sound. The models run in `companion` modules with the same names |
+| `web/stylize.ts`, `web/shade.ts`, `web/stack.ts` | Stacked effects. One entry in `EFFECTS` is a name, its settings and a few lines of shader; sliders, keyframes, checks and the library card follow from it. `shade.ts` runs them, `stack.ts` is the panel |
+| `web/backdrop.ts` | Drawn backgrounds, one entry each in `BACKDROPS`, as layers of the kind `scene` |
+| `web/gallery.ts` | Library cards that draw the real effect, moving under the pointer, and the search field |
 | `web/fill.ts` | Filling an area: the area tool's window, the cropped question for the model, matching colors at the border, the layer that comes out. The model side is `Around` in `companion/images.py`, which holds everything outside the area |
 | `web/react.ts` | Keyframes made from the bass of a song |
 | `web/project.ts`, `web/autosave.ts`, `web/save.ts` | Archives and checksums, the copy kept on the device, downloads |

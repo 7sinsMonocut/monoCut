@@ -2,6 +2,7 @@
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
+import { styleProps, styleStrings } from './stylize'
 import { VISUALS } from './visualize'
 
 export type Ease = 'linear' | 'smooth' | 'in' | 'out' | 'hold' | 'overshoot' | 'bounce'
@@ -174,6 +175,13 @@ export const PROPS: Record<string, Prop> = {
   haze: prop('camera', 'Haze', 0, 0, 100, 0.5),
   power: prop('lamp', 'Brightness', 100, 0, 1000, 1, '%'),
   cone: prop('lamp', 'Cone', 45, 1, 170, 1, '°'),
+  sceneSpeed: prop('scene', 'Speed', 100, -500, 500, 1, '%'),
+  sceneSize: prop('scene', 'Size', 100, 10, 1000, 1, '%'),
+  sceneMany: prop('scene', 'Amount', 50, 0, 100),
+  sceneSoft: prop('scene', 'Softness', 20, 0, 100),
+  sceneTurn: prop('scene', 'Direction', 0, -360, 360, 1, '°'),
+  sceneSeed: prop('scene', 'Variation', 0, 0, 999, 1),
+  ...styleProps(),
   ...nodeProps(),
 }
 const color = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
@@ -260,6 +268,9 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   /** Blinks by itself. */
   lively: oneOf('', '1'),
   mouth: oneOf('', 'bold', 'flat', 'lips'),
+  /** Which drawn background, and whether what lies under it shows through. */
+  scene: (v) => /^[a-z]{1,20}$/.test(v),
+  clear: oneOf('', '1'),
   sound: (v) => v !== 'off' && VISUALS.includes(v),
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
   outlineColor: color,
@@ -280,6 +291,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   upper: oneOf('', '1'),
   anim: (v) => ANIMS.some((t) => t[0] === v),
   ...nodeStrings(),
+  ...styleStrings(),
 }
 export const EASES: [Ease, string][] = [
   ['linear', 'Linear'],
