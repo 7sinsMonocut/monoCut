@@ -1,4 +1,5 @@
 // The right-hand panel: everything about the selected item, applied live.
+import { avatarPanel } from './characters'
 import { emit } from './bus'
 import { el, hot } from './controls'
 import { hasPoses } from './face'
@@ -587,6 +588,7 @@ function layerPanel(t: LayerTarget) {
       colored('Color', 'fill', '', 'Style color'), colored('Body color', 'fill2', '', 'Style color'),
       prop('ratio', 'Height ratio', [1, 300]),
     )
+  if (t.layer.gen === 'doll') avatarPanel(t)
   if (t.layer.gen === 'scene')
     section(
       'Background', group('scene'),
@@ -602,7 +604,7 @@ function layerPanel(t: LayerTarget) {
       prop('sceneMany', 'Amount'), prop('sceneSize', 'Size', [20, 400]), prop('sceneSpeed', 'Speed', [-300, 300]), prop('sceneSoft', 'Softness'), prop('sceneTurn', 'Direction', [-180, 180]), prop('sceneSeed', 'Variation', [0, 99]),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene'].includes(t.layer.gen)) {
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],

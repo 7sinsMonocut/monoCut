@@ -44,6 +44,8 @@ export function poseOf(data: Layers, t: Layer, at: number, ms: number) {
 }
 /** Small movements of something alive, as shares of its height and degrees. */
 export function idle(t: Layer, at: number, ms: number) {
+  // A drawn character breathes and hops with its own body.
+  if (t.gen === 'doll') return
   const hop = value(t.look, 'hop', at) / 100,
     breath = value(t.look, 'breath', at) / 100
   if (!hop && !breath) return

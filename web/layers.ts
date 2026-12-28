@@ -41,7 +41,7 @@ export interface Layer {
   link?: string
   sync?: boolean
 }
-export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene']
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene', 'doll']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
 export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed' | 'look'>) => spanOf(t)

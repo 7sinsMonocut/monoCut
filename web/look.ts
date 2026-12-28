@@ -1,6 +1,7 @@
 // One keyframeable property model shared by clips, layers and captions, and by
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
+import { dollProps, dollStrings } from './doll'
 import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
 import { moveProps, moveStrings } from './moves'
@@ -189,6 +190,7 @@ export const PROPS: Record<string, Prop> = {
   ...moveProps(),
   ...sfxProps(),
   ...puppetProps(),
+  ...dollProps(),
   ...styleProps(),
   ...nodeProps(),
 }
@@ -302,6 +304,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   ...nodeStrings(),
   ...moveStrings(),
   ...sfxStrings(),
+  ...dollStrings(),
   ...letterStrings(() => ANIMS),
   ...styleStrings(),
 }

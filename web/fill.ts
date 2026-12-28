@@ -36,7 +36,7 @@ interface Place {
 }
 interface Made { file: File; rect: Rect; url: string }
 const AIR = ['adjust', 'null', 'camera', 'light'],
-  ALIVE = ['sound', 'mouth']
+  ALIVE = ['sound', 'mouth', 'doll']
 const state = { words: '', model: '', count: 2, seen: false, here: false, move: true }
 const maths = new Renderer()
 const SAME = 'Same art style, light and perspective as the rest of the picture.'

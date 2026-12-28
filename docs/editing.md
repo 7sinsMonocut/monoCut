@@ -180,7 +180,11 @@ The result is keyframes for **Mouth open** and **Round or spread**, which you ca
 
 ## Avatars
 
-The **Avatar** tab brings a VTuber character into the timeline as a normal layer. **Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.
+The **Avatar** tab brings a VTuber character into the timeline as a normal layer. There are two kinds, and everything below works with both.
+
+**Drawn by monoCut** has eight characters to start from. Click one and open **Design** in its settings to choose hair, eyes, mouth, clothes, things to wear and every color, or let **Surprise me** make one. The drawing belongs to you: there is no file and no license to think about. The star at the top of the settings keeps your design for other projects.
+
+**Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.
 
 - **Framing** — **Whole body**, **Upper body** or **Face** in the settings. Position, size, rotation, camera, lights, masks and effects work as on other layers.
 - **Gestures and moods** — Click a card to wave, nod, think, bow or be happy at the playhead. They are keyframes on top of what the character does already.
@@ -191,7 +195,7 @@ The **Avatar** tab brings a VTuber character into the timeline as a normal layer
 
 The webcam needs an extra part, downloaded once (14 MB) when you first choose it. It runs on your computer, and no picture is stored or sent. Look straight ahead when you press **Start**, and press **C** later to set that again. The character is your mirror.
 
-Up to eight copies of one character can be seen at the same time.
+Up to eight copies of one 3D character can be seen at the same time.
 
 ## Captions
 

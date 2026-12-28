@@ -2,6 +2,8 @@
 import { extra, save } from './actions'
 import { emit, toast } from './bus'
 import { button, check, el, picker } from './controls'
+import { addDoll, portrait } from './characters'
+import { DOLL } from './doll'
 import { BUNDLED, bundled } from './fonts'
 import { liveCard, sampleArt } from './gallery'
 import { sheet } from './jobs'
@@ -17,8 +19,8 @@ import { stackAt } from './stylize'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target, type Target } from './target'
 import { textArt } from './titles'
 
-type Part = 'effects' | 'color' | 'moves' | 'place' | 'text' | 'sound'
-const PARTS: Record<Part, string> = { effects: 'Effects', color: 'Colors', moves: 'Animations and keyframes', place: 'Position and size', text: 'Font and text style', sound: 'Sound settings' }
+type Part = 'design' | 'effects' | 'color' | 'moves' | 'place' | 'text' | 'sound'
+const PARTS: Record<Part, string> = { design: 'Design of the avatar', effects: 'Effects', color: 'Colors', moves: 'Animations and keyframes', place: 'Position and size', text: 'Font and text style', sound: 'Sound settings' }
 interface Preset {
   id: string
   name: string
@@ -35,11 +37,11 @@ const WORDS: Partial<Record<Part, string[]>> = {
   effects: ['fx', 'splitWay', 'lightColor'], moves: ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animOrder', 'animLoop'],
   text: ['weight', 'italic', 'upper', 'outlineColor', 'boxColor', 'fill2'], sound: ['pitch'],
 }
-const GROUPS: Record<string, Part> = { color: 'color', wheels: 'color', grade: 'color', effects: 'effects', light: 'effects', moves: 'moves', anim: 'moves', transform: 'place', type: 'text', audio: 'sound', bands: 'sound', eq: 'sound', dynamics: 'sound' }
+const GROUPS: Record<string, Part> = { color: 'color', wheels: 'color', grade: 'color', effects: 'effects', light: 'effects', moves: 'moves', anim: 'moves', transform: 'place', type: 'text', doll: 'design', audio: 'sound', bands: 'sound', eq: 'sound', dynamics: 'sound' }
 /** Which part of a preset a setting belongs to. */
 function partOf(name: string, kind: 'v' | 's' | 'c'): Part | undefined {
   if (kind === 'c') return 'color'
-  if (kind === 's') return /^fx[A-Z]/.test(name) ? 'effects' : name in NODE ? 'color' : (Object.keys(WORDS) as Part[]).find((p) => WORDS[p]!.includes(name))
+  if (kind === 's') return name.startsWith('doll') ? 'design' : /^fx[A-Z]/.test(name) ? 'effects' : name in NODE ? 'color' : (Object.keys(WORDS) as Part[]).find((p) => WORDS[p]!.includes(name))
   const group = PROPS[name]?.group ?? ''
   return group.startsWith('fx:') ? 'effects' : GROUPS[group]
 }
@@ -97,9 +99,11 @@ function take(t: Target, name: string, parts: Part[]): Preset {
 }
 async function use(p: Preset) {
   const t = target()
+  // Your own avatar comes in as a new one when no other is selected.
+  if (p.parts.includes('design') && !(t instanceof LayerTarget && t.layer.gen === 'doll')) return addDoll(p.name, p.look.s ?? {}, p.look.v)
   if (t.locked) return emit('error', 'This item is locked. Unlock it to edit.')
   const sound = t instanceof LayerTarget && layers.library.get(t.layer.assetId)?.kind === 'audio',
-    fits = p.parts.filter((x) => (sound ? x === 'sound' : t instanceof MasterTarget ? x === 'effects' || x === 'color' : t instanceof CueTarget ? x !== 'sound' && x !== 'color' : x !== 'text'))
+    fits = p.parts.filter((x) => (sound ? x === 'sound' : t instanceof MasterTarget ? x === 'effects' || x === 'color' : t instanceof CueTarget ? !['sound', 'color', 'design'].includes(x) : x === 'design' ? t instanceof LayerTarget && t.layer.gen === 'doll' : x !== 'text'))
   if (!fits.length) return toast(sound ? 'This preset has no sound settings' : 'Select an item this preset fits first: ' + p.parts.map((x) => PARTS[x].toLowerCase()).join(', '))
   let font = p.cue?.fontFamily ?? ''
   if (font.startsWith('mc-open-') && font.slice(8) in BUNDLED) font = await bundled(font.slice(8))
@@ -147,7 +151,7 @@ function ask() {
         return emit('error', String((e as Error).message))
       }
       close()
-      toast('Saved. It is under "My presets" in Effects, Animations, Text or Audio.')
+      toast('Saved. It is under "My presets" in Effects, Animations, Text, Audio or Avatar.')
     }
     name.onkeydown = (e) => e.key === 'Enter' && go()
     body.append(el('p', 'It can be used on other items and in other projects.'), name, ...found.map((p) => check(PARTS[p], chosen.has(p), (on) => void (on ? chosen.add(p) : chosen.delete(p)))), button('Save', go, true))
@@ -157,6 +161,7 @@ function ask() {
 extra['save-preset'] = async () => ask()
 
 function art(p: Preset) {
+  if (p.parts.includes('design')) return portrait({ s: { ...DOLL, ...p.look.s }, v: p.look.v })
   if (p.cue) {
     const draw = textArt({
       id: 'preset-' + p.id, text: 'Title', startMs: 0, endMs: 3000, kind: 'title', positionX: 50, positionY: 50, ...(p.cue as Pick<TextCue, (typeof CUE)[number]>),

@@ -1,5 +1,6 @@
 // Frame composition. The live monitor and the exporter both call Renderer.render,
 // so what is on screen is what gets encoded.
+import { drawDoll } from './doll'
 import { drawMouth, idle, poseOf } from './face'
 import { Effects } from './fx'
 import {
@@ -600,6 +601,14 @@ export class Renderer {
       const face = this.scratch('mouth', box.w, box.h)
       drawMouth(face, face.canvas.width, face.canvas.height, t.look, at, H)
       return { image: face.canvas, w: face.canvas.width, h: face.canvas.height }
+    }
+    if (t.gen === 'doll') {
+      // Very close up it is drawn a little smaller and enlarged, which nobody sees and keeps playing smooth.
+      const k = Math.min(1, 3000 / Math.max(box.w, box.h)),
+        sheet = this.scratch('doll', box.w * k, box.h * k),
+        seed = seedOf(t.id)
+      drawDoll(sheet, sheet.canvas.width, sheet.canvas.height, t.look, (before) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seed), at)
+      return { image: sheet.canvas, w: box.w, h: box.h }
     }
     if (t.gen === 'scene') {
       const made = drawBackdrop(t.look, at, box.w, box.h)

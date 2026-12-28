@@ -29,6 +29,7 @@
 | `web/slow.ts`, `web/bake.ts`, `companion/smooth.py` | Speed window, reverse and slow motion. `bake.ts` writes a changed copy of a video, `smooth.py` runs RIFE |
 | `web/puppet.ts` | Controls every avatar shares (head, eyes, moods, arms), what it does by itself, and `GESTURES`: one entry is one card and one key while live |
 | `web/avatar.ts`, `web/characters.ts` | VRM characters posed from those controls with swinging hair, and their tab and settings |
+| `web/doll.ts` | Characters drawn by monoCut. `FRONT`, `BACK`, `EYES`, `TOPS`, `BOTTOMS`, `HEADWEAR` and `FACEWEAR` hold one entry per part. A part draws with a `Pen`, whose points have a depth, so it turns with the head |
 | `web/live.ts`, `web/webcam.ts`, `web/mimic.ts` | Live control. One entry in `SOURCES` gives settings for each moment; `live.ts` turns them into keyframes. `mimic.ts` is the plain maths from a tracked face |
 | `web/packs.ts` | Extra parts for the browser: fixed address, size and checksum, downloaded only after a yes |
 | `web/track.ts` | Following a part of a video |
