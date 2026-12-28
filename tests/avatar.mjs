@@ -46,7 +46,7 @@ function doll() {
     bufferViews: [[0, 96], [96, 96], [192, 96], [288, 72]].map(([byteOffset, byteLength]) => ({ buffer: 0, byteOffset, byteLength })),
     buffers: [{ byteLength: bin.length }],
     extensionsUsed: ['KHR_materials_unlit', 'VRMC_vrm'],
-    extensions: { VRMC_vrm: { specVersion: '1.0', meta: { name: 'Doll', version: '1', authors: ['monoCut test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, humanoid: { humanBones: Object.fromEntries(names.map((n, node) => [n, { node }])) }, expressions: { preset: { aa: face(mouth), happy: face(mark) } } } },
+    extensions: { VRMC_vrm: { specVersion: '1.0', meta: { name: 'Doll', version: '1', authors: ['monoCut test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, humanoid: { humanBones: Object.fromEntries(names.map((n, node) => [n, { node }])) }, expressions: { preset: { aa: face(mouth), happy: face(mark) }, custom: { Surprised: face(mark) } } } },
   }
   let text = Buffer.from(JSON.stringify(json))
   text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 32)])
@@ -137,6 +137,13 @@ await run(async (t, page, dir) => {
   const glad = (await see('mark')).n
   await t.seek(2000)
   assert.ok(glad > 0.0008 && (await see('mark')).n < glad / 2, 'happy from three seconds on: ' + glad)
+  await page.keyboard.press('Control+z')
+
+  // Files with a surprised face of their own, as most older ones have.
+  await t.seek(0)
+  await page.locator('#shelf .card', { hasText: 'Surprised' }).click()
+  await t.seek(1000)
+  assert.ok((await see('mark')).n > 0.0008, 'surprised')
   await page.keyboard.press('Control+z')
 
   // Live: the mouse leads the head and the key 5 a mood. It is one step to undo.

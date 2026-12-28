@@ -18,6 +18,7 @@ export class Rig {
   private low = new Vector3()
   private last = NaN
   private seen = ''
+  private startled: string
   /** The item that uses it now. */
   user = ''
   constructor(readonly vrm: VRM) {
@@ -37,6 +38,9 @@ export class Rig {
     this.hips = vrm.humanoid.getNormalizedBoneNode('hips') ?? undefined
     if (this.hips) this.low.copy(this.hips.position)
     if (vrm.lookAt) vrm.lookAt.autoUpdate = false
+    // Older files have no standard name for a surprised face, so most bring their own.
+    const faces = vrm.expressionManager
+    this.startled = faces?.getExpression('surprised') ? 'surprised' : (faces?.expressions.map((e) => e.expressionName).find((n) => /^(surprised?|びっくり|驚き?|おどろき)$/i.test(n)) ?? 'surprised')
     scene.traverse((o) => {
       if (!(o as Mesh).isMesh) return
       o.frustumCulled = false
@@ -88,7 +92,7 @@ export class Rig {
         room = 1 - 0.45 * Math.max(b.joy, b.anger, b.sorrow, b.surprise)
       const shown: Record<string, number> = {
         aa: o * (1 - round) * (1 - spread) * room, oh: o * round * o * room, ou: Math.min(1, round * (0.35 + o)) * (1 - o * 0.6) * (o > 0.03 ? 1 : 0) * room, ih: o * spread * (1 - o * 0.5) * room, ee: o * spread * o * room,
-        happy: b.joy, angry: b.anger, sad: b.sorrow, surprised: b.surprise, relaxed: Math.max(b.calm, Math.max(0, b.smile - 0.25) * 0.8),
+        happy: b.joy, angry: b.anger, sad: b.sorrow, [this.startled]: b.surprise, relaxed: Math.max(b.calm, Math.max(0, b.smile - 0.25) * 0.8),
       }
       // Happy eyes are closed in most characters. Closing them twice pushes the lids through the face.
       const shut = 1 - 0.85 * Math.max(b.joy, b.calm)
