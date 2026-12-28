@@ -169,7 +169,7 @@ export function shelf3d(root: HTMLElement, { card, grid, heading }: { card: type
   root.append(
     heading('Objects', 'Real 3D. Turn, light, copy and animate them.'),
     grid(...SOLIDS.map(([mesh, name]) => card(name, (ctx, w, h) => portrait(ctx, w, h, mesh), () => addSolid(mesh), mesh === 'floor' ? 'Invisible, but it catches the shadows' : name))),
-    picker('Add a 3D file (GLB, OBJ, STL)', MODEL_FILES, (files) => void addModels(files).catch((e) => emit('error', String(e?.message ?? e)))),
+    picker('Add a 3D file (GLB, OBJ, STL)', MODEL_FILES, (files) => void addModels(files).catch((e) => emit('error', String(e?.message ?? e))), true),
     heading('Pictures and text in 3D'),
     button('Selected item in 3D on or off', () => emit('cmd', 'stand')),
     button('Spread the layers in depth', () => emit('cmd', 'spread')),

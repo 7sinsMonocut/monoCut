@@ -1,7 +1,7 @@
 // Pictures from words, or from another picture, with a model on this computer.
 import { addSource, extra, type Context } from './actions'
 import { emit, toast } from './bus'
-import { button, check, el, num, select } from './controls'
+import { askFiles, button, check, el, num, select } from './controls'
 import { separate } from './cutout'
 import { openExtensions, ready, type Extension } from './extensions'
 import { job, sheet } from './jobs'
@@ -83,6 +83,7 @@ function form(body: HTMLElement, close: () => void, list: Extension[], files: Ma
     } else {
       const chosen = selected(files)
       if (chosen) from.append(button('Change the selected picture', () => use(chosen)))
+      from.append(button(chosen ? 'Change another picture…' : 'Change a picture…', () => void askFiles('Change a picture', 'image/*').then(([f]) => f && use(f), fail)))
       if (sequence().total) from.append(button('Change this frame', () => void frame().then(use, fail)))
       for (const m of state.made.slice(0, 1)) from.append(button('Change the last picture', () => use(m.file)))
     }

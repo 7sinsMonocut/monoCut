@@ -90,14 +90,29 @@ export function select(
   input.onchange = () => set(input.value)
   return field(label, input)
 }
-export function picker(label: string, accept: string, onFiles: (files: File[]) => void) {
-  const input = el('input')
-  Object.assign(input, { type: 'file', multiple: true, accept })
-  input.onchange = () => {
-    onFiles(Array.from(input.files ?? []))
-    input.value = ''
-  }
-  return button(label, () => input.click())
+type Offer = (title: string, accept: string, many: boolean, browse: () => Promise<File[]>) => Promise<File[]> | undefined
+let offer: Offer = () => undefined
+/** The project shows its own media first, see bin.ts. */
+export const useOffer = (fn: Offer) => (offer = fn)
+/** Files from the computer. */
+export const browse = (accept: string, many = false) =>
+  new Promise<File[]>((done) => {
+    const input = el('input')
+    Object.assign(input, { type: 'file', multiple: many, accept })
+    input.onchange = () => done([...(input.files ?? [])])
+    input.oncancel = () => done([])
+    input.click()
+  })
+/** Files of this project or from the computer. Empty when nothing was chosen. */
+export function askFiles(title: string, accept: string, many = false): Promise<File[]> {
+  const ask = () => browse(accept, many)
+  return offer(title, accept, many, ask) ?? ask()
+}
+export function picker(label: string, accept: string, onFiles: (files: File[]) => void, many = false) {
+  return button(label, async () => {
+    const files = await askFiles(label.replace(/^\d+\. /, ''), accept, many)
+    if (files.length) onFiles(files)
+  })
 }
 export function toggle(list: string[], id: string, on: boolean) {
   if (on && !list.includes(id)) list.push(id)

@@ -13,8 +13,7 @@ await run(async (t, page, dir) => {
   await t.click('Manga recap')
   const dialog = page.locator('dialog.sheet')
   await dialog.waitFor()
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), t.click('Add pages or a CBZ')])
-  await chooser.setFiles(pages)
+  await t.pick(() => t.click('Add pages or a CBZ'), pages)
   await page.locator('.page-edit').nth(1).waitFor()
   assert.equal(await page.locator('.page-edit .box').count(), 6, 'three panels on each page')
   // Right to left: panel 1 is the right-hand one.
@@ -56,8 +55,7 @@ await run(async (t, page, dir) => {
   // One long reading with pauses becomes three takes.
   const long = join(dir, 'reading.wav')
   ffmpeg('-f', 'lavfi', '-i', "aevalsrc='0.3*sin(2*PI*300*t)*(lt(t,3)+between(t,3.8,5.6)+gt(t,6.4))':d=8.6:s=48000", long)
-  const [voices] = await Promise.all([page.waitForEvent('filechooser'), t.click('Split one long reading')])
-  await voices.setFiles(long)
+  await t.pick(() => t.click('Split one long reading'), long)
   await page.locator('.panel-line audio').nth(2).waitFor()
   const seconds = (await page.locator('.panel-line small').allInnerTexts()).map(parseFloat)
   assert.ok(Math.abs(seconds[0] - 3) < 0.25 && Math.abs(seconds[1] - 1.9) < 0.25 && Math.abs(seconds[2] - 2.2) < 0.25, 'takes ' + seconds)

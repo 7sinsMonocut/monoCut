@@ -7,8 +7,7 @@ await run(async (t, page, dir) => {
   ffmpeg('-f', 'lavfi', '-i', 'sine=f=400:d=4:r=48000', song)
   await t.click('Music video')
   const pick = async (label, file) => {
-    const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: label }).click()])
-    await c.setFiles(file)
+    await t.pick(() => page.getByRole('button', { name: label }).click(), file)
   }
   await pick(/Choose a song/, song)
   await page.getByLabel('Lyrics').waitFor()

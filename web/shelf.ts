@@ -1,7 +1,8 @@
 // The left-hand library: ready-made things to add or apply with one click.
 import { addLayer, extra } from './actions'
+import { bin, fitting } from './bin'
 import { emit, toast } from './bus'
-import { button, el, picker } from './controls'
+import { askFiles, browse, button, el, picker } from './controls'
 import { shelfTab } from './extensions'
 import { shelf3d } from './shelf3d'
 import { luts, parseCube } from './fx'
@@ -21,6 +22,7 @@ import { addFile, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
+import { sources } from './sources'
 import { sourceAt, spanOf, warpOf } from './warp'
 import { monitorTime, sequence } from './monitor'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target } from './target'
@@ -63,7 +65,7 @@ function texts() {
     button('Edit all captions', () => emit('cmd', 'captions')),
     picker('Import SRT, VTT, ASS or LRC', '.srt,.vtt,.ass,.ssa,.lrc', async (files) => {
       for (const f of files) emit('subtitles', { name: f.name, text: await f.text() })
-    }),
+    }, true),
     picker('Add a font', '.ttf,.otf,.woff,.woff2', async (files) => {
       for (const f of files) {
         const id = crypto.randomUUID()
@@ -71,7 +73,7 @@ function texts() {
         document.fonts.add(layers.library.get(id)!.face!)
       }
       emit('edit')
-    }),
+    }, true),
   )
 }
 
@@ -169,7 +171,7 @@ function shapes() {
         emit('edit')
         if (layer) emit('select', { kind: 'layer', id: layer.id })
       }
-    }),
+    }, true),
   )
 }
 
@@ -300,14 +302,20 @@ function transitions() {
 }
 
 // --- Audio -----------------------------------------------------------------
+async function sounds(files: File[]) {
+  try {
+    for (const f of files) await addFile(layers, f, 'audio', at())
+  } catch (e) {
+    emit('error', String((e as Error)?.message ?? e))
+  }
+  if (files.length) emit('edit')
+}
 function audio() {
   const list = [...layers.library].filter(([id, item]) => item.kind === 'audio' && !id.startsWith('sfx-'))
   root!.append(
     heading('Sound', 'Added at the playhead on a free audio track.'),
-    picker('Import music or sound', 'audio/*,video/*', async (files) => {
-      for (const f of files) await addFile(layers, f, 'audio', at())
-      emit('edit')
-    }),
+    button('Import music or sound', async () => sounds(await browse('audio/*,video/*', true))),
+    ...(fitting('video/*').length ? [button('Use the sound of a project video…', async () => sounds(await askFiles('Use the sound of…', 'video/*')))] : []),
     button('Record a voice-over', () => emit('cmd', 'record')),
   )
   for (const [id, item] of list) {
@@ -381,6 +389,7 @@ function tools() {
 }
 const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Avatar: () => avatarTab(root!), Backgrounds: backgrounds, Effects: effects, Animations: () => animations(root!), Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
+  bin()
   const now = document.querySelector<HTMLElement>('#shelf')
   if (!now || !TABS[tab]) {
     if (shown) quiet()
@@ -389,7 +398,7 @@ export function shelf(tab: string, force = false) {
     return
   }
   // Only the sound list depends on project content. Sound effects have their own place.
-  const key = tab + (tab === 'Audio' ? JSON.stringify([[...layers.library.keys()], layers.tracks.map((t) => t.assetId)].map((l) => l.filter((id) => !id.startsWith('sfx-')))) : '') + luts.size
+  const key = tab + (tab === 'Audio' ? JSON.stringify([[...layers.library.keys()], layers.tracks.map((t) => t.assetId), [...sources.keys()]].map((l) => l.filter((id) => !id.startsWith('sfx-')))) : '') + luts.size
   if (!force && now === root && key === shown) return
   if (!shown.startsWith(tab)) quiet()
   root = now

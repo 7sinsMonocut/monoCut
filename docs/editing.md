@@ -10,7 +10,9 @@ Tabs on the left hold media, sound, titles, shapes, effects, transitions, tools 
 
 ## Import and preview
 
-Choose **Import** or drop files anywhere. Pictures become five-second clips. Click an item in Media to add another copy. Turn off **Add imports to timeline** in Settings to collect media first.
+Choose **Import** or drop files anywhere. Pictures become five-second clips. Click an item in Media to add another copy. The tab also lists the sounds, layers and 3D files of the project; the × on a card removes one that is not used. Turn off **Add imports to timeline** in Settings to collect media first.
+
+Buttons that ask for a file show what the project already has, and **From your computer…** for anything else. Tools that need something to work on take the item at the playhead. If there is none, they ask which file of the project you mean and put it on the timeline.
 
 MP4, WebM, MOV and MKV files are accepted, but the codecs inside them must be supported by the browser and operating system. If a video fails to open or export, try H.264 MP4.
 

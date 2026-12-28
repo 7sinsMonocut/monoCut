@@ -221,6 +221,7 @@ impl App {
                             </button>}
                         })}
                         </div>
+                        <div id="bin" class="bin"/>
                     </div>
                     } else {
                         <div class="shelf-body" id="shelf" key="tools"/>

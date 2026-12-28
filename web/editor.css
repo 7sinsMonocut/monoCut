@@ -711,3 +711,15 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .made { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:14px; margin-top:16px }
 .made figure { margin:0 }
 .made img { display:block; width:100%; border-radius:8px }
+/* Project media: in the Media tab, and where a tool asks for a file */
+.bin { display:grid; gap:8px; margin-top:12px }
+.bin:empty { display:none }
+.bin h3, .sheet-body h3 { margin:6px 0 0; font-size:13px; font-weight:600 }
+.source-pic canvas { width:100%; height:100%; object-fit:cover; display:block }
+.source-pic svg { position:absolute; inset:0; margin:auto; width:44%; height:56%; fill:none; stroke:var(--soft); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
+.source[aria-pressed=true] { border-color:var(--accent); background:var(--raised) }
+.sheet .library { grid-template-columns:repeat(auto-fill,minmax(116px,1fr)); max-height:46dvh; overflow:auto }
+.held { position:relative; display:grid; min-width:0 }
+.held .icon { position:absolute; top:6px; right:6px; width:24px; height:24px; min-height:0; padding:0; border-radius:5px; background:#000b; color:#eee; opacity:0 }
+.held:hover .icon, .held .icon:focus-visible { opacity:1 }
+@media (hover:none) { .held .icon { opacity:1 } }

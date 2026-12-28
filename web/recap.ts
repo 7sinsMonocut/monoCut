@@ -306,7 +306,7 @@ class Recap {
     }
     const line = el('div', '', 'line')
     line.append(
-      picker('Add pages or a CBZ', '.png,.jpg,.jpeg,.webp,.cbz,.zip,image/png,image/jpeg,image/webp', (files) => void this.act(() => this.addPages(files))()),
+      picker('Add pages or a CBZ', '.png,.jpg,.jpeg,.webp,.cbz,.zip,image/png,image/jpeg,image/webp', (files) => void this.act(() => this.addPages(files))(), true),
       button('Find a chapter online', () => (this.close(), emit('cmd', 'pages'))),
     )
     main.append(line)
@@ -715,7 +715,7 @@ class Recap {
         if (!used) throw Error(`Name the files with the panel codes, such as ${list[0].code}.wav, or add exactly ${list.length} files in order.`)
         toast(`${used} of ${list.length} lines have a voice`)
         this.show()
-      })()),
+      })(), true),
       picker('Split one long reading', 'audio/*,video/*', (files) => void this.act(() => this.splitLong(files[0], list.map((g) => ({ code: g.code, text: reply.lines.get(g.code)! }))))()),
       button('Save the script', () => save(new Blob([list.map((g) => `${g.code}\n${speakable(reply.lines.get(g.code)!)}`).join('\n\n')], { type: 'text/plain' }), 'script.txt')),
     )

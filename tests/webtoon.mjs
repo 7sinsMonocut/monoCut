@@ -16,8 +16,7 @@ await run(async (t, page, dir) => {
   ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=330:duration=4:sample_rate=48000', music)
 
   await t.click('Manga recap')
-  const [pages] = await Promise.all([page.waitForEvent('filechooser'), t.click('Add pages or a CBZ')])
-  await pages.setFiles(slices)
+  await t.pick(() => t.click('Add pages or a CBZ'), slices)
   await page.locator('.page-edit').first().waitFor()
   await page.waitForFunction(() => document.querySelectorAll('.page-edit .box').length >= 4)
   assert.equal(await page.locator('.page-edit .box').count(), 4, 'panels cut by slice edges are whole again')
@@ -35,8 +34,7 @@ await run(async (t, page, dir) => {
 
   await page.locator('.steps').getByText('Video').click()
   await page.locator('dialog label', { hasText: 'Frame shape' }).locator('select').selectOption('9:16')
-  const [song] = await Promise.all([page.waitForEvent('filechooser'), t.click('Choose background music')])
-  await song.setFiles(music)
+  await t.pick(() => t.click('Choose background music'), music)
   await t.click('Build the video')
   await page.locator('.wide-field input').first().waitFor()
   await t.click('Open the timeline')

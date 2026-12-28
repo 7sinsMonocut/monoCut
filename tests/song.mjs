@@ -7,8 +7,7 @@ await run(async (t, page, dir) => {
   ffmpeg('-f', 'lavfi', '-i', "aevalsrc='0.25*sin(2*PI*110*t)+0.2*sin(2*PI*440*t)*gt(sin(2*PI*2*t),0)':d=9:s=44100", '-i', art, '-map', '0', '-map', '1', '-metadata', 'title=Night Drive', '-metadata', 'artist=Test Band', '-c:v', 'copy', '-disposition:v', 'attached_pic', song)
   await t.click('Music video')
   const pick = async (label, file) => {
-    const [c] = await Promise.all([page.waitForEvent('filechooser'), t.click(label)])
-    await c.setFiles(file)
+    await t.pick(() => t.click(label), file)
   }
   await pick('1. Choose a song', song)
   await page.getByLabel('Lyrics').waitFor()

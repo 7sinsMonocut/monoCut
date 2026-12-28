@@ -108,15 +108,16 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
           try {
             for (const file of list) {
               signal.throwIfAborted()
-              const id = crypto.randomUUID()
+              const id = kind === 'font' ? crypto.randomUUID() : undefined
               const t = await addFile(data, file, kind, at, id)
               if (t) at += layerSpan(t)
-              if (kind === 'font') document.fonts.add(data.library.get(id)!.face!)
+              if (kind === 'font') document.fonts.add(data.library.get(id!)!.face!)
             }
           } finally {
             refresh()
           }
         }),
+      true,
     )
   }
   function tracks() {

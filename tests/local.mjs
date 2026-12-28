@@ -92,8 +92,7 @@ try {
     const file = join(dir, 'page.png')
     // One small red panel over one large green panel.
     ffmpeg('-f', 'lavfi', '-i', 'color=white:s=1000x1500', '-f', 'lavfi', '-i', 'color=0xc02020:s=300x220', '-f', 'lavfi', '-i', 'color=0x20a020:s=940x1150', '-filter_complex', '[0][1]overlay=350:30[a];[a][2]overlay=30:300', '-frames:v', '1', file)
-    const [pick] = await Promise.all([page.waitForEvent('filechooser'), t.click('Add pages or a CBZ')])
-    await pick.setFiles(file)
+    await t.pick(() => t.click('Add pages or a CBZ'), file)
     await page.waitForFunction(() => document.querySelectorAll('.page-edit .box').length === 2)
     await t.click('Next: script')
     await page.getByLabel('Answer from the AI').fill(JSON.stringify({ narration: { chapter: 'One', problems: [], panels: { '001_001_01': 'A small thing happens first.', '001_001_02': 'Then a large thing follows it.' } } }))
@@ -103,8 +102,7 @@ try {
     const recording = join(dir, 'me.wav')
     ffmpeg('-f', 'lavfi', '-i', 'sine=f=200:d=8', recording)
     await t.click('Add a voice')
-    const [sound] = await Promise.all([page.waitForEvent('filechooser'), t.click('Choose a recording')])
-    await sound.setFiles(recording)
+    await t.pick(() => t.click('Choose a recording'), recording)
     await page.getByLabel('Name of the voice').fill('Test voice')
     await t.click('Save the voice')
     assert.match(await page.locator('.problem').innerText(), /Confirm/)
@@ -150,8 +148,7 @@ try {
     assert.deepEqual([song.mode, song.style, song.count, song.tempo], ['song', 'soft piano', 2, 90])
     // The remake is told the calm words only, and keeps as much of the melody as asked.
     await t.click('Remake a song')
-    const [chosen] = await Promise.all([page.waitForEvent('filechooser'), t.click('1. Choose a song')])
-    await chosen.setFiles(recording)
+    await t.pick(() => t.click('1. Choose a song'), recording)
     await t.click('Listen for the words')
     await page.waitForFunction(() => /A lamp/.test([...document.querySelectorAll('label.tall')].find((l) => /^2\./.test(l.textContent)).querySelector('textarea').value))
     // The short version needs a chorus. It is sent as parts of the original, with words for each time.

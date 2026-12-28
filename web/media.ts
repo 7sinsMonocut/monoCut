@@ -1,5 +1,6 @@
 import { dress } from './characters'
 import { isModelFile } from './models'
+import { sources, type Source } from './sources'
 import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFiles } from './monitor'
 import { action } from './actions'
 import { autosave, flush, localProject, localProjects, localRevision, removeLocal, useBuilder } from './autosave'
@@ -117,10 +118,15 @@ function releaseSource(url: string, thumb: string) {
   URL.revokeObjectURL(url)
   URL.revokeObjectURL(thumb)
   files.delete(url)
+  sources.delete(url)
   thumbnails.delete(thumb)
   unregisterSource(url)
 }
 
+function listed(source: Source) {
+  sources.set(source.url, source)
+  return JSON.stringify(source)
+}
 export async function probe(file: File, assetId?: string, knownKind?: string) {
   const url = URL.createObjectURL(file)
   const id = assetId || crypto.randomUUID()
@@ -140,7 +146,7 @@ export async function probe(file: File, assetId?: string, knownKind?: string) {
       thumbnails.add(thumbnail)
       files.set(url, file)
       registerSource(url, file)
-      return JSON.stringify({ id, name: file.name, url, duration: 5000, width, height, thumb: thumbnail, kind: 'image' })
+      return listed({ id, name: file.name, url, duration: 5000, width, height, thumb: thumbnail, kind: 'image' })
     } catch (err) {
       URL.revokeObjectURL(url)
       throw String(err)
@@ -180,7 +186,7 @@ export async function probe(file: File, assetId?: string, knownKind?: string) {
     thumbnails.add(image)
     files.set(url, file)
     registerSource(url, file)
-    return JSON.stringify({
+    return listed({
       id,
       name: file.name,
       url,
@@ -302,6 +308,14 @@ function layerOp(op: string, id: string, json: string): string {
         .filter((t) => !t.panel && !t.locked)
         .map((t) => ({ id: t.id, start: t.start, from: t.from, to: t.to, speed: t.speed ?? 1, ramp: t.look?.k?.speed ?? null, link: t.link ?? null, sync: !!t.sync })),
     )
+  // Items that moved with a cut may have landed on others of their track.
+  if (op === 'apart') {
+    for (const key of JSON.parse(json) as string[]) {
+      const t = find(key)
+      if (t) t.lane = ownLane(layers, t)
+    }
+    return ''
+  }
   if (op === 'paste') {
     if (!json) return ''
     const copy = { ...(JSON.parse(json) as Layer), id: crypto.randomUUID(), start: Number(id), link: undefined, sync: undefined, locked: false }

@@ -222,7 +222,6 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
   const ready = connected && !!state.ready
 
   if (again) {
-    const from = new Map<string, File>([...files, ...[...layers.library].map(([id, l]) => [id, l.file] as const)].filter(([, f]) => /^(audio|video)\//.test(f.type)))
     const choose = (f: File) => {
       state.original = f
       state.heard = undefined
@@ -230,7 +229,6 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
       show()
     }
     const first = line(picker(state.original ? 'Change the song' : '1. Choose a song', 'audio/*,video/*', ([f]) => f && choose(f)), el('span', state.original?.name ?? 'Use songs you made or are allowed to change.'))
-    if (from.size) first.append(select('From this project', '', [['', 'Choose…'], ...[...from].map(([id, f]): [string, string] => [id, f.name])], (id) => id && choose(from.get(id)!)))
     body.append(first)
     const fields = el('div', '', 'fields')
     fields.append(select('New style', state.remake, Object.entries(REMAKES).map(([id, r]) => [id, r.name]), (id) => {

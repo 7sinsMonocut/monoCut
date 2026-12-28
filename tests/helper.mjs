@@ -58,6 +58,13 @@ function tools(page, dir) {
       ffmpeg('-f', 'lavfi', '-i', `color=c=${color}:s=${s}`, '-frames:v', '1', file)
       return file
     },
+    /** Click something that asks for a file, and choose from the computer even when the project offers its own media. */
+    async pick(click, files) {
+      const event = page.waitForEvent('filechooser'), other = page.getByRole('button', { name: 'From your computer…' })
+      await click()
+      if ((await Promise.race([event.then(() => 1), other.waitFor().then(() => 2, () => 1)])) === 2) await other.click()
+      await (await event).setFiles(files)
+    },
     async add(files, count) {
       await page.locator('input[type=file][accept^="video/"]').setInputFiles(files)
       if (count) await page.waitForFunction((n) => document.querySelectorAll('.clip').length === n, count)

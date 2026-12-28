@@ -164,6 +164,9 @@ struct SourceEvent {
     source: browser::Source,
     #[serde(default)]
     insert: bool,
+    /// Put it at the end of the main track.
+    #[serde(default)]
+    append: bool,
     /// Replace this clip with the new source.
     #[serde(default)]
     replace: Option<String>,
@@ -1180,8 +1183,13 @@ impl App {
                 }
                 "source" => {
                     let e: SourceEvent = read(data)?;
-                    let (index, length) = (self.sources.len(), e.source.duration);
-                    self.sources.push(e.source);
+                    let length = e.source.duration;
+                    // Media that is already in the project is used again.
+                    let known = self.sources.iter().position(|s| s.id == e.source.id);
+                    let index = known.unwrap_or(self.sources.len());
+                    if known.is_none() {
+                        self.sources.push(e.source);
+                    }
                     if let Some(id) = e.replace {
                         let i = self.track.clips.iter().position(|c| c.id == id);
                         self.track.selected = i.ok_or("That clip is no longer on the timeline.")?;
@@ -1208,6 +1216,8 @@ impl App {
                         }
                     } else if e.insert {
                         self.track.edit(Edit::Insert(index, length))?;
+                    } else if e.append {
+                        self.track.edit(Edit::Add(index, length))?;
                     }
                     self.sync();
                 }

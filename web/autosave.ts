@@ -2,7 +2,7 @@
 // of autosaves costs one copy of the footage.
 import { emit } from './bus'
 import { monitorCanvas } from './monitor'
-import type { Project } from './project'
+import { typeOf, type Project } from './project'
 
 interface Saved {
   id: string
@@ -115,10 +115,14 @@ export async function localProject(id: string) {
   if (!saved) return
   const media = db.transaction('media').objectStore('media')
   const found = await Promise.all(saved.project.assets.map((a) => ask<Blob | undefined>(media.get(a.sha256))))
-  const assets = new Map<string, File>()
+  const assets = new Map<string, File>(),
+    once = new Map<string, File>()
   saved.project.assets.forEach((a, i) => {
     if (!found[i]) throw Error('Stored media is missing: ' + a.name)
-    assets.set(a.id, new File([found[i]], a.name, { type: found[i].type }))
+    // The same media used in two ways is one file again.
+    const key = a.sha256 + a.name
+    if (!once.has(key)) once.set(key, new File([found[i]], a.name, { type: found[i].type || typeOf(a.name) }))
+    assets.set(a.id, once.get(key)!)
   })
   return { project: saved.project, assets }
 }

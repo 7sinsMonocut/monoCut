@@ -392,6 +392,12 @@ function relink(asset: ProjectAsset): Promise<File> {
   })
 }
 
+const TYPES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', bmp: 'image/bmp',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska',
+  mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg',
+}
+export const typeOf = (name: string) => TYPES[name.split('.').pop()!.toLowerCase()] ?? ''
 export async function readProject(file: Blob): Promise<{ project: Project; assets: Map<string, File> }> {
   const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false })
   try {
@@ -413,7 +419,8 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
       throw Error('Project is missing project.json.')
     const project = JSON.parse(await manifest.getData(new TextWriter())) as unknown
     validateProject(project)
-    const assets = new Map<string, File>()
+    const assets = new Map<string, File>(),
+      once = new Map<string, File>()
     byName.delete('project.json')
     for (const asset of project.assets) {
       const entry = byName.get(asset.path)
@@ -421,14 +428,17 @@ export async function readProject(file: Blob): Promise<{ project: Project; asset
       let source: File | undefined
       if (entry && !entry.directory && entry.uncompressedSize === asset.size) {
         const blob = await entry.getData(new BlobWriter())
-        source = new File([blob], asset.name)
+        source = new File([blob], asset.name, { type: typeOf(asset.name) })
       }
       if (!source || (await checksum(source)) !== asset.sha256.toLowerCase()) {
         source = await relink(asset)
         if (source.size !== asset.size || (await checksum(source)) !== asset.sha256.toLowerCase())
           throw Error('This is not the original ' + asset.name)
       }
-      assets.set(asset.id, source)
+      // The same media used in two ways is one file again.
+      const key = asset.sha256.toLowerCase() + asset.name
+      assets.set(asset.id, once.get(key) ?? source)
+      if (!once.has(key)) once.set(key, source)
     }
     if (byName.size) throw Error('Project has unreferenced archive files.')
     return { project, assets }

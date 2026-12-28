@@ -195,9 +195,12 @@ export async function addFile(
   file: File,
   kind: Kind,
   start = 0,
-  id: string = crypto.randomUUID(),
+  own?: string,
   restore = false,
 ) {
+  // The same file twice is kept once.
+  const old = own ? undefined : [...data.library].find(([, l]) => l.file === file && l.kind === kind),
+    id = old?.[0] ?? own ?? crypto.randomUUID()
   if (kind === 'font') {
     if (file.size > 16 * 1024 * 1024 || !/^[-a-z0-9]{1,80}$/i.test(id))
       throw Error('Choose a font under 16 MiB.')
@@ -214,13 +217,14 @@ export async function addFile(
     data.tracks.push(layer)
     return layer
   }
+  if (old && kind !== 'model') return place(old[1].image ? 5000 : old[1].duration, kind === 'audio' ? 1 : 0)
   if (kind === 'overlay' && isImage(file)) {
     const image = await createImageBitmap(file)
     data.library.set(id, { file, kind, duration: STILL_MS, image })
     return restore ? undefined : place(5000, 0)
   }
   if (kind === 'model') {
-    const model = await readModel(file)
+    const model = old?.[1].model ?? (await readModel(file))
     data.library.set(id, { file, kind, duration: STILL_MS, model })
     if (restore) return
     const layer = place(5000, 0)

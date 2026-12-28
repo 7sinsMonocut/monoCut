@@ -145,8 +145,7 @@ try {
     await t.click('Tools')
     await tool('Music video')
     const choose = async (label, f) => {
-      const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: label }).click()])
-      await c.setFiles(f)
+      await t.pick(() => page.getByRole('button', { name: label }).click(), f)
     }
     await choose(/Choose a song/, song)
     await choose(/Choose a picture/, join(dir, 'red.png'))

@@ -285,18 +285,22 @@ async function duck(c: Context, files: Map<string, File>) {
   toast('Music now dips under ' + joined.length + (joined.length === 1 ? ' part' : ' parts') + ' with speech')
 }
 /** Hand a new media file to the editor. */
-export async function addSource(file: File, how: { insert?: boolean; replace?: string; length?: number; /** Keep the clip as it is and only change its footage. */ swap?: { speed?: number; look?: Look }; part?: [number, number] }) {
+export async function addSource(file: File, how: { insert?: boolean; append?: boolean; replace?: string; length?: number; /** Keep the clip as it is and only change its footage. */ swap?: { speed?: number; look?: Look }; part?: [number, number] }) {
   const { probe } = await import('./media')
   const source = JSON.parse(await probe(file))
   if (how.length) source.duration = how.length
-  emit('source', { source, insert: !!how.insert, replace: how.replace ?? null, swap: how.swap, part: how.part })
+  emit('source', { source, insert: !!how.insert, append: !!how.append, replace: how.replace ?? null, swap: how.swap, part: how.part })
   return source
 }
+let settle: (name: string, c: Context) => Promise<boolean> = async () => false
+/** Finds something to work on before a tool starts, see bin.ts. */
+export const useSettle = (fn: typeof settle) => (settle = fn)
 export async function action(name: string, c: Context, files: Map<string, File>, pages: Pages) {
   if (name === 'toast') return toast(String(c))
   const run = handlers[name] ?? extra[name]
   if (!run) return emit('error', 'Unknown command: ' + name)
   try {
+    if (await settle(name, c)) return
     await run(c, files, pages)
   } catch (error) {
     emit('error', String((error as Error)?.message ?? error))

@@ -86,8 +86,7 @@ try {
     const song = join(dir, 'song.wav')
     ffmpeg('-f', 'lavfi', '-i', "aevalsrc='0.4*sin(2*PI*100*t)+0.4*sin(2*PI*4000*t)':d=4:s=48000", song)
     await page.locator('.shelf-tabs').getByText('Audio').click()
-    const [pick] = await Promise.all([page.waitForEvent('filechooser'), t.click('Import music or sound')])
-    await pick.setFiles(song)
+    await t.pick(() => t.click('Import music or sound'), song)
     await page.locator('.mt-sound .mt-bar').first().click()
     await t.set('In seconds', 1)
     await t.click('Separate voice and instruments')
@@ -115,8 +114,7 @@ try {
 
     // The song builder can ask for a picture.
     await tool('Music video')
-    const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /Choose a song/ }).click()])
-    await c.setFiles(song)
+    await t.pick(() => page.getByRole('button', { name: /Choose a song/ }).click(), song)
     await t.click('Make one with AI')
     await page.locator('.made').getByRole('button', { name: 'Use this one' }).first().click()
     await page.locator('dialog').getByText('Make it night.png').waitFor()

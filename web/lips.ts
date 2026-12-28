@@ -4,7 +4,7 @@ import { character, isPuppet } from './characters'
 import { addLayer, extra, type Context } from './actions'
 import { eachBlock } from './analyze'
 import { emit, toast } from './bus'
-import { button, el, select, slide } from './controls'
+import { askFiles, button, el, select, slide } from './controls'
 import { drawMouth, hasPoses, MOUTHS, POSES } from './face'
 import { colored, flag, group, line, press, prop, section, style, sync, type SectionPart } from './inspector'
 import { job, sheet } from './jobs'
@@ -208,22 +208,16 @@ export function slotOf(name: string): string | undefined {
   if (talks) return 'poseA'
   if (has('closed', 'idle', 'base', 'normal', 'neutral', 'quiet', 'n')) return ''
 }
-const ask = (multiple: boolean) =>
-  new Promise<File[]>((done) => {
-    const input = el('input')
-    Object.assign(input, { type: 'file', accept: 'image/*', multiple })
-    input.onchange = () => done([...(input.files ?? [])])
-    input.oncancel = () => done([])
-    input.click()
-  })
 async function store(file: File) {
   if (!isImage(file)) throw Error(file.name + ' is not a picture.')
+  const old = [...layers.library].find(([, l]) => l.file === file && l.kind === 'overlay')
+  if (old) return old[0]
   const id = crypto.randomUUID()
   await addFile(layers, file, 'overlay', 0, id, true)
   return id
 }
 async function choosePoses(layer: Layer) {
-  const files = await ask(true)
+  const files = await askFiles('Pictures with other mouths', 'image/*', true)
   if (!files.length) return false
   const free = POSES.map(([n]) => n).filter((n) => !layer.look?.s?.[n]),
     put: Record<string, string> = {}
@@ -250,7 +244,7 @@ function slots(t: LayerTarget) {
     b.setAttribute('aria-label', 'Picture for ' + label)
     b.title = 'Choose the picture for this. Right-click to take it away.'
     b.onclick = async () => {
-      const [file] = await ask(false)
+      const [file] = await askFiles('Picture for ' + label, 'image/*')
       if (file) t.setText(name, await store(file).catch((e) => (emit('error', String(e?.message ?? e)), '')))
     }
     b.oncontextmenu = (e) => {

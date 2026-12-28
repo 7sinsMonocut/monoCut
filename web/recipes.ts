@@ -103,7 +103,7 @@ export function recipes(body: HTMLElement, d: Draft, data: Layers, status: HTMLE
         } catch (e) {
           status.textContent = String(e)
         }
-      }),
+      }, true),
     )
     for (const r of list) {
       const card = el('article')

@@ -38,8 +38,7 @@ await run(async (t, page, dir) => {
   await writeFile(voice, wav)
   await t.add([t.video('white', 'white', { d: 4, tone: 0 })], 1)
   await page.locator('.shelf-tabs').getByText('Audio').click()
-  const [pick] = await Promise.all([page.waitForEvent('filechooser'), t.click('Import music or sound')])
-  await pick.setFiles(voice)
+  await t.pick(() => t.click('Import music or sound'), voice)
   await page.locator('.mt-bar', { hasText: 'voice' }).waitFor()
 
   // Nothing selected but the voice: a mouth is drawn.
@@ -65,14 +64,12 @@ await run(async (t, page, dir) => {
   const face = t.image('closed', '0x808080'), set = [['a', 'red'], ['i', 'lime'], ['o', 'blue'], ['blink', 'black']].map(([n, c]) => t.image(n, c))
   await page.locator('.shelf-tabs').getByText('Shapes').click()
   await t.seek(0)
-  const [layer] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Add a picture or video on top').click()])
-  await layer.setFiles(face)
+  await t.pick(() => page.getByText('Add a picture or video on top').click(), face)
   await page.locator('.mt-bar', { hasText: 'closed' }).click()
   await t.set('Width value', 100)
   await t.menu('Clip', 'Lip sync')
   await page.getByLabel('How it speaks').selectOption('poses')
-  const [many] = await Promise.all([page.waitForEvent('filechooser'), t.click('Choose the pictures')])
-  await many.setFiles(set)
+  await t.pick(() => t.click('Choose the pictures'), set)
   await page.locator('.toast', { hasText: 'It speaks now' }).last().waitFor()
   const is = async (ms, want, what) => {
     await t.seek(ms)

@@ -544,17 +544,23 @@ impl App {
             let attached: Vec<Attached> =
                 serde_json::from_str(&crate::browser::layer_op("attached", "", ""))
                     .unwrap_or_default();
+            let mut moved = vec![];
             for t in &attached {
                 match map.layer(t, self.ripple) {
                     Ok(None) => {}
                     Ok(Some(next)) => {
                         let json = serde_json::to_string(&next).unwrap_or_default();
                         crate::browser::layer_op("patch", &t.id, &json);
+                        moved.push(&t.id);
                     }
                     Err(()) => {
                         crate::browser::layer_op("delete", &t.id, "");
                     }
                 }
+            }
+            if !moved.is_empty() {
+                let json = serde_json::to_string(&moved).unwrap_or_default();
+                crate::browser::layer_op("apart", "", &json);
             }
             if self.ripple {
                 for cue in &mut self.text_cues {

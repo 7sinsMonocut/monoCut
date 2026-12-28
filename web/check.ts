@@ -2,7 +2,7 @@
 import { CanvasSink } from 'mediabunny'
 import { extra, type Context } from './actions'
 import { eachBlock } from './analyze'
-import { el } from './controls'
+import { askFiles, el } from './controls'
 import { Loudness } from './dsp'
 import { job, sheet, type Job } from './jobs'
 import { openInput } from './layers'
@@ -115,9 +115,7 @@ extra.check = async () => {
   if (!blob) throw Error('Export a video first.')
   await report(new File([blob], 'export', { type: blob.type }))
 }
-extra['check-file'] = (_c: Context) => {
-  const input = el('input')
-  Object.assign(input, { type: 'file', accept: 'video/*,audio/*' })
-  input.onchange = () => input.files?.[0] && void report(input.files[0]).catch((e) => import('./bus').then((b) => b.emit('error', String(e?.message ?? e))))
-  input.click()
+extra['check-file'] = async (_c: Context) => {
+  const [file] = await askFiles('Check a finished file', 'video/*,audio/*')
+  if (file) await report(file)
 }
