@@ -2,7 +2,7 @@
 
 A video editor that runs entirely on your own device. Cut and layer video, pictures, titles, shapes and sound, grade color, animate anything with keyframes, and export. Rust handles the timeline, history and interface. WebAssembly runs the same editor on desktop and mobile. Nothing is uploaded.
 
-[Download Studio preview](https://github.com/milfyfk/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/milfyfk/monoCut/releases/latest) · [Current release page](https://github.com/milfyfk/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Download Studio preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/7sinsMonocut/monoCut/releases/latest) · [Current release page](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut editor](docs/editor.png)
 
@@ -14,7 +14,7 @@ A video editor that runs entirely on your own device. Cut and layer video, pictu
 | Windows | `monoCut-Setup.exe` | Run the per-user installer. Launch monoCut from Start. It uses Edge when available. |
 | Linux | `monoCut.deb` | On Debian or Ubuntu run `sudo apt install ./monoCut.deb`. Launch monoCut from Applications. Other distributions can open the HTML edition. |
 | macOS | `monoCut-macOS.zip` | Extract and move monoCut.app to Applications. This unsigned launcher opens the offline editor in the default browser. Use the HTML edition if Gatekeeper blocks it. |
-| iPhone and iPad | [Home Screen app](https://milfyfk.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
+| iPhone and iPad | [Home Screen app](https://7sinsmonocut.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
 The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad web app depends on GitHub Pages, which is currently unavailable. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.

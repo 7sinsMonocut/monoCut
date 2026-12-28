@@ -54,8 +54,8 @@ copyFileSync('docs/editor.png','dist/site/social-card.png')
 copyFileSync('packaging/pwa/manifest.webmanifest','dist/site/manifest.webmanifest')
 const id = createHash('sha256').update(site).digest('hex').slice(0,16)
 writeFileSync('dist/site/sw.js',read('packaging/pwa/sw.js').replace('__VERSION__',id))
-writeFileSync('dist/site/robots.txt','User-agent: *\nAllow: /\nSitemap: https://milfyfk.github.io/monoCut/sitemap.xml\n')
-writeFileSync('dist/site/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://milfyfk.github.io/monoCut/</loc><changefreq>monthly</changefreq></url></urlset>\n')
+writeFileSync('dist/site/robots.txt','User-agent: *\nAllow: /\nSitemap: https://7sinsmonocut.github.io/monoCut/sitemap.xml\n')
+writeFileSync('dist/site/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://7sinsmonocut.github.io/monoCut/</loc><changefreq>monthly</changefreq></url></urlset>\n')
 writeFileSync('dist/site/.nojekyll','')
 // GitHub Pages publishes from /docs on main. Keep that deployed copy in sync
 // with the same build output used for desktop and mobile packaging.

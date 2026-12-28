@@ -27,7 +27,7 @@ class NoRedirect(HTTPRedirectHandler):
 def read(url, domain, limit=4 << 20):
     if not allowed(url, domain):
         raise ValueError("This link is outside the selected provider.")
-    req = Request(url, headers={"User-Agent": "monoCut/0.7 (github.com/milfyfk/monoCut)"})
+    req = Request(url, headers={"User-Agent": "monoCut/0.7 (github.com/7sinsMonocut/monoCut)"})
     with build_opener(NoRedirect).open(req, timeout=20) as response:
         data = response.read(limit + 1)
         if len(data) > limit:

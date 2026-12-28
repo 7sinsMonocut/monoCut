@@ -4,7 +4,7 @@ version = "0.8.0"
 edition = "2021"
 description = "A small, local-first video editor for the browser"
 license = "MIT"
-repository = "https://github.com/milfyfk/monoCut"
+repository = "https://github.com/7sinsMonocut/monoCut"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
