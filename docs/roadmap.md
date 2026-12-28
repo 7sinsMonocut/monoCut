@@ -1,6 +1,6 @@
 # monoCut release plan
 
-The stable release is v0.1.0 and the last published preview is [v0.7.1](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.7.1-preview.1). Version 0.8.0 is on `main` and unreleased.
+The current release is the [0.8.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.8.0-preview.1).
 
 | Area | Works in 0.8.0 | Not built yet |
 | --- | --- | --- |

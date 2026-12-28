@@ -2,7 +2,7 @@
 
 A video editor that runs entirely on your own device. Cut and layer video, pictures, titles, shapes and sound, grade color, animate anything with keyframes, and export. Rust handles the timeline, history and interface. WebAssembly runs the same editor on desktop and mobile. Nothing is uploaded.
 
-[Download Studio preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.7.1-preview.1) · [Download latest stable release](https://github.com/7sinsMonocut/monoCut/releases/latest) · [Current release page](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Open in the browser](https://7sinsmonocut.github.io/monoCut/) · [Download the 0.8.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.8.0-preview.1) · [All releases](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut editor](docs/editor.png)
 
@@ -17,11 +17,11 @@ A video editor that runs entirely on your own device. Cut and layer video, pictu
 | iPhone and iPad | [Home Screen app](https://7sinsmonocut.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
-The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad web app depends on GitHub Pages, which is currently unavailable. If the website is unavailable, the [offline Xcode project](packaging/ios/README.md) offers another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
+The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad web app is the [website](https://7sinsmonocut.github.io/monoCut/), which keeps working offline after the first visit. The [offline Xcode project](packaging/ios/README.md) is another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
 
 For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
 
-**Version 0.8.0 is on `main` and has not been published as a release yet.** The download links above are the older 0.7.1 preview, which lacks most of what this page and the guides describe. Until the next release, build from source or open [docs/index.html](docs/index.html) from a checkout. It is the whole editor in one file.
+**Version 0.8.0 is a preview.** It is tested on Linux with Chrome. The Windows, macOS, Android and iOS packages are built but have not been tried on real devices. The website always has the newest build from `main`, so it can be ahead of the downloads.
 
 For optional OCR, speech, online chapter import and the review-only MCP bridge on a desktop computer, see the [Local Tools guide](companion/README.md). Speech models are installed separately. Everything else works without it.
 
