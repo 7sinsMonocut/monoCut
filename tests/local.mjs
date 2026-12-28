@@ -60,7 +60,7 @@ else:
         for i in range(o['count']):
             subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=%d:r=48000:d=6' % (300 + 100 * i), 'take.flac'], check=True)
             out.write('take.flac', '%d.flac' % i)
-        out.writestr('song.json', json.dumps([{'seed': i, 'tempo': 84, 'key': 'G major', 'timed': '[00:01.00][Verse 1]\\n[00:02.00]A lamp in every window\\n[00:04.00]A star'} for i in range(o['count'])]))
+        out.writestr('song.json', json.dumps([{'seed': i, 'tempo': 84, 'key': 'G major', 'timed': '[00:01.00][Verse 1]\\n[00:02.00]A lamp in every window\\n[00:04.00]A star', 'words': [{'text': w, 'start': 1500 + 300 * k, 'end': 1750 + 300 * k} for k, w in enumerate('A lamp in every window A star'.split())]} for i in range(o['count'])]))
 `)
 }
 await chmod(join(home, '.monocut/song/env/bin/python'), 0o755)
@@ -141,6 +141,7 @@ try {
     // Another AI can answer instead, with words around the JSON.
     await page.getByLabel('Answer from the AI').fill('Here you go: {"title": "Lamps", "style": "soft piano", "lyrics": "[Verse 1]\\nA lamp in every window\\nA star", "tempo": 90}  Enjoy!')
     assert.equal(await page.getByLabel('Tempo in BPM (0 is free)').inputValue(), '90')
+    assert.equal(await page.getByLabel('Takes').inputValue(), '2')
     await page.getByLabel('Takes').fill('2')
     await page.getByLabel('Takes').press('Tab')
     await t.click('Make the song')
@@ -158,11 +159,14 @@ try {
     await t.click('Remake the song')
     await page.locator('.take').nth(3).waitFor()
     const last2 = (await asked()).at(-1)
-    assert.deepEqual([last2.mode, last2.keep, last2.heard, last2.lyrics], ['remake', 0.7, true, '[Verse 1]\nA lamp in every window'])
+    assert.deepEqual([last2.mode, last2.keep, last2.heard, last2.lyrics], ['remake', 0.9, true, '[Verse 1]\nA lamp in every window'])
     assert.match(last2.style, /calm vocal/)
+    assert.match(await page.locator('.take').first().innerText(), /100 % of the words are clear/)
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/takes.png' })
     await page.locator('.take').first().getByRole('button', { name: 'Make a music video' }).click()
-    await page.getByText('2 lines with their own times.').waitFor()
+    // The remake has one line, timed by what was heard in the take rather than by the model.
+    await page.getByText('1 line has its own times.').waitFor()
+    assert.match(await page.getByLabel('Lyrics').inputValue(), /^\[00:01\.50\]A lamp in every window\n\[00:03\.\d\d\]$/)
     assert.equal(await page.locator('dialog label', { hasText: 'Sound' }).first().locator('select').inputValue(), 'tape')
     await t.click('Build the music video')
     await page.locator('dialog').first().waitFor({ state: 'hidden', timeout: 25000 })
@@ -172,6 +176,7 @@ try {
     console.log('Page, token, cloned voice, enlarged panel, still framing without captions')
   }, { start: false, network: true })
 } finally {
-  server.kill('SIGINT')
+  // SIGINT is ignored by programs started from a background shell.
+  server.kill('SIGTERM')
   await rm(home, { recursive: true, force: true })
 }

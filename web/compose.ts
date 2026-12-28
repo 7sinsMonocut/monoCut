@@ -8,7 +8,7 @@ import { addFile, layers } from './layers'
 import { hear } from './hear'
 import { layer } from './layouts'
 import { connected, local } from './local'
-import { wordsToLines } from './lyrics'
+import { alignLyrics, settle, tidyLyrics, wordsHeard, wordsToLines, type Word } from './lyrics'
 import { soundLength } from './recap'
 import { soundLook, SOUNDS } from './sounds'
 import { takeSong } from './song'
@@ -31,7 +31,7 @@ const LANGUAGES: [string, string][] = [
 interface Sheet { title: string; style: string; lyrics: string; tempo: number; key: string; language: string; instrumental: boolean; seconds: number }
 interface Take { file: File; url: string; title: string; timed: string; finish: string; note: string }
 const blank = (): Sheet => ({ title: '', style: '', lyrics: '', tempo: 0, key: '', language: 'en', instrumental: false, seconds: 120 })
-const state = { tab: 'new' as 'new' | 'remake', ready: undefined as boolean | undefined, about: '', fresh: blank(), again: { ...blank(), style: REMAKES.lofi.style }, original: undefined as File | undefined, remake: 'lofi', keep: 70, count: 1, takes: [] as Take[] }
+const state = { tab: 'new' as 'new' | 'remake', ready: undefined as boolean | undefined, about: '', fresh: blank(), again: { ...blank(), style: REMAKES.lofi.style }, original: undefined as File | undefined, remake: 'lofi', keep: 90, count: 2, takes: [] as Take[] }
 
 const ask = async (task: string, options: object, signal: AbortSignal, bytes?: Blob) => JSON.parse(await (await local(task, options, signal, bytes)).text())
 /** Take the known fields of an answer, whoever wrote it. */
@@ -73,11 +73,23 @@ export const plainTags = (lyrics: string) => lyrics.replace(/\[([^\]\n-]*?)\s*[-
 async function open(blob: Blob) {
   const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false })
   const files = new Map((await reader.getEntries()).flatMap((e) => (e.directory ? [] : [[e.filename, e] as const])))
-  const list = JSON.parse(await files.get('song.json')!.getData(new TextWriter())) as { seed: number; tempo: number | null; key: string; timed: string }[]
+  const list = JSON.parse(await files.get('song.json')!.getData(new TextWriter())) as { seed: number; tempo: number | null; key: string; timed: string; words?: Word[] }[]
   const out = []
   for (const [i, made] of list.entries()) out.push({ ...made, sound: await files.get(`${i}.flac`)!.getData(new BlobWriter('audio/flac')) })
   await reader.close()
   return out
+}
+const stamp = (ms: number) => `[${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(2).padStart(5, '0')}]`
+/** The written lyrics with the times they were heard at, as LRC. Nothing when too little was heard to trust it. */
+export function timeLyrics(lines: string[], words: Word[], total: number) {
+  if (!lines.length || wordsHeard(lines, words) < 0.5) return ''
+  // An empty mark ends a line, so it does not stay through a long break.
+  return settle(alignLyrics(lines, words, total), total).map((l) => `${stamp(l.start)}${l.text}\n${stamp(l.end)}`).join('\n')
+}
+/** The model's own times are a guess. Lines that all start together are a bad one. */
+export function believable(lrc: string) {
+  const at = [...lrc.matchAll(/^\[(\d+:[\d.]+)\](?!\[)./gm)].map((m) => m[1])
+  return at.length > 0 && new Set(at).size === at.length
 }
 /** The server gives no progress, so the clock shows that it is still working. */
 const working = <T>(title: string, note: string, fn: (signal: AbortSignal) => Promise<T>) =>
@@ -106,11 +118,20 @@ async function make(s: Sheet, original?: File) {
     }, signal, original)))
   if (!got) return
   const title = s.title.trim() || original?.name.replace(/\.[^.]+$/, '') || 'New song'
+  const lines = s.instrumental ? [] : tidyLyrics(lyrics),
+    made: (Take & { heard: number })[] = []
   for (const [i, take] of got.entries()) {
-    const name = original ? `${title} (${state.remake})` : title
+    const name = original ? `${title} (${state.remake})` : title, words = take.words ?? []
     const file = new File([take.sound], `${name}${got.length > 1 ? ' ' + (i + 1) : ''}.flac`, { type: 'audio/flac' })
-    state.takes.unshift({ file, url: URL.createObjectURL(file), title: name, timed: take.timed || (s.instrumental ? '' : lyrics), finish: original ? REMAKES[state.remake].finish : 'normal', note: [take.tempo && `${take.tempo} BPM`, take.key].filter(Boolean).join(', ') })
+    const heard = wordsHeard(lines, words)
+    const timed = !lines.length ? '' : timeLyrics(lines, words, await soundLength(file)) || (believable(take.timed) ? take.timed : lyrics)
+    made.push({
+      file, url: URL.createObjectURL(file), title: name, timed, finish: original ? REMAKES[state.remake].finish : 'normal', heard,
+      note: [take.tempo && `${take.tempo} BPM`, take.key, words.length && lines.length && `${Math.round(heard * 100)} % of the words are clear`].filter(Boolean).join(', '),
+    })
   }
+  // The take with the clearest words comes first.
+  state.takes.unshift(...made.sort((a, b) => b.heard - a.heard))
   for (const old of state.takes.splice(12)) URL.revokeObjectURL(old.url)
 }
 async function place(c: Context, take: Take) {

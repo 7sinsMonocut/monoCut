@@ -51,6 +51,18 @@ function alike(a: string, b: string) {
   const s = 1 - row[b.length] / Math.max(a.length, b.length)
   return s >= 0.6 ? s : 0
 }
+/** Share of the words that were heard in their place, from 0 to 1. */
+export function wordsHeard(lines: string[], heard: Word[]) {
+  const want = lines.join(' ').split(/\s+/).map(key).filter(Boolean),
+    got = heard.map((w) => key(w.text)).filter(Boolean)
+  let row = new Uint16Array(got.length + 1)
+  for (const w of want) {
+    const next = new Uint16Array(got.length + 1)
+    for (let k = 1; k <= got.length; k++) next[k] = Math.max(row[k], next[k - 1], row[k - 1] + (alike(w, got[k - 1]) ? 1 : 0))
+    row = next
+  }
+  return want.length ? row[got.length] / want.length : 0
+}
 /** Put known lyrics on the times of heard words. Lines nobody heard share the gap between their neighbours. */
 export function alignLyrics(lines: string[], heard: Word[], total: number): Line[] {
   const want = lines.flatMap((l, line) => l.split(/\s+/).map((w) => ({ line, k: key(w) })).filter((w) => w.k))
@@ -68,17 +80,24 @@ export function alignLyrics(lines: string[], heard: Word[], total: number): Line
       score[i * W + j] = best
       step[i * W + j] = best === pair ? 1 : best === up ? 2 : 3
     }
-  const found = lines.map(() => ({ start: Infinity, end: -Infinity, n: 0 }))
+  const parts = lines.map((): Word[] => [])
   for (let i = n, j = m; i > 0 && j > 0; ) {
     const s = step[i * W + j]
     if (s === 1) {
-      const f = found[want[--i].line], w = got[--j]
-      f.start = Math.min(f.start, w.start)
-      f.end = Math.max(f.end, w.end)
-      f.n++
+      parts[want[--i].line].unshift(got[--j])
     } else if (s === 2) i--
     else j--
   }
+  // Words of one line follow each other closely. A first word is often heard far too early, during the intro.
+  const found = parts.map((words) => {
+    let best: Word[] = [], run: Word[] = []
+    for (const w of words) {
+      if (run.length && w.start - run[run.length - 1].start > 5000) run = []
+      run.push(w)
+      if (run.length >= best.length) best = run
+    }
+    return { start: best[0]?.start ?? -1, end: best[best.length - 1]?.end ?? -1, n: words.length }
+  })
   // One stray word is not proof of a whole line.
   const sizes = lines.map((l) => l.split(/\s+/).length)
   const sure = found.map((f, i) => f.n >= Math.max(1, sizes[i] * 0.34))
@@ -126,12 +145,15 @@ export function wordsToLines(words: Word[], limit = 42): Line[] {
   const out: Line[] = []
   let now: Word[] = []
   const flush = () => {
-    if (now.length) out.push({ text: now.map((w) => w.text.trim()).join(' '), start: now[0].start, end: now[now.length - 1].end })
+    if (now.length) out.push({ text: now.map((w) => w.text.trim()).join(' ').replace(/[,;،、]$/, ''), start: now[0].start, end: now[now.length - 1].end })
     now = []
   }
   for (const w of words) {
     const last = now[now.length - 1]
-    if (last && (w.start - last.end > 600 || /[.!?。]$/.test(last.text) || now.map((x) => x.text).join(' ').length + w.text.length > limit)) flush()
+    // Sung lines mostly end at a comma or start with a capital letter ("I" says nothing).
+    const long = now.length > 2,
+      begins = /^\p{Lu}/u.test(w.text.trim()) && !/^I\b/.test(w.text.trim())
+    if (last && (w.start - last.end > 600 || (long && (begins || /[,;،、]$/.test(last.text))) || /[.!?。]$/.test(last.text) || now.map((x) => x.text).join(' ').length + w.text.length > limit)) flush()
     now.push(w)
   }
   flush()

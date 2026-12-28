@@ -240,7 +240,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   const report = () => {
     const timed = readText(),
       count = tidyLyrics(state.text).length
-    timing.textContent = timed ? `${state.lines.length} lines with their own times.` : state.lines.length ? `${state.lines.length} lines are timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let Local Tools listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
+    timing.textContent = timed ? `${state.lines.length} ${state.lines.length === 1 ? 'line has its' : 'lines have their'} own times.` : state.lines.length ? `${state.lines.length} lines are timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let Local Tools listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
   }
   area.oninput = () => {
     state.text = area.value

@@ -6,6 +6,7 @@
 Everything runs on this computer. Jobs run this file again inside its own environment.
 Nothing is downloaded unless setup is started.
 """
+import gc
 import json
 import os
 import subprocess
@@ -143,7 +144,7 @@ def check(options):
         **words, "mode": mode, "instrumental": options.get("instrumental") is True,
         "seconds": number(options, "seconds", 10, LONGEST, None), "tempo": number(options, "tempo", 30, 300, None),
         "seed": int(number(options, "seed", 0, 2**31 - 1, 0)), "count": int(number(options, "count", 1, 4, 1)),
-        "keep": number(options, "keep", 0, 1, 0.7),
+        "keep": number(options, "keep", 0, 1, 0.9),
     }
 
 
@@ -154,13 +155,10 @@ def job(options):
         raise ValueError("The song model is not installed yet.")
     wanted = check(options)
     if wanted["mode"] in ("remake", "read"):
-        done = subprocess.run(
-            ["ffmpeg", "-y", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-             "-format_whitelist", "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac",
-             "-i", "input", "-vn", "-t", str(LONGEST), *(["-ac", "1", "-ar", "16000"] if wanted["mode"] == "read" else ["-ac", "2", "-ar", "48000"]), "-c:a", "pcm_s16le", "original.wav"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        if done.returncode:
-            raise ValueError("This song could not be read: " + done.stderr.decode(errors="replace")[-300:])
+        shape = ["-ac", "1", "-ar", "16000"] if wanted["mode"] == "read" else ["-ac", "2", "-ar", "48000"]
+        problem = decode("input", "original.wav", *shape)
+        if problem:
+            raise ValueError("This song could not be read: " + problem)
     done = subprocess.run([str(python(HOME)), "-I", str(Path(__file__).resolve()), "run"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                           env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "ACESTEP_CHECKPOINTS_DIR": str(MODELS),
@@ -186,13 +184,22 @@ def times(singer, made, want):
         return ""
 
 
-def listen(want):
-    """The sung words with their times, and the language, as JSON."""
+def decode(name, target, *shape):
+    """Turn a sound into plain samples. Returns the reason when it could not be read."""
+    done = subprocess.run(
+        ["ffmpeg", "-y", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+         "-format_whitelist", "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac",
+         "-i", str(name), "-vn", "-t", str(LONGEST), *shape, "-c:a", "pcm_s16le", target],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    return done.stderr.decode(errors="replace")[-300:] or "unknown format" if done.returncode else ""
+
+
+def listen(files, language):
+    """The sung words of each file with their times, and the language that was heard."""
     import soundfile
     import torch
     from transformers import pipeline
     gpu = torch.cuda.is_available()
-    sound, rate = soundfile.read("original.wav", dtype="float32")
     ears = pipeline("automatic-speech-recognition", model=str(MODELS / LISTENER), device=0 if gpu else -1, dtype=torch.float16 if gpu else torch.float32)
     # Word times only need the decoder's attention. The library also keeps the encoder's, about 6 GB for every 30 seconds.
     encoder, encode = ears.model.model.encoder, ears.model.model.encoder.forward
@@ -200,33 +207,37 @@ def listen(want):
     # Without the last three options a long instrumental part is filled with invented or repeated words.
     ways = {"temperature": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0), "condition_on_prev_tokens": False, "no_speech_threshold": 0.6,
             "logprob_threshold": -1.0, "compression_ratio_threshold": 1.35}
-    # One language for the whole song, heard from its middle, where singing is more likely than at the start.
-    middle = max(0, len(sound) // 2 - 15 * rate)
-    seen = ears.feature_extractor(sound[middle:middle + 30 * rate], sampling_rate=rate, return_tensors="pt").input_features
-    heard = ears.tokenizer.decode(ears.model.detect_language(seen.to(ears.model.device, ears.model.dtype))[0]).strip("<|> ")
-    ways["language"] = want["language"] or heard
-    words, at = [], 0
-    # One window at a time, so a long song needs no more memory than a short one.
-    while at < len(sound) - rate // 10:
-        window = sound[at:at + 30 * rate]
-        final = at + len(window) >= len(sound)
-        with torch.inference_mode():
-            got = ears({"raw": window, "sampling_rate": rate}, return_timestamps="word", generate_kwargs=ways)["chunks"]
-        found, last = [], 0.0
-        for part in got:
-            start, end = part["timestamp"]
-            # The picture of the sound is padded to 30 seconds, so times past the end are clipped.
-            start = min(last if start is None else start, len(window) / rate)
-            last = min(max(start + 0.05, start if end is None else end), len(window) / rate)
-            found.append({"text": part["text"].strip(), "start": start, "end": last})
-        # A word at the edge may be cut off, so the next window hears it again.
-        kept = found if final else [w for w in found if w["end"] < 28]
-        words += [{"text": w["text"], "start": round((at / rate + w["start"]) * 1000), "end": round((at / rate + w["end"]) * 1000)} for w in kept]
-        if final:
-            break
-        # Go on after the last whole word, but always move at least ten seconds.
-        at += int((max(10.0, kept[-1]["end"]) if kept and len(kept) < len(found) else 28.0) * rate)
-    Path("result.json").write_text(json.dumps({"words": invented(words), "language": ways["language"]}), encoding="utf8")
+    songs = []
+    for name in files:
+        sound, rate = soundfile.read(name, dtype="float32")
+        # One language for the whole song, heard from its middle, where singing is more likely than at the start.
+        middle = max(0, len(sound) // 2 - 15 * rate)
+        seen = ears.feature_extractor(sound[middle:middle + 30 * rate], sampling_rate=rate, return_tensors="pt").input_features
+        heard = ears.tokenizer.decode(ears.model.detect_language(seen.to(ears.model.device, ears.model.dtype))[0]).strip("<|> ")
+        ways["language"] = language or heard
+        words, at = [], 0
+        # One window at a time, so a long song needs no more memory than a short one.
+        while at < len(sound) - rate // 10:
+            window = sound[at:at + 30 * rate]
+            final = at + len(window) >= len(sound)
+            with torch.inference_mode():
+                got = ears({"raw": window, "sampling_rate": rate}, return_timestamps="word", generate_kwargs=ways)["chunks"]
+            found, last = [], 0.0
+            for part in got:
+                start, end = part["timestamp"]
+                # The picture of the sound is padded to 30 seconds, so times past the end are clipped.
+                start = min(last if start is None else start, len(window) / rate)
+                last = min(max(start + 0.05, start if end is None else end), len(window) / rate)
+                found.append({"text": part["text"].strip(), "start": start, "end": last})
+            # A word at the edge may be cut off, so the next window hears it again.
+            kept = found if final else [w for w in found if w["end"] < 28]
+            words += [{"text": w["text"], "start": round((at / rate + w["start"]) * 1000), "end": round((at / rate + w["end"]) * 1000)} for w in kept]
+            if final:
+                break
+            # Go on after the last whole word, but always move at least ten seconds.
+            at += int((max(10.0, kept[-1]["end"]) if kept and len(kept) < len(found) else 28.0) * rate)
+        songs.append(invented(words))
+    return songs, ways["language"]
 
 
 def invented(words):
@@ -246,7 +257,9 @@ def invented(words):
 def compose():
     want = check(json.loads(Path("options").read_text(encoding="utf8")))
     if want["mode"] == "read":
-        return listen(want)
+        songs, language = listen(["original.wav"], want["language"])
+        Path("result.json").write_text(json.dumps({"words": songs[0], "language": language}), encoding="utf8")
+        return
     # Isolated mode leaves this folder out, and the model's own code is not a package here.
     sys.path[:0] = [str(Path(__file__).resolve().parent), str(SOURCE)]
     import torch
@@ -294,6 +307,19 @@ def compose():
         parts.append(Path(got.audios[0]["path"]))
         made.append({"seed": seed, "tempo": known.get("bpm") or want["tempo"], "key": known.get("keyscale") or want["key"],
                      "timed": times(singer, got.extra_outputs, want)})
+    if want["lyrics"] and not want["instrumental"]:
+        # Hearing the finished song gives better line times than the model's own. Make room for the listener first.
+        del singer, writer, got
+        gc.collect()
+        if gpu:
+            torch.cuda.empty_cache()
+        try:
+            for i, path in enumerate(parts):
+                decode(path, f"take{i}.wav", "-ac", "1", "-ar", "16000")
+            for take, words in zip(made, listen([f"take{i}.wav" for i in range(len(parts))], want["language"])[0]):
+                take["words"] = words
+        except Exception as exc:
+            print("The takes were not timed:", exc, file=sys.stderr)
     with zipfile.ZipFile("result.part", "w", zipfile.ZIP_STORED) as out:
         for i, path in enumerate(parts):
             out.write(path, f"{i}.flac")
