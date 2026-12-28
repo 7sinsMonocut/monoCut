@@ -11,9 +11,11 @@ import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
 import { sourceAt, timeOf } from './warp'
 import { isSolid } from './space'
+import { channelPanel } from './mixer'
 import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
-import { ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
+import { ChannelTarget, ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
+import { dynamics, equalizer, tonePicker } from './tone'
 import { visualNames } from './visualize'
 
 let root: HTMLElement | null = null
@@ -21,7 +23,7 @@ let shown = ''
 let syncs: (() => void)[] = []
 /** Keep a control up to date with the selected item. */
 export const sync = (fn: () => void) => syncs.push(fn)
-const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place"]'))
+const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place","Channel","Equalizer","Dynamics"]'))
 const busy = (node: Element) => document.activeElement === node
 
 /** Slider, number and keyframe button for one animatable property. */
@@ -34,11 +36,14 @@ export function prop(name: string, label = PROPS[name].label, range?: [number, n
     key = el('button', '', 'key')
   title.title = 'Double-click to reset'
   title.ondblclick = () => target().reset([name])
-  Object.assign(slide, { type: 'range', min: range?.[0] ?? p.min, max: range?.[1] ?? p.max, step: p.step })
+  const [low, high] = range ?? [p.min, p.max],
+    // Frequencies are heard in octaves, so their sliders move in octaves too.
+    log = p.unit === 'Hz' && low > 0
+  Object.assign(slide, log ? { type: 'range', min: 0, max: 1000, step: 1 } : { type: 'range', min: low, max: high, step: p.step })
   slide.setAttribute('aria-label', label)
   Object.assign(number, { type: 'number', min: p.min, max: p.max, step: 'any' })
   number.setAttribute('aria-label', label + ' value')
-  slide.oninput = () => target().set(name, slide.valueAsNumber)
+  slide.oninput = () => target().set(name, log ? Math.round(low * (high / low) ** (slide.valueAsNumber / 1000)) : slide.valueAsNumber)
   number.onchange = () => {
     if (number.value && Number.isFinite(number.valueAsNumber)) target().set(name, number.valueAsNumber)
     number.blur()
@@ -51,7 +56,7 @@ export function prop(name: string, label = PROPS[name].label, range?: [number, n
   syncs.push(() => {
     const t = target(),
       v = t.get(name)
-    if (!busy(slide) || t.keyed(name)) slide.value = String(v)
+    if (!busy(slide) || t.keyed(name)) slide.value = String(log ? (Math.log(Math.max(low, v) / low) / Math.log(high / low)) * 1000 : v)
     if (!busy(number)) number.value = String(Math.round(v * 100) / 100)
     line.classList.toggle('keyed', t.keyed(name))
     line.classList.toggle('changed', v !== (t instanceof LayerTarget || t instanceof CueTarget ? (t.base(name) !== undefined ? v : p.def) : p.def))
@@ -450,15 +455,17 @@ function bounds(points: [number, number][]) {
 export { bounds }
 function sound() {
   section(
-    'Sound', ['pan', ...group('eq'), 'pitch'],
-    prop('volume', 'Volume', [0, 200]), prop('pan'), prop('bass'), prop('mid'), prop('treble'), prop('lowCut', 'Low cut', [0, 600]),
-    prop('highCut', 'High cut', [300, 20000]), prop('compress'), prop('gate'), prop('echo'), prop('reverb'), prop('warm'), prop('wobble'), prop('crackle'),
+    'Sound', ['pan', 'stereo', ...group('eq'), 'pitch'],
+    prop('volume', 'Volume', [0, 200]), prop('pan'), prop('stereo'), prop('bass'), prop('mid'), prop('treble'), prop('compress'), prop('gate'), prop('echo'), prop('reverb'), prop('warm'), prop('wobble'), prop('crackle'),
     pickOne('Sound preset', [['', 'Choose…'], ...soundNames()], () => '', (id) => id && useSound(id)),
+    tonePicker(),
     line(
       press('Match loudness', () => emit('cmd', 'loudness'), 'Set the volume so this sounds as loud as online video (−14 LUFS)'),
       press('Clean voice', () => target().setAll({ lowCut: 90, bass: -2, mid: 2, treble: 2, compress: 45, gate: 25 }, ''), 'Less rumble and room noise, steadier level'),
     ),
   )
+  equalizer()
+  dynamics()
 }
 const fades = () => section('Fade', group('fade'), prop('fadeIn', 'Fade in', [0, 5000]), prop('fadeOut', 'Fade out', [0, 5000]))
 
@@ -686,7 +693,7 @@ function masterPanel() {
 /** Things that change which controls exist. Values alone never rebuild the panel. */
 function signature(t: Target) {
   const extra =
-    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : [sequence().total > 0]
+    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
   return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t)])
 }
 /** Show how far each slider is along its track. */
@@ -717,6 +724,7 @@ export function inspector() {
   const title = el('header', '', 'inspector-title')
   const name =
     t instanceof ClipTarget ? 'Clip' : t instanceof CueTarget ? (t.cue.kind === 'title' ? 'Title' : 'Caption')
+    : t instanceof ChannelTarget ? (t.id === 'M' ? 'Whole mix' : 'Channel ' + t.id)
     : t instanceof LayerTarget ? t.layer.name || layers.library.get(t.layer.assetId)?.file.name || 'Layer' : 'Project'
   title.append(el('h2', name))
   const lock = el('small', '')
@@ -726,6 +734,7 @@ export function inspector() {
   if (t instanceof ClipTarget) clipPanel(t)
   else if (t instanceof LayerTarget) layerPanel(t)
   else if (t instanceof CueTarget) cuePanel(t)
+  else if (t instanceof ChannelTarget) channelPanel(t)
   else masterPanel()
   for (const sync of syncs) sync()
   fill()

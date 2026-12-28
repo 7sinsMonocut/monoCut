@@ -133,6 +133,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("loudness", "Match loudness to −14 LUFS"),
         plain("stems", "Separate voice and instruments"),
         plain("record", "Record a voice-over"),
+        plain("add-bus", "Add a bus to the mixer"),
     ]),
     ("Make", &[
         plain("song", "Make a music video from a song"),
@@ -184,7 +185,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "cutout"]),
-    ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
+    ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),

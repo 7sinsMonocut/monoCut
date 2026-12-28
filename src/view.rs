@@ -276,6 +276,7 @@ impl App {
             if self.settings.workspace=="color" {<section class="grade" id="grade" aria-label="Color grading"/>}
             <i class="splitter across" data-size="bottom" aria-hidden="true"/>
             {self.timeline(ctx)}
+            if self.settings.workspace=="audio" {<section class="mixer" id="mixer" aria-label="Mixer"/>}
             if let Some(at)=self.menu {{self.context_menu(ctx,at)}}
             if let Some(panel)=self.panel {{self.dialog(ctx,panel)}}
             else if !self.error.is_empty() {<div class="toast" role="alert">{&self.error}{tool("Dismiss","close",false,link.callback(|_|Msg::Error(String::new())))}</div>}

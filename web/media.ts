@@ -438,6 +438,7 @@ export const media = {
       )
       if (count > highestUsed) {
         delete layers.trackFlags?.['V' + count]
+        delete layers.mixer?.['V' + count]
         layers.videoTracks = count - 1
       }
     } else if (kind === 'audio') {
@@ -450,12 +451,13 @@ export const media = {
       )
       if (count > highestUsed) {
         delete layers.trackFlags?.['A' + count]
+        delete layers.mixer?.['A' + count]
         layers.audioTracks = count - 1
       }
     }
   },
   toggleTrackFlag(trackId: string, flag: string) {
-    if (!['muted', 'solo', 'hidden'].includes(flag) || !/^[VTA][1-9]\d?$/.test(trackId)) return
+    if (!['muted', 'solo', 'hidden'].includes(flag) || !/^([VTAB][1-9]\d?|M)$/.test(trackId)) return
     const flags = (layers.trackFlags ??= {})
     const entry = (flags[trackId] ??= {})
     const key = flag as 'muted' | 'solo' | 'hidden'

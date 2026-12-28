@@ -3,6 +3,7 @@ import { emit } from './bus'
 import { mountGizmo } from './gizmo'
 import { gradePanel } from './grade'
 import { inspector } from './inspector'
+import { mixerPanel } from './mixer'
 import { draw, monitorCanvas } from './monitor'
 import { shelf } from './shelf'
 import { select, type Kind } from './target'
@@ -34,6 +35,7 @@ export function panels(kind: string, id: string, tab: string) {
   inspector()
   shelf(tab)
   gradePanel()
+  mixerPanel()
 }
 let resize = 0
 addEventListener('resize', () => {

@@ -2,7 +2,7 @@
 // class body: their source text also runs inside the preview's AudioWorklet, so
 // a mix sounds the same while editing and after export.
 import { AudioBufferSink, type InputAudioTrack } from 'mediabunny'
-import { value, type Look } from './look'
+import { text, value, type Look } from './look'
 import { sourceAt, warpOf } from './warp'
 
 export const rate = 48000
@@ -21,6 +21,12 @@ export interface StripSettings {
   warm: number
   wobble: number
   crackle: number
+  /** Four bands: frequency, dB, width (Q), and 1 for a bell where the band is a shelf otherwise. */
+  bands: number[]
+  /** Threshold in dB (0 is off), ratio, attack and release in ms, makeup in dB, knee in dB. */
+  comp: number[]
+  deess: number
+  stereo: number
 }
 type Line = { b: Float32Array; i: number; l: number }
 export class Strip {
@@ -32,6 +38,10 @@ export class Strip {
   gr: number
   level: number
   open: number
+  /** Smoothed gain change of the compressor in dB, and the strongest one since a meter read it. */
+  held: number
+  cut: number
+  hiss: number[]
   delay: Float32Array[]
   at: number
   room: { combs: Line[]; passes: Line[] }[]
@@ -51,25 +61,31 @@ export class Strip {
     this.gl = this.gr = 0
     this.level = 0
     this.open = 1
+    this.held = this.cut = 0
+    this.hiss = [0, 0, 0]
     this.delay = []
     this.at = 0
   }
   configure(s: StripSettings) {
-    const key = [s.lowCut, s.bass, s.mid, s.treble, s.highCut].join()
+    const key = [s.lowCut, s.bass, s.mid, s.treble, s.highCut, s.bands].join()
     if (key !== this.key) {
       this.key = key
-      const list: [string, number, number][] = []
+      const list: [string, number, number, number?][] = []
       if (s.lowCut > 0) list.push(['cut', s.lowCut, 0])
       if (s.bass) list.push(['low', 200, s.bass])
       if (s.mid) list.push(['peak', 1200, s.mid])
       if (s.treble) list.push(['high', 5000, s.treble])
+      for (let i = 0; i < 4; i++) {
+        const [hz, db, q, bell] = s.bands.slice(i * 4, i * 4 + 4)
+        if (db) list.push([bell || i === 1 || i === 2 ? 'peak' : i ? 'high' : 'low', hz, db, q])
+      }
       // Two stages, so a dull tape or radio sound is really dull.
       if (s.highCut < 20000) list.push(['top', s.highCut, 0], ['top', s.highCut, 0])
-      this.bands = list.map(([type, hz, db], i) => {
+      this.bands = list.map(([type, hz, db, width], i) => {
         const w = (2 * Math.PI * Math.min(hz, this.rate * 0.45)) / this.rate,
           c = Math.cos(w),
           A = Math.pow(10, db / 40),
-          q = type === 'peak' ? 0.8 : Math.SQRT1_2,
+          q = width ?? (type === 'peak' ? 0.8 : Math.SQRT1_2),
           al = Math.sin(w) / (2 * q),
           r = 2 * Math.sqrt(A) * al
         let n
@@ -145,6 +161,40 @@ export class Strip {
         R[i] *= g
       }
     }
+    if (s.deess > 0) {
+      // Only the sharp part above 5.5 kHz is turned down, and only while it is loud.
+      const split = 1 - Math.exp((-2 * Math.PI * 5500) / this.rate),
+        limit = Math.pow(10, (-22 - s.deess * 26) / 20),
+        fast = 1 - Math.exp(-1 / (this.rate * 0.001)),
+        slow = 1 - Math.exp(-1 / (this.rate * 0.05)),
+        h = this.hiss
+      for (let i = from; i < to; i++) {
+        h[0] += (L[i] - h[0]) * split
+        h[1] += (R[i] - h[1]) * split
+        const a = L[i] - h[0],
+          b = R[i] - h[1],
+          peak = Math.max(Math.abs(a), Math.abs(b))
+        h[2] += (peak - h[2]) * (peak > h[2] ? fast : slow) + 1e-20
+        const g = h[2] > limit ? Math.pow(limit / h[2], 0.8) : 1
+        L[i] = h[0] + a * g
+        R[i] = h[1] + b * g
+      }
+    }
+    if (s.comp[0] < 0) {
+      const [limit, ratio, attack, release, makeup, knee] = s.comp,
+        slope = 1 - 1 / ratio,
+        fast = 1 - Math.exp(-1 / ((this.rate * attack) / 1000)),
+        slow = 1 - Math.exp(-1 / ((this.rate * release) / 1000))
+      for (let i = from; i < to; i++) {
+        const over = 20 * Math.log10(Math.max(Math.abs(L[i]), Math.abs(R[i]), 1e-6)) - limit
+        const want = over <= -knee / 2 ? 0 : over >= knee / 2 ? over * slope : (slope * (over + knee / 2) ** 2) / (2 * knee)
+        this.held += (want - this.held) * (want > this.held ? fast : slow)
+        if (this.held > this.cut) this.cut = this.held
+        const g = Math.pow(10, (makeup - this.held) / 20)
+        L[i] *= g
+        R[i] *= g
+      }
+    } else this.held = 0
     if (s.wobble > 0 || this.tape.length) {
       // A slowly drifting delay bends the pitch like a worn tape.
       const n = Math.round(this.rate * 0.06)
@@ -225,6 +275,13 @@ export class Strip {
         R[i] += x * 0.85
       }
     }
+    if (s.stereo !== 1)
+      for (let i = from; i < to; i++) {
+        const m = (L[i] + R[i]) / 2,
+          d = ((L[i] - R[i]) / 2) * s.stereo
+        L[i] = m + d
+        R[i] = m - d
+      }
     const tl = s.gain * Math.min(1, 1 - s.pan),
       tr = s.gain * Math.min(1, 1 + s.pan)
     const dl = (tl - this.gl) / (to - from),
@@ -260,12 +317,16 @@ export class Limiter {
 }
 export const worklet = () => `const Strip=${Strip.toString()};const Limiter=${Limiter.toString()};
 registerProcessor('mc-strip',class extends AudioWorkletProcessor{
-constructor(){super();this.d=new Strip(sampleRate);this.live=true;this.port.onmessage=e=>{if(e.data)this.d.configure(e.data);else this.live=false}}
-process(i,o){const a=i[0],b=o[0];if(!a.length||!this.d.s){return this.live}
-b[0].set(a[0]);b[1].set(a[1]||a[0]);this.d.process(b[0],b[1],0,b[0].length);return this.live}});
+constructor(o){super();this.d=new Strip(sampleRate);this.live=true;this.told=!!(o.processorOptions||{}).meter;this.idle=0;this.n=0;this.l=0;this.r=0;this.port.onmessage=e=>{if(e.data)this.d.configure(e.data);else this.live=false}}
+process(i,o){const a=i[0],b=o[0];if(!this.d.s)return this.live;
+if(a.length){this.idle=0;b[0].set(a[0]);b[1].set(a[1]||a[0])}else if((this.idle+=b[0].length)>sampleRate*6)return this.live;
+this.d.process(b[0],b[1],0,b[0].length);
+if(this.told){for(let k=0;k<b[0].length;k++){const x=Math.abs(b[0][k]),y=Math.abs(b[1][k]);if(x>this.l)this.l=x;if(y>this.r)this.r=y}
+if((this.n+=b[0].length)>sampleRate/24){this.port.postMessage([this.l,this.r,this.d.cut]);this.n=this.l=this.r=this.d.cut=0}}return this.live}});
 registerProcessor('mc-master',class extends AudioWorkletProcessor{
-constructor(){super();this.d=new Limiter(sampleRate)}
-process(i,o){const a=i[0],b=o[0];if(a.length){b[0].set(a[0]);b[1].set(a[1]||a[0]);this.d.process(b[0],b[1])}return true}});`
+constructor(){super();this.d=new Limiter(sampleRate);this.on=false;this.at=0;this.port.onmessage=e=>{this.on=e.data;this.at=0};this.box=[new Float32Array(4800),new Float32Array(4800)]}
+process(i,o){const a=i[0],b=o[0];if(a.length){b[0].set(a[0]);b[1].set(a[1]||a[0]);this.d.process(b[0],b[1]);
+if(this.on)for(let k=0;k<b[0].length;k++){this.box[0][this.at]=b[0][k];this.box[1][this.at]=b[1][k];if(++this.at===4800){this.port.postMessage(this.box);this.at=0}}}return true}});`
 
 export interface Sound {
   audio: InputAudioTrack
@@ -279,16 +340,13 @@ export interface Sound {
   gain: number
   fade: number
   look?: Look | null
+  /** Mixer channel it plays through, such as `A1`. */
+  channel?: string
 }
-export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'to' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
-  const t = sourceAt(s, ms - s.start),
-    look = s.look
-  const volume = look?.k?.volume?.length ? value(look, 'volume', t) / 100 : (s.gain * value(look, 'volume', t)) / 100
-  const a = value(look, 'fadeIn', 0) || s.fade,
-    b = value(look, 'fadeOut', 0) || s.fade
-  const fade = Math.max(0, Math.min(1, a ? (ms - s.start) / a : 1, b ? (s.end - ms) / b : 1))
+const BANDS = [1, 2, 3, 4]
+/** Every setting of a strip except volume and fades. */
+function toneAt(look: Look | null | undefined, t: number): Omit<StripSettings, 'gain'> {
   return {
-    gain: volume * fade,
     pan: value(look, 'pan', t) / 100,
     lowCut: value(look, 'lowCut', t),
     bass: value(look, 'bass', t),
@@ -302,7 +360,39 @@ export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'to' | 'spe
     warm: value(look, 'warm', t) / 100,
     wobble: value(look, 'wobble', t) / 100,
     crackle: value(look, 'crackle', t) / 100,
+    bands: BANDS.flatMap((i) => [value(look, `e${i}f`, t), value(look, `e${i}g`, t), value(look, `e${i}q`, t), text(look, `e${i}t`) ? 1 : 0]),
+    comp: ['cT', 'cR', 'cA', 'cS', 'cG', 'cK'].map((n) => value(look, n, t)),
+    deess: value(look, 'deess', t) / 100,
+    stereo: value(look, 'stereo', t) / 100,
   }
+}
+export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'to' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
+  const t = sourceAt(s, ms - s.start),
+    look = s.look
+  const volume = look?.k?.volume?.length ? value(look, 'volume', t) / 100 : (s.gain * value(look, 'volume', t)) / 100
+  const a = value(look, 'fadeIn', 0) || s.fade,
+    b = value(look, 'fadeOut', 0) || s.fade
+  const fade = Math.max(0, Math.min(1, a ? (ms - s.start) / a : 1, b ? (s.end - ms) / b : 1))
+  return {
+    gain: volume * fade,
+    ...toneAt(look, t),
+  }
+}
+/** A track, a bus (`B1`) or the whole mix (`M`). Its keyframes run on timeline time. */
+export interface Channel {
+  name?: string
+  /** Bus it plays into. Straight into the mix when absent. */
+  to?: string
+  look?: Look
+}
+export type Mixer = Record<string, Channel>
+export const MASTER = 'M'
+export const isBus = (id: string) => id[0] === 'B'
+export const channelAt = (c: Channel | undefined, ms: number): StripSettings => ({ gain: value(c?.look, 'volume', ms) / 100, ...toneAt(c?.look, ms) })
+/** Where a channel plays into. A bus that is gone counts as the whole mix. */
+export const outOf = (mixer: Mixer | undefined, id: string) => {
+  const to = mixer?.[id]?.to
+  return to && !isBus(id) && mixer?.[to] ? to : MASTER
 }
 /** Milliseconds into the source for a number of output samples. */
 type Path = (samples: number) => number
@@ -476,11 +566,16 @@ export class Stretch {
   }
 }
 /** Mix every audible source into quarter-second stereo blocks. */
-export async function* mix(sounds: Sound[], begin: number, end: number, signal: AbortSignal) {
+export async function* mix(sounds: Sound[], begin: number, end: number, signal: AbortSignal, mixer?: Mixer) {
   const step = rate / 4
   const waiting = sounds.slice().sort((a, b) => a.start - b.start)
   const active = new Map<Sound, { reader: Reader | Stretch; strip: Strip }>()
   const limiter = new Limiter(rate)
+  // Channels without settings of their own cost nothing: their sounds go straight to the next one.
+  const desk = new Map(Object.entries(mixer ?? {}).filter(([, c]) => c.look).map(([id]) => [id, { strip: new Strip(rate), L: new Float32Array(step), R: new Float32Array(step) }]))
+  const into = (id: string): string => (id === MASTER || desk.has(id) ? id : into(outOf(mixer, id)))
+  const order = [...desk.keys()].sort((a, b) => Number(isBus(a)) - Number(isBus(b))).filter((id) => id !== MASTER)
+  if (desk.has(MASTER)) order.push(MASTER)
   const L = new Float32Array(step),
     R = new Float32Array(step)
   try {
@@ -515,15 +610,34 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
             state.strip.configure(settingsAt(s, (base + lo + i) / 48))
             state.strip.process(a, b, i, stop)
           }
+          const next = desk.get(into(s.channel ?? MASTER)),
+            toL = next?.L ?? outL,
+            toR = next?.R ?? outR
           for (let i = 0; i < a.length; i++) {
-            outL[lo + i] += a[i]
-            outR[lo + i] += b[i]
+            toL[lo + i] += a[i]
+            toR[lo + i] += b[i]
           }
         }
         if (Math.round(s.end * 48) <= base + length) {
           await state.reader.close()
           active.delete(s)
         }
+      }
+      for (const id of order) {
+        const c = desk.get(id)!,
+          next = id === MASTER ? undefined : desk.get(into(outOf(mixer, id))),
+          toL = next?.L ?? outL,
+          toR = next?.R ?? outR
+        for (let i = 0; i < length; i += 240) {
+          c.strip.configure(channelAt(mixer![id], (base + i) / 48))
+          c.strip.process(c.L, c.R, i, Math.min(length, i + 240))
+        }
+        for (let i = 0; i < length; i++) {
+          toL[i] += c.L[i]
+          toR[i] += c.R[i]
+        }
+        c.L.fill(0)
+        c.R.fill(0)
       }
       limiter.process(outL, outR)
       yield block

@@ -118,6 +118,22 @@ export const PROPS: Record<string, Prop> = {
   warm: prop('eq', 'Tape warmth', 0, 0, 100),
   wobble: prop('eq', 'Tape wobble', 0, 0, 100),
   crackle: prop('eq', 'Vinyl crackle', 0, 0, 100),
+  // Parametric equalizer: frequency, gain and width of four bands.
+  ...Object.fromEntries(
+    ([[100, 0.7], [400, 1], [2500, 1], [8000, 0.7]] as const).flatMap(([hz, q], i) => [
+      [`e${i + 1}f`, prop('bands', `Band ${i + 1} frequency`, hz, 20, 20000, 1, 'Hz')],
+      [`e${i + 1}g`, prop('bands', `Band ${i + 1} gain`, 0, -24, 24, 0.1, 'dB')],
+      [`e${i + 1}q`, prop('bands', `Band ${i + 1} width`, q, 0.1, 12, 0.05)],
+    ]),
+  ),
+  cT: prop('dynamics', 'Threshold', 0, -60, 0, 0.5, 'dB'),
+  cR: prop('dynamics', 'Ratio', 3, 1, 20, 0.1),
+  cA: prop('dynamics', 'Attack', 10, 0.1, 200, 0.1, 'ms'),
+  cS: prop('dynamics', 'Release', 120, 5, 2000, 1, 'ms'),
+  cG: prop('dynamics', 'Makeup gain', 0, 0, 24, 0.1, 'dB'),
+  cK: prop('dynamics', 'Soft knee', 6, 0, 24, 0.5, 'dB'),
+  deess: prop('dynamics', 'De-esser', 0, 0, 100),
+  stereo: prop('audio', 'Stereo width', 100, 0, 200, 1, '%'),
   transMs: prop('transition', 'Transition length', 600, 100, 5000, 50, 'ms'),
   spacing: prop('type', 'Letter spacing', 0, -20, 100, 0.5),
   leading: prop('type', 'Line height', 124, 60, 300, 1, '%'),
@@ -225,6 +241,9 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   parent: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   matte: oneOf('', 'alpha', 'luma', 'luma-invert'),
   pitch: oneOf('keep', 'shift'),
+  /** The outer bands are shelves unless set to a bell. */
+  e1t: oneOf('', 'bell'),
+  e4t: oneOf('', 'bell'),
   /** Red against green and blue, as in paper 3D glasses. Otherwise red and blue move apart. */
   splitWay: oneOf('', 'glasses'),
   /** Picture or video of its own whose white parts stay visible. */

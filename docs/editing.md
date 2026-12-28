@@ -117,6 +117,18 @@ Select a clip and click a transition. It plays where that clip meets the one bef
 
 Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, room, tape warmth, tape wobble and vinyl crackle. **Sound preset** sets them together: nightcore, slowed, lofi tape, old radio or concert hall. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip. **Separate voice and instruments** puts the voice, the instruments, or drums, bass and the rest on tracks of their own, in the place of the original. This needs [Local Tools](../companion/README.md#extensions).
 
+**Equalizer** draws the curve over the frequencies you hear. Drag a dot for frequency and strength, turn the wheel over it for the width, and double-click it to reset it. **Dynamics** has a compressor with threshold, ratio, attack, release, soft knee and makeup gain, a gate and a de-esser. **Ready-made** sets all of this at once, for example for a clear voice, a telephone or music that leaves room for a voice.
+
+### Mixer
+
+The **Audio** workspace (**Alt 4**) adds a mixer with a strip for each track with sound and one for the whole mix. Each strip has a fader, a level meter, pan, mute and solo. Click the name of a strip to give the whole track an equalizer, dynamics and effects.
+
+- **Buses** carry several tracks at once. Choose **New bus** in the list under a strip's name, then send other tracks there as well. One fader then moves all voices or all music.
+- **Riding a fader** — Click the diamond beside the level, play, and move the fader. The moves are written as keyframes.
+- **Loudness** at the top shows the last three seconds, the whole time since **Reset** and the highest peak. Online video aims for −14 LUFS and a peak below −1 dB.
+
+What you hear in the preview is what the export contains.
+
 ## Captions
 
 Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.

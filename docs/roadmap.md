@@ -9,7 +9,7 @@ The stable release is v0.1.0 and the last published preview is [v0.7.1](https://
 | 3D | Objects, 3D text and files, lights, shadows, camera with lens and focus, ready-made moves, free view with handles | Editing single points of a mesh, bones, particles |
 | Motion | Keyframes with easing on every number, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Graph editor, motion paths, saved presets |
 | Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
-| Sound | EQ, compressor, gate, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Buses, noise reduction by model |
+| Sound | Mixer with buses, graphic EQ, compressor, gate, de-esser, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Sends, noise reduction by model |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
 | Manga recap | Panel finding, strip joining, AI hand-off with checks, takes, captions, thumbnails | Non-rectangular panel finding, online source checks |
 | Music video | Tags, tapped or imported lyric times, sound styles, layouts, sound pictures as layers, song writing and remakes on your own computer | Remaking only part of a song |

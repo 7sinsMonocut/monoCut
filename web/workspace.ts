@@ -80,10 +80,3 @@ extra['space-reset'] = () => {
   delete all[space()]
   keep('left')
 }
-extra.speed = () => {
-  const box = document.querySelector<HTMLDetailsElement>('#inspector .speed')?.closest('details')
-  if (!box) return
-  box.open = true
-  box.scrollIntoView({ block: 'nearest' })
-  box.querySelector<HTMLInputElement>('input')?.focus()
-}

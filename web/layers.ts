@@ -1,6 +1,7 @@
 import { VISUALS, type Visual } from './visualize'
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
+import { isBus, MASTER, type Mixer } from './audio'
 import { luts, type Lut } from './fx'
 import { validateLook, value, type Look } from './look'
 import { readModel, type Model } from './models'
@@ -79,6 +80,8 @@ export interface Layers {
   /** Look applied to the finished picture, below captions. */
   master?: Look
   trackFlags?: Record<string, TrackFlags>
+  /** Volume, tone and routing of tracks, buses and the whole mix. */
+  mixer?: Mixer
   videoTracks?: number
   audioTracks?: number
   captions: boolean
@@ -102,19 +105,20 @@ function hasAnySolo(data: Layers) {
     Object.values(data.trackFlags ?? {}).some((flag) => flag.solo)
   )
 }
+/** Muting a bus mutes what plays into it, and so does solo. */
+export function channelAudible(data: Layers, id: string, solo = false) {
+  const flags = data.trackFlags ?? {},
+    way = [flags[id], flags[data.mixer?.[id]?.to ?? ''], flags[MASTER]]
+  if (way.some((f) => f?.muted)) return false
+  return !hasAnySolo(data) || solo || way.some((f) => f?.solo)
+}
 export function isAudible(data: Layers, t: Layer) {
   if (t.gen || t.muted || (t.gain <= 0 && !t.look?.k?.volume)) return false
-  const flag = data.trackFlags?.[layerTrackId(data, t)]
-  if (flag?.muted) return false
-  if (hasAnySolo(data)) return !!t.solo || !!flag?.solo
-  return true
+  return channelAudible(data, layerTrackId(data, t), t.solo)
 }
 export function primaryAudible(data: Layers, clipMuted: boolean) {
   if (clipMuted) return false
-  const flag = data.trackFlags?.V1
-  if (flag?.muted) return false
-  if (hasAnySolo(data)) return !!flag?.solo
-  return true
+  return channelAudible(data, 'V1')
 }
 export function isVisible(data: Layers, t: Layer) {
   if (t.hidden) return false
@@ -278,6 +282,13 @@ export function validateLayers(data: Layers) {
       throw Error('Invalid saved caption style.')
   }
   validateLook(data.master)
+  if (data.mixer !== undefined) {
+    if (!data.mixer || typeof data.mixer !== 'object' || Array.isArray(data.mixer)) throw Error('Invalid mixer settings.')
+    for (const [id, c] of Object.entries(data.mixer)) {
+      if (!/^([VA][1-9]\d?|B[1-8]|M)$/.test(id) || !c || typeof c !== 'object' || (c.name !== undefined && (typeof c.name !== 'string' || c.name.length > 60)) || (c.to !== undefined && !isBus(String(c.to)))) throw Error('Invalid mixer settings.')
+      validateLook(c.look)
+    }
+  }
   for (const t of data.tracks) {
     const item = data.library.get(t.assetId)
     validateLook(t.look)
@@ -357,7 +368,7 @@ export function snapshot() {
 export function rollback(json: string) {
   const settings = JSON.parse(json) as Omit<Layers, 'library'>
   settings.tracks = settings.tracks.filter((t) => t.gen || layers.library.has(t.assetId))
-  Object.assign(layers, { master: undefined }, settings)
+  Object.assign(layers, { master: undefined, mixer: undefined }, settings)
 }
 export function pack(
   assets: ProjectAsset[],

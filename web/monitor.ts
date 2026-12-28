@@ -1,9 +1,9 @@
 // Live playback. Media elements supply decoded pictures and sound; the shared
 // Renderer composes them. Preview and export therefore agree frame for frame.
-import { settingsAt, worklet, type Sound } from './audio'
+import { channelAt, MASTER, outOf, settingsAt, worklet, type Sound, type StripSettings } from './audio'
 import { emit } from './bus'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
-import { isAudible, isVisible, layerEnd, layers, primaryAudible, primaryVisible } from './layers'
+import { isAudible, isVisible, layerEnd, layers, layerTrackId, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
 import { WINDOW } from './visualize'
 import { text, value, type Look } from './look'
@@ -25,6 +25,7 @@ interface Need {
   gain: number
   fade: number
   look?: Look | null
+  channel?: string
   audible: boolean
   picture: boolean
   primary: boolean
@@ -34,7 +35,8 @@ interface Player {
   url: string
   own: boolean
   strip?: AudioNode
-  gain?: GainNode
+  /** Mixer channel the strip is plugged into. */
+  channel?: string
   used: number
 }
 const EMPTY: Sequence = { width: 1280, height: 720, total: 0, clips: [], cues: [] }
@@ -77,7 +79,7 @@ let sound: AudioContext | undefined,
   starting: Promise<void> | undefined
 async function startSound() {
   if (!sound) {
-    sound = new AudioContext({ latencyHint: 'interactive' })
+    sound = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 })
     const split = sound.createChannelSplitter(2)
     meters = [0, 1].map((ch) => {
       const a = sound!.createAnalyser()
@@ -87,8 +89,12 @@ async function startSound() {
     })
     const url = URL.createObjectURL(new Blob([worklet()], { type: 'text/javascript' }))
     try {
-      await sound.audioWorklet.addModule(url)
-      master = new AudioWorkletNode(sound, 'mc-master', { outputChannelCount: [2] })
+      // A page opened from a file may not load a blob here, but it may load the text itself.
+      await sound.audioWorklet.addModule(url).catch(() => sound!.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(worklet())))
+      const end = new AudioWorkletNode(sound, 'mc-master', { outputChannelCount: [2] })
+      end.port.onmessage = (e) => blocks?.(e.data[0], e.data[1])
+      end.port.postMessage(!!blocks)
+      master = end
     } catch {
       // Older WebViews: volume and pan still work, tone controls apply on export.
       master = sound.createGain()
@@ -100,12 +106,86 @@ async function startSound() {
   }
   if (sound.state !== 'running') await sound.resume()
 }
-function connect(p: Player) {
-  if (p.strip || p.gain || !sound || !master || sound.state !== 'running') return
+/** Mixer channels. Each is a strip of its own, so it is also where levels are read. */
+const desk = new Map<string, { node: AudioNode; out: string; told: string }>()
+/** Peaks of left and right and how many dB the compressor takes away, read by the mixer. */
+export const levels = new Map<string, { peaks: [number, number]; cut: number; at: number }>()
+function channel(id: string): AudioNode {
+  const known = desk.get(id)
+  if (known) return known.node
+  const worklets = master instanceof AudioWorkletNode,
+    node = worklets ? new AudioWorkletNode(sound!, 'mc-strip', { outputChannelCount: [2], processorOptions: { meter: true } }) : sound!.createGain()
+  desk.set(id, { node, out: '', told: '' })
+  if (node instanceof AudioWorkletNode) node.port.onmessage = (e) => levels.set(id, { peaks: [e.data[0], e.data[1]], cut: e.data[2], at: performance.now() })
+  adjust(id)
+  return node
+}
+/** Settings and routing of a channel at the playhead. */
+function adjust(id: string) {
+  const c = desk.get(id)!,
+    out = id === MASTER ? 'end' : outOf(layers.mixer, id),
+    settings = channelAt(layers.mixer?.[id], position)
+  if (c.out !== out) {
+    if (c.out) c.node.disconnect()
+    c.out = out
+    c.node.connect(out === 'end' ? master! : channel(out))
+    if (ear?.on === c.node) c.node.connect(ear.node)
+  }
+  tune(c.node, settings, c)
+}
+function tune(node: AudioNode, s: StripSettings, memory?: { told: string }) {
+  // Crackle belongs to the sound and stops with it.
+  if (!playing) s.crackle = 0
+  if (memory) {
+    const now = JSON.stringify(s)
+    if (memory.told === now) return
+    memory.told = now
+  }
+  if (node instanceof AudioWorkletNode) node.port.postMessage(s)
+  else (node as GainNode).gain.value = s.gain
+}
+let ear: { id: string; node: AnalyserNode; on?: AudioNode } | undefined
+/** Frequency levels in dB of one clip, layer or channel. False when nothing plays. */
+export function spectrumOf(id: string, out: Float32Array<ArrayBuffer>) {
+  if (!sound || !playing) return false
+  ear ??= { id, node: Object.assign(sound.createAnalyser(), { fftSize: 4096, smoothingTimeConstant: 0.75 }) }
+  ear.id = id
+  const on = desk.get(id)?.node ?? players.get(id)?.strip
+  if (ear.on !== on) {
+    try {
+      ear.on?.disconnect(ear.node)
+    } catch {
+      // It was unplugged together with its clip.
+    }
+    ear.on = on
+    on?.connect(ear.node)
+  }
+  if (on) ear.node.getFloatFrequencyData(out)
+  return !!on
+}
+let blocks: ((L: Float32Array, R: Float32Array) => void) | undefined
+/** Hear the finished mix in blocks of a tenth of a second, for measuring loudness. */
+export function measure(fn?: (L: Float32Array, R: Float32Array) => void) {
+  blocks = fn
+  if (master instanceof AudioWorkletNode) master.port.postMessage(!!fn)
+}
+function connect(p: Player, to: string) {
+  if (!sound || !master || sound.state !== 'running') return
+  if (p.strip) {
+    // The layer went to another track.
+    if (p.channel !== to) {
+      p.strip.disconnect()
+      p.strip.connect(channel(to))
+      p.channel = to
+      if (ear?.on === p.strip) p.strip.connect(ear.node)
+    }
+    return
+  }
   const input = sound.createMediaElementSource(p.el)
   if (master instanceof AudioWorkletNode) p.strip = new AudioWorkletNode(sound, 'mc-strip', { outputChannelCount: [2] })
-  else p.strip = p.gain = sound.createGain()
-  input.connect(p.strip).connect(master)
+  else p.strip = sound.createGain()
+  input.connect(p.strip).connect(channel(to))
+  p.channel = to
   p.el.volume = 1
 }
 function release(id: string) {
@@ -134,7 +214,7 @@ function needs(from: number, to: number): Need[] {
     if (c.at + c.dur + tail <= from) continue
     out.push({
       id: c.id, url: c.url, kind: c.kind, start: c.at, end: c.at + c.dur, from: c.from, to: c.to, speed: c.speed, gain: 1, fade: 0,
-      look: c.look, picture: seen, primary: true, audible: c.kind === 'video' && from < c.at + c.dur && primaryAudible(layers, c.muted),
+      look: c.look, channel: 'V1', picture: seen, primary: true, audible: c.kind === 'video' && from < c.at + c.dur && primaryAudible(layers, c.muted),
     })
   }
   for (const t of layers.tracks) {
@@ -146,7 +226,7 @@ function needs(from: number, to: number): Need[] {
     if (!picture && !audible) continue
     out.push({
       id: t.id, file: item.file, url: '', kind: item.image ? 'image' : item.kind === 'audio' ? 'audio' : 'video', start: t.start, end: layerEnd(t),
-      from: t.from, to: t.to, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, picture, audible, primary: false,
+      from: t.from, to: t.to, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, channel: layerTrackId(layers, t), picture, audible, primary: false,
     })
     // The mask of a layer plays along with it.
     const cut = picture && t.look?.s?.cut ? layers.library.get(t.look.s.cut) : undefined
@@ -200,12 +280,10 @@ function follow(now: number, force: boolean) {
       active = n.start <= position
     const target = sourceAt(n, Math.max(position, n.start))
     const audible = n.audible && playing && speed > 0 && active
-    if (audible) connect(p)
+    if (audible) connect(p, n.channel ?? MASTER)
     const s = settingsAt(n as unknown as Sound, Math.max(position, n.start))
-    if (p.strip) {
-      if (p.strip instanceof AudioWorkletNode) p.strip.port.postMessage(s)
-      else p.gain!.gain.value = s.gain
-    } else el.volume = Math.max(0, Math.min(1, s.gain))
+    if (p.strip) tune(p.strip, s)
+    else el.volume = Math.max(0, Math.min(1, s.gain))
     el.muted = !audible
     if (el.readyState < 1) {
       el.addEventListener('loadedmetadata', () => (playing ? follow(performance.now(), false) : follow(performance.now(), true)), { once: true })
@@ -237,6 +315,7 @@ function follow(now: number, force: boolean) {
       if (active && (el.seeking || el.readyState < 2) && !el.error) ready = false
     }
   }
+  for (const id of desk.keys()) adjust(id)
   // Reuse recently seen elements while scrubbing, but bound decoder memory.
   const keep = new Set(all.map((n) => n.id))
   const idle = [...players].filter(([id]) => !keep.has(id)).sort((a, b) => b[1].used - a[1].used)
@@ -279,7 +358,7 @@ let heard = new Float32Array(WINDOW),
   heardFor = '',
   hearing = new AbortController()
 async function hear() {
-  const key = [position, JSON.stringify(seq.clips.map((c) => [c.at, c.look])), JSON.stringify(layers.tracks)].join()
+  const key = [position, JSON.stringify(seq.clips.map((c) => [c.at, c.look])), JSON.stringify([layers.tracks, layers.mixer, layers.trackFlags])].join()
   if (playing || key === heardFor) return
   heardFor = key
   hearing.abort()

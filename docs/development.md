@@ -13,6 +13,7 @@
 | `web/draw.ts`, `web/fx.ts`, `web/text.ts` | The only compositor. Preview and export both call `Renderer.render`. Pixel effects use WebGL2 |
 | `web/look.ts` | Every animatable setting with its default and limits, keyframes and easing |
 | `web/audio.ts`, `web/dsp.ts` | Sound processing shared by preview and export, loudness, silence, beats and scene cuts |
+| `web/mixer.ts`, `web/tone.ts` | Mixer of the Audio workspace, equalizer curve, dynamics and ready-made sounds. A channel is a look too, on timeline time |
 | `web/monitor.ts`, `web/export.ts` | Live playback, and encoding through Mediabunny and WebCodecs |
 | `web/inspector.ts`, `web/shelf.ts`, `web/gizmo.ts`, `web/palette.ts` | Settings, left-hand tabs, handles on the preview, command search |
 | `web/recap.ts`, `web/strip.ts`, `web/story.ts` | Manga recap window, panel finding, prompt and answer checking |

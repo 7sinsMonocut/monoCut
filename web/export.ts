@@ -229,7 +229,7 @@ export async function encode(
       told = now
       text.textContent = `${Math.floor(share * 100)}%, ${left < 55000 ? 'less than a minute' : `about ${Math.round(left / 60000)} min`} left`
     }
-    if (sounds.length) blocks = mix(sounds, lo, hi, signal)
+    if (sounds.length) blocks = mix(sounds, lo, hi, signal, mixData.mixer)
     if (sound) {
       if (!blocks) throw Error('There is no audible sound to export.')
       const track = new AudioBufferSource({ codec: 'pcm-s16' })

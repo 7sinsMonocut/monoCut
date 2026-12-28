@@ -7,11 +7,22 @@ import { animated, clampProp, dropKey, PROPS, putKey, tidy, value, type Ease, ty
 import { monitorTime, sequence } from './monitor'
 import type { TextCue } from './project'
 
-export type Kind = '' | 'clip' | 'layer' | 'cue' | 'master'
+export type Kind = '' | 'clip' | 'layer' | 'cue' | 'master' | 'channel'
 export let selection: { kind: Kind; id: string } = { kind: '', id: '' }
 /** Called when something else is selected. */
 export const onSelection = new Set<() => void>()
+/** The mixer channel being edited. Only the Audio workspace sets it, and picking an item leaves it. */
+let channel = ''
+export const channelSelected = () => channel
+export function selectChannel(id: string) {
+  if (channel === id) return
+  channel = id
+  if (id && selection.kind) emit('select', { kind: 'none', id: '' })
+  if (id) selection = { kind: '', id: '' }
+  for (const hook of onSelection) hook()
+}
 export function select(kind: Kind, id: string) {
+  if (kind) channel = ''
   selection = { kind, id }
   for (const hook of onSelection) hook()
 }
@@ -224,8 +235,32 @@ export class MasterTarget extends Target {
     emit('edit', tag)
   }
 }
+/** A track, a bus or the whole mix. Keys run on timeline time. */
+export class ChannelTarget extends Target {
+  kind = 'channel' as const
+  locked = false
+  constructor(public id: string) {
+    super()
+  }
+  get look() {
+    return layers.mixer?.[this.id]?.look
+  }
+  get time() {
+    return monitorTime()
+  }
+  protected store(look: Look, tag: string) {
+    const mixer = (layers.mixer ??= {}),
+      c = (mixer[this.id] ??= {})
+    if (Object.keys(look).length) c.look = look
+    else delete c.look
+    // Buses exist by being listed. Tracks need no entry without settings.
+    if (!Object.keys(c).length && this.id[0] !== 'B') delete mixer[this.id]
+    emit('edit', tag)
+  }
+}
 export function target(): Target {
   const { kind, id } = selection
+  if (channel) return new ChannelTarget(channel)
   if (kind === 'clip') {
     const clip = sequence().clips.find((c) => c.id === id)
     if (clip) return new ClipTarget(clip)
