@@ -34,7 +34,7 @@ Choose a layout, a sound and the frame shape, then build.
 
 - **Full picture** and **Cover card** put the words over the picture or beside the cover.
 - **Nightcore: lyric bar, 3D glasses colors and skyline** puts the words in a blurred bar at the top and the names on a glowing skyline at the bottom. The picture drifts slowly and its red and blue edges move apart. It picks the nightcore sound for you.
-- **Lofi: small picture on a flat color, handwriting and a thin wave** is a quiet layout for calm songs. It keeps the sound you chose.
+- **Lofi: small swinging picture, handwriting and a singing line** is a quiet layout for calm songs. A flat color comes from the picture. Each word appears when it is sung, and the line at the bottom rises at the notes of the voice. ♪♪♪ stands where nobody sings for a while. A picture with a see-through background hangs freely; any other gets a paper edge. **Gentle movement** makes it swing. The layout keeps the sound you chose.
 
 **Speed** changes how much faster or slower the song plays. The glow color comes from the picture.
 
@@ -46,7 +46,7 @@ Everything lands on the timeline as normal layers. Select *Sound picture*, *3D g
 
 **New song** — Say what it is about and choose **Write it for me**, or copy a prompt for an AI you already use and paste its answer. Style and lyrics stay editable. Then make up to four takes and listen to each.
 
-**Remake a song** — Choose a song and a style. *Lofi* turns loud vocals into a calm, steady voice and replaces the heavy instruments with soft keys and dusty drums. The words are needed: paste them, or choose **Listen for the words** and correct what it heard. **Keep the original melody** decides how closely the remake follows. Remake songs you made or are allowed to change.
+**Remake a song** — Choose a song and a style. *Lofi* turns loud vocals into a calm, steady voice and replaces the heavy instruments with soft keys and dusty drums. The words are needed: paste them, or choose **Listen for the words** and correct what it heard. **Keep the original melody** decides how closely the remake follows. A *Lofi* remake separates the singer first, evens out loud and quiet words, and gets a new soft beat on the song's own pulse. **Short version** keeps only the chorus, for about a minute and a half: voice and keys, then drums and bass, a break without the singer, and a low, quiet ending. It uses the part under a `[Chorus]` heading, or the longest part that comes back. Remake songs you made or are allowed to change.
 
 A take can go straight into **Make a music video**, usually with its lyrics already timed, or onto the timeline.
 

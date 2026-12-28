@@ -76,6 +76,9 @@ PACKAGES = [
 WRITER = "acestep-5Hz-lm-1.7B"
 SINGER = "acestep-v15-turbo"
 LONGEST = 480
+# Hybrid Demucs separates the singer. Its code is part of torchaudio.
+SPLITTER = "hdemucs_high_trained.pt"
+SPLITTING = ("https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt", "a004b2790d73ffeaa535db458a1a79b539dfdbafbccc31f275d07e632ebd7816")
 LANGUAGES = {
     "en": "English", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
     "pt": "Portuguese", "ru": "Russian", "hi": "Hindi", "bn": "Bengali", "ur": "Urdu", "ar": "Arabic", "tr": "Turkish", "id": "Indonesian",
@@ -84,7 +87,7 @@ LANGUAGES = {
 
 
 def names():
-    return [*FILES, *(f"{LISTENER}/{name}" for name in EARS)]
+    return [*FILES, *(f"{LISTENER}/{name}" for name in EARS), SPLITTER]
 
 
 def state():
@@ -114,6 +117,8 @@ def setup():
     for name, digest in EARS.items():
         if not (MODELS / LISTENER / name).is_file():
             fetch(HEARING + name, digest, MODELS / LISTENER / name)
+    if not (MODELS / SPLITTER).is_file():
+        fetch(*SPLITTING, MODELS / SPLITTER)
     return state()
 
 
@@ -124,6 +129,31 @@ def number(options, name, low, high, fallback):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
         raise ValueError(f"{name.capitalize()} has to be between {low} and {high}.")
     return value
+
+
+def pieces(parts):
+    """Stretches of the original to remake instead of all of it: `start` and `end` in milliseconds.
+
+    `voice` false leaves the singer out, `low` sings an octave lower, and `band` false leaves only the keys."""
+    if not isinstance(parts, list) or len(parts) > 24:
+        raise ValueError("Choose at most 24 parts.")
+    out = []
+    for part in parts:
+        part = part if isinstance(part, dict) else {}
+        start, end = number(part, "start", 0, 36e5, None), number(part, "end", 0, 36e5, None)
+        if start is None or end is None or not 1000 <= end - start:
+            raise ValueError("A part needs a start and an end at least a second later.")
+        out.append({"start": start / 1000, "end": end / 1000, "voice": part.get("voice") is not False, "low": part.get("low") is True, "band": part.get("band") is not False})
+    if sum(p["end"] - p["start"] for p in out) > LONGEST:
+        raise ValueError("These parts are too long together.")
+    return out
+
+
+def pulse(beats):
+    """Times of the beats in the original, in milliseconds."""
+    if not isinstance(beats, list) or len(beats) > 4000 or not all(isinstance(b, (int, float)) and not isinstance(b, bool) and 0 <= b <= 36e5 for b in beats):
+        raise ValueError("These beats cannot be used.")
+    return sorted(b / 1000 for b in beats)
 
 
 def check(options):
@@ -144,7 +174,8 @@ def check(options):
         **words, "mode": mode, "instrumental": options.get("instrumental") is True,
         "seconds": number(options, "seconds", 10, LONGEST, None), "tempo": number(options, "tempo", 30, 300, None),
         "seed": int(number(options, "seed", 0, 2**31 - 1, 0)), "count": int(number(options, "count", 1, 4, 1)),
-        "keep": number(options, "keep", 0, 1, 0.9),
+        "keep": number(options, "keep", 0, 1, 0.9), "pace": number(options, "pace", 0.5, 1.5, 1), "parts": pieces(options.get("parts") or []), "beats": pulse(options.get("beats") or []),
+        "soft": options.get("soft") is True,
     }
 
 
@@ -267,7 +298,15 @@ def compose():
     from acestep.inference import GenerationConfig, GenerationParams, create_sample, generate_music
     from acestep.llm_inference import LLMHandler
 
+    remake = want["mode"] == "remake"
     gpu = torch.cuda.is_available()
+    # Without a singer there is nothing to separate, and other styles need the original's chords.
+    if remake and (want["soft"] or want["parts"] or not want["instrumental"]):
+        from guide import guide
+        guide(want, decode, MODELS / SPLITTER)
+        gc.collect()
+        if gpu:
+            torch.cuda.empty_cache()
     memory = torch.cuda.get_device_properties(0).total_memory / 1024**3 if gpu else 0
     # Below 16 GB the parts take turns on the graphics card.
     turns = gpu and memory < 15.5
@@ -290,9 +329,8 @@ def compose():
     said, good = singer.initialize_service(project_root=str(HOME), config_path=SINGER, device="auto", offload_to_cpu=turns)
     if not good:
         raise ValueError(said)
-    remake = want["mode"] == "remake"
     params = GenerationParams(
-        task_type="cover" if remake else "text2music", src_audio="original.wav" if remake else None, audio_cover_strength=want["keep"],
+        task_type="text2music" if not remake else "cover-nofsq" if want["soft"] else "cover", src_audio="original.wav" if remake else None, audio_cover_strength=want["keep"],
         caption=want["style"], lyrics="[Instrumental]" if want["instrumental"] else want["lyrics"], instrumental=want["instrumental"],
         vocal_language=want["language"] or "unknown", bpm=want["tempo"] and int(want["tempo"]), keyscale=want["key"],
         duration=-1 if remake or not want["seconds"] else want["seconds"], inference_steps=8, shift=3.0, thinking=not remake)

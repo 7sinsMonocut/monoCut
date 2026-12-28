@@ -8,8 +8,8 @@ import { job, sheet } from './jobs'
 import { addFile, layers, openInput } from './layers'
 import { hear } from './hear'
 import { connected } from './local'
-import { LAYOUTS, layer, wander } from './layouts'
-import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, type Line } from './lyrics'
+import { LAYOUTS, layer, revealKeys, wander } from './layouts'
+import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, wordTimes, type Line } from './lyrics'
 import type { TextCue } from './project'
 import { soundLength } from './recap'
 import { soundLook, soundNames, SOUNDS } from './sounds'
@@ -36,9 +36,9 @@ async function readTags(file: File) {
   }
 }
 /** Start the builder with a song from elsewhere in the editor. */
-export async function takeSong(song: File, title: string, text: string, style = 'normal') {
+export async function takeSong(song: File, title: string, text: string, style = 'normal', lines: Line[] = []) {
   state.length = await soundLength(song)
-  Object.assign(state, { song, title, text, style, art: undefined, artist: '', lines: [], speed: 0 })
+  Object.assign(state, { song, title, text, style, art: undefined, artist: '', lines, speed: 0 })
 }
 /** Plain dark cover for songs without a picture. */
 async function blankCover() {
@@ -157,7 +157,7 @@ async function build(c: Context) {
     const source = JSON.parse(await probe(art)) as { duration: number }
     const [width, height] = FRAMES[state.frame]
     const placed = await LAYOUTS[state.layout].place({
-      art, moving, width, height, total, title: state.title.trim(), artist: state.artist.trim(), visual: state.visual, glow: state.glow,
+      art, moving, width, height, total, title: state.title.trim(), artist: state.artist.trim(), visual: state.visual, glow: state.glow, drift: state.drift,
     })
     const look = placed.clip
     if (state.drift && !moving)
@@ -175,7 +175,16 @@ async function build(c: Context) {
       id: 'cue-' + crypto.randomUUID(), text: '', startMs: 0, endMs: total, kind: 'subtitle', fontSize: 40, fontFamily: 'sans-serif', positionX: 50, positionY: 48,
       maxWidth: 84, alignment: 'center', color: '#ffffff', outline: false, background: false, look: { s: { weight: '800', anim: 'fade' }, v: { shadow: 70, animIn: 180, animOut: 180 } }, ...fields,
     })
-    const cues = settle(state.lines, duration).map((l) => text({ text: l.text, startMs: Math.round(l.start / speed), endMs: Math.round(l.end / speed), ...placed.lyric(l.text) }))
+    const cues = settle(state.lines, duration).map((l) => {
+      const cue = text({ text: l.text, startMs: Math.round(l.start / speed), endMs: Math.round(l.end / speed), ...structuredClone(placed.lyric(l.text)) })
+      if (placed.wordByWord) (cue.look ??= {}).k = { ...cue.look?.k, reveal: revealKeys(wordTimes(l).map((t) => Math.round((t - l.start) / speed))) }
+      return cue
+    })
+    if (placed.pause)
+      for (const [i, c] of [...cues.entries()].slice(1)) {
+        const from = cues[i - 1].endMs + 700, to = c.startMs - 700
+        if (to - from > 4000) cues.push(text({ startMs: from, endMs: to, ...structuredClone(placed.lyric(placed.pause)) }))
+      }
     for (const name of placed.names) cues.push(text({ kind: 'title', fontSize: 21, look: { s: { weight: '600' }, v: { shadow: 60, spacing: 1, fadeIn: 700 } }, ...structuredClone(name) }))
     layers.tracks = [...layers.tracks.filter((t) => t.panel), recording, ...placed.layers]
     layers.visual = 'off'
@@ -240,7 +249,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   const report = () => {
     const timed = readText(),
       count = tidyLyrics(state.text).length
-    timing.textContent = timed ? `${state.lines.length} ${state.lines.length === 1 ? 'line has its' : 'lines have their'} own times.` : state.lines.length ? `${state.lines.length} lines are timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let Local Tools listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
+    timing.textContent = timed ? `${state.lines.length} ${state.lines.length === 1 ? 'line has its' : 'lines have their'} own times.` : state.lines.length ? `${state.lines.length} ${state.lines.length === 1 ? 'line is' : 'lines are'} timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let Local Tools listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
   }
   area.oninput = () => {
     state.text = area.value
@@ -281,7 +290,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
     num('Speed', state.speed || SOUNDS[state.style].speed, 0.5, 2, (v) => (state.speed = v), 0.01),
     select('Sound picture', state.visual, [...visualNames(), ['off', 'None']], (v) => (state.visual = v)),
     select('Frame shape', state.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], (v) => (state.frame = v)),
-    tick('Slow background movement', state.drift, (v) => (state.drift = v)),
+    tick('Gentle movement', state.drift, (v) => (state.drift = v)),
     tick('Light up words as they are sung', state.sweep, (v) => (state.sweep = v)),
   )
   body.append(options)

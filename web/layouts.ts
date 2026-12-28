@@ -18,11 +18,17 @@ export interface Stage {
   visual: string
   /** Glow color, or empty to take it from the picture. */
   glow: string
+  /** Move the picture gently. */
+  drift: boolean
 }
 export interface Placed {
   clip: Look
   layers: Layer[]
   lyric: (text: string) => Partial<TextCue>
+  /** Show each word when it is sung. */
+  wordByWord?: boolean
+  /** Shown while nobody sings between two lines. */
+  pause?: string
   names: Partial<TextCue>[]
 }
 export interface Layout {
@@ -43,6 +49,36 @@ export function wander(total: number, middle: number, reach: number, periods: [n
     out.push({ t, v: Math.round((middle + reach * (0.45 * Math.sin((t / periods[0]) * 2 * Math.PI + phase) + 0.55 * Math.sin((t / periods[1]) * 2 * Math.PI + phase * 1.7))) * 1000) / 1000, e: 'linear' })
   return out
 }
+/** Hang something `tall` (percent of the frame width) from its upper edge and let it swing. */
+function swing(total: number, tall: number, degrees: number, period: number): Record<string, Key[]> {
+  const rotation: Key[] = [], x: Key[] = []
+  for (let i = 0; (i - 1) * period < total * 2; i++) {
+    const t = Math.round((i * period) / 2), v = i % 2 ? -degrees : degrees
+    rotation.push({ t, v, e: 'smooth' })
+    x.push({ t, v: Math.round((50 - (tall / 2) * Math.sin((v * Math.PI) / 180)) * 1000) / 1000, e: 'smooth' })
+  }
+  return { rotation, x }
+}
+/** When each word appears, as keyframes for the "Words shown" setting. `times` count from the start of the text. */
+export function revealKeys(times: number[]): Key[] {
+  const n = times.length, out: Key[] = []
+  times.forEach((t, i) => {
+    const at = Math.max(t, (out[out.length - 1]?.t ?? -1) + 1)
+    out.push({ t: at, v: (i / n) * 100, e: 'linear' }, { t: Math.max(at + 1, Math.min(at + 300, times[i + 1] ?? Infinity)), v: ((i + 1) / n) * 100, e: 'linear' })
+  })
+  return out
+}
+/** The picture was cut out: much of it, and at least two corners, can be seen through. */
+function cutOut(image: ImageBitmap) {
+  const c = document.createElement('canvas'), n = 48
+  c.width = c.height = n
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, 0, 0, n, n)
+  const d = ctx.getImageData(0, 0, n, n).data
+  let clear = 0
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 24) clear++
+  return clear > n * n * 0.08 && [0, n - 1, n * (n - 1), n * n - 1].filter((i) => d[i * 4 + 3] < 24).length > 1
+}
 const hsl = (h: number, s: number, l: number) => {
   const f = (n: number) => {
     const k = (n + h / 30) % 12
@@ -56,9 +92,11 @@ function hueOf(r: number, g: number, b: number) {
   const h = top === r ? ((g - b) / d + 6) % 6 : top === g ? (b - r) / d + 2 : (r - g) / d + 4
   return { h: h * 60, s: d / top, v: top / 255 }
 }
+/** A calm background for white writing. Yellow to cyan are brighter to the eye, so they are darker here. */
+const flat = (h: number) => hsl(h % 360, 0.5, h % 360 > 35 && h % 360 < 195 ? 0.45 : 0.58)
 /** Glow, body and outline colors that belong together, from a chosen color or the most vivid part of a picture. */
 export async function palette(art: File, glow = '') {
-  let h = 197
+  let h = 197, around = 0
   if (glow) h = hueOf(parseInt(glow.slice(1, 3), 16), parseInt(glow.slice(3, 5), 16), parseInt(glow.slice(5, 7), 16)).h
   else if (art.type.startsWith('image/')) {
     const image = await createImageBitmap(art, { resizeWidth: 48, resizeHeight: 48 })
@@ -68,15 +106,20 @@ export async function palette(art: File, glow = '') {
     ctx.drawImage(image, 0, 0)
     image.close()
     const d = ctx.getImageData(0, 0, 48, 48).data, bins = new Float32Array(24)
+    let solid = 0
     for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue
+      solid++
       const p = hueOf(d[i], d[i + 1], d[i + 2])
       if (p.s > 0.25 && p.v > 0.2) bins[Math.floor(p.h / 15) % 24] += p.s * p.v
     }
     const best = bins.indexOf(Math.max(...bins))
     // A nearly colorless picture keeps the usual blue.
-    if (bins[best] > 40) h = best * 15 + 7
+    if (bins[best] > solid / 58) h = best * 15 + 7
+    // A cut-out needs a different color behind it, or it would disappear.
+    if (solid < 48 * 48 * 0.92) around = 95
   }
-  return { glow: glow || hsl(h, 1, 0.61), body: hsl((h + 45) % 360, 0.6, 0.125), edge: hsl((h + 30) % 360, 0.62, 0.55), flat: hsl(h, 0.36, 0.34) }
+  return { glow: glow || hsl(h, 1, 0.61), body: hsl((h + 45) % 360, 0.6, 0.125), edge: hsl((h + 30) % 360, 0.62, 0.55), flat: flat(h + around), paper: hsl((h + around) % 360, 0.75, 0.95) }
 }
 const pen = document.createElement('canvas').getContext('2d')!
 /** Largest whole size up to `size` that keeps the text on one line. */
@@ -132,40 +175,42 @@ export const LAYOUTS: Record<string, Layout> = {
     },
   },
   quiet: {
-    name: 'Lofi: small picture on a flat color, handwriting and a thin wave',
-    choose: { visual: 'wave', sweep: false },
+    name: 'Lofi: small swinging picture, handwriting and a singing line',
+    choose: { visual: 'line', sweep: false },
     async place(s) {
       const wide = s.width > s.height,
-        [hand, colors] = await Promise.all([bundled('handwriting'), palette(s.art, s.glow)])
-      const shown = wide ? 42 : 38,
-        fade = { fadeIn: 1200, fadeOut: 1800 }
+        [hand, colors] = await Promise.all([bundled('thin-hand'), palette(s.art, s.glow)])
+      const fade = { fadeIn: 900, fadeOut: 1500 }
       const picture: Layer[] = []
       if (!s.moving) {
         const id = crypto.randomUUID()
         await addFile(layers, s.art, 'overlay', 0, id, true)
         const image = layers.library.get(id)!.image!,
-          // At most this wide, and at most `shown` percent of the height.
-          width = Math.min(wide ? 52 : 84, ((shown * image.width) / image.height) * (s.height / s.width)),
+          loose = cutOut(image),
+          // At most this wide, and at most this much of the height.
+          width = Math.min(wide ? 46 : 80, (((wide ? 46 : 40) * image.width) / image.height) * (s.height / s.width)),
           tall = (width * image.height) / image.width
-        picture.push(
-          layer({ gen: 'rect', name: 'Flat color', to: s.total, look: { s: { fill: colors.flat }, v: { ratio: (s.height / s.width) * 100 } } }),
-          layer({ gen: 'rect', name: 'Picture frame', to: s.total, lane: 1, y: 42, width: width + 1.2, look: { s: { fill: '#f3ead8' }, v: { ratio: ((tall + 1.2) / (width + 1.2)) * 100, ...fade } } }),
-          layer({ assetId: id, name: 'Picture', to: Math.min(STILL_MS, s.total), lane: 2, y: 42, width, look: { v: { saturation: 82, contrast: 94, ...fade } } }),
-        )
+        const k = () => (s.drift ? { k: loose ? swing(s.total, tall, 2.6, 1560) : swing(s.total, tall, 1.1, 3120) } : {})
+        picture.push(layer({ gen: 'rect', name: 'Flat color', to: s.total, look: { s: { fill: colors.flat }, v: { ratio: (s.height / s.width) * 100 } } }))
+        // A cut-out hangs freely. Any other picture gets a paper edge.
+        if (!loose) picture.push(layer({ gen: 'rect', name: 'Picture frame', to: s.total, lane: 1, y: 42, width: width + 1.2, look: { s: { fill: colors.paper }, v: { ratio: ((tall + 1.2) / (width + 1.2)) * 100, ...fade }, ...k() } }))
+        picture.push(layer({ assetId: id, name: 'Picture', to: Math.min(STILL_MS, s.total), lane: picture.length, y: 42, width, look: { v: fade, ...k() } }))
       }
       const words: Partial<TextCue> = {
-        fontFamily: hand, fontSize: wide ? 34 : 30, color: '#f7efe0', positionY: wide ? 76 : 70, maxWidth: 84,
-        look: { s: { weight: '600', anim: 'fade' }, v: { shadow: 0, animIn: 350, animOut: 350 } },
+        fontFamily: hand, fontSize: wide ? 34 : 27, color: colors.paper, positionY: 79, maxWidth: 88,
+        look: { s: { weight: '400', anim: 'fade' }, v: { shadow: 0, animIn: 0, animOut: 200 } },
       }
       return {
         clip: { s: { fit: 'cover' }, v: { ...(s.moving ? { brightness: 70, saturation: 75 } : {}), ...fading(s) } },
-        layers: [
-          ...picture,
-          ...soundPicture(s, { s: { fill: '#f7efe0' }, v: { ratio: 14, opacity: 75 } }).map((l) => ({ ...l, lane: 3, y: wide ? 87 : 84, width: wide ? 46 : 78 })),
-          layer({ gen: 'adjust', name: 'Film grain', to: s.total, lane: 4, look: { v: { grain: 16, vignette: 18 } } }),
-        ],
-        lyric: () => words,
-        names: together(s) ? [{ text: [s.title, s.artist].filter(Boolean).join('  ·  '), fontFamily: hand, fontSize: wide ? 21 : 20, color: '#f7efe0', positionY: wide ? 95 : 93, maxWidth: 84, look: { s: { weight: '600' }, v: { shadow: 0, opacity: 80, fadeIn: 1200 } } }] : [],
+        layers: [...picture, ...soundPicture(s).map((l) => ({ ...l, lane: picture.length, ...(wide ? {} : { y: 44 }) }))],
+        lyric: (text) => {
+          // Lowercase, except the English "I".
+          const soft = text.replace(/\S+/g, (w) => (/^\W*I(\W|$)/.test(w) ? w[0] === 'I' ? 'I' + w.slice(1).toLocaleLowerCase() : w : w.toLocaleLowerCase())).replace(/[,.;:]+$/, '')
+          return { ...words, text: soft, fontSize: oneLine(soft, words, s.width, s.height) }
+        },
+        wordByWord: true,
+        pause: '♪♪♪',
+        names: together(s) ? [{ text: [s.title, s.artist].filter(Boolean).join('  ·  '), fontFamily: hand, fontSize: wide ? 19 : 17, color: colors.paper, positionY: wide ? 7 : 12, maxWidth: 84, look: { s: { weight: '400' }, v: { shadow: 0, opacity: 80, fadeIn: 1200 } } }] : [],
       }
     },
   },

@@ -8,14 +8,20 @@ import { addFile, layers } from './layers'
 import { hear } from './hear'
 import { layer } from './layouts'
 import { connected, local } from './local'
-import { alignLyrics, settle, tidyLyrics, wordsHeard, wordsToLines, type Word } from './lyrics'
+import { HOP, onsets } from './analyze'
+import { beats } from './dsp'
+import { alignLyrics, findChorus, loopOf, settle, shortPlan, tidyLyrics, wordsHeard, wordsToLines, type Line, type Word } from './lyrics'
 import { soundLength } from './recap'
 import { soundLook, SOUNDS } from './sounds'
 import { takeSong } from './song'
 
-/** Styles a song can be remade in. `finish` is the monoCut sound that suits the result. Add a line to add a style. */
-export const REMAKES: Record<string, { name: string; style: string; finish: string }> = {
-  lofi: { name: 'Lofi: calm voice, soft keys, dusty drums', finish: 'tape', style: 'lo-fi hip hop remake, soft calm vocal sung quietly and close to the microphone, steady voice without shouting, warm mellow electric piano, round soft bass, dusty slow drums, vinyl crackle, tape warmth, relaxed and intimate' },
+/** Styles a song can be remade in. `finish` is the monoCut sound that suits the result, `soft` ones follow a quiet arrangement of the original and can be cut down to the chorus. Add a line to add a style. */
+export const REMAKES: Record<string, { name: string; style: string; finish: string; soft?: { pace: number; tags: Record<'bare' | 'full' | 'break' | 'low' | 'end', string> } }> = {
+  lofi: {
+    name: 'Lofi: calm voice, soft keys, dusty drums', finish: 'tape',
+    style: 'lo-fi hip hop remake, tender melodic vocal singing softly and close to the microphone, warm mellow electric piano, deep round sub bass, laid-back boom bap drums with soft kick and snare, dark warm tape sound, intimate and melancholic',
+    soft: { pace: 0.97, tags: { bare: '[Chorus - soft, voice and keys only]', full: '[Chorus - drums and bass]', break: '[Instrumental break - drums and bass]', low: '[Chorus - low quiet voice, keys only]', end: '[Outro - keys only]' } },
+  },
   acoustic: { name: 'Acoustic: voice and guitar', finish: 'normal', style: 'intimate acoustic cover, fingerpicked acoustic guitar, warm natural vocal, light percussion, close and dry recording' },
   piano: { name: 'Piano ballad', finish: 'hall', style: 'slow piano ballad, expressive gentle vocal, grand piano, soft strings, spacious and emotional' },
   jazz: { name: 'Late night jazz', finish: 'normal', style: 'smooth late night jazz, brushed drums, upright bass, warm piano, muted trumpet, relaxed swinging vocal' },
@@ -29,9 +35,9 @@ const LANGUAGES: [string, string][] = [
   ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['nl', 'Dutch'], ['pl', 'Polish'], ['ru', 'Russian'], ['tr', 'Turkish'], ['id', 'Indonesian'], ['vi', 'Vietnamese'], ['th', 'Thai'],
 ]
 interface Sheet { title: string; style: string; lyrics: string; tempo: number; key: string; language: string; instrumental: boolean; seconds: number }
-interface Take { file: File; url: string; title: string; timed: string; finish: string; note: string }
+interface Take { file: File; url: string; title: string; timed: string; lines: Line[]; finish: string; note: string }
 const blank = (): Sheet => ({ title: '', style: '', lyrics: '', tempo: 0, key: '', language: 'en', instrumental: false, seconds: 120 })
-const state = { tab: 'new' as 'new' | 'remake', ready: undefined as boolean | undefined, about: '', fresh: blank(), again: { ...blank(), style: REMAKES.lofi.style }, original: undefined as File | undefined, remake: 'lofi', keep: 90, count: 2, takes: [] as Take[] }
+const state = { tab: 'new' as 'new' | 'remake', ready: undefined as boolean | undefined, about: '', fresh: blank(), again: { ...blank(), style: REMAKES.lofi.style }, original: undefined as File | undefined, remake: 'lofi', keep: 90, short: true, heard: undefined as { words: Word[]; language: string } | undefined, count: 2, takes: [] as Take[] }
 
 const ask = async (task: string, options: object, signal: AbortSignal, bytes?: Blob) => JSON.parse(await (await local(task, options, signal, bytes)).text())
 /** Take the known fields of an answer, whoever wrote it. */
@@ -79,12 +85,9 @@ async function open(blob: Blob) {
   await reader.close()
   return out
 }
-const stamp = (ms: number) => `[${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(2).padStart(5, '0')}]`
-/** The written lyrics with the times they were heard at, as LRC. Nothing when too little was heard to trust it. */
-export function timeLyrics(lines: string[], words: Word[], total: number) {
-  if (!lines.length || wordsHeard(lines, words) < 0.5) return ''
-  // An empty mark ends a line, so it does not stay through a long break.
-  return settle(alignLyrics(lines, words, total), total).map((l) => `${stamp(l.start)}${l.text}\n${stamp(l.end)}`).join('\n')
+/** The written lyrics with the times they were heard at. Nothing when too little was heard to trust it. */
+export function timeLyrics(lines: string[], words: Word[], total: number): Line[] {
+  return !lines.length || wordsHeard(lines, words) < 0.5 ? [] : settle(alignLyrics(lines, words, total), total)
 }
 /** The model's own times are a guess. Lines that all start together are a bad one. */
 export function believable(lrc: string) {
@@ -107,26 +110,46 @@ const working = <T>(title: string, note: string, fn: (signal: AbortSignal) => Pr
       clearInterval(timer)
     }
   })
+/** What to send for a version made of choruses only: which parts of the original, and the words with a heading for each time. */
+async function shorten(raw: string, original: File, shape: NonNullable<(typeof REMAKES)[string]['soft']>, bpm: number, signal: AbortSignal) {
+  const total = await soundLength(original)
+  const { words } = (state.heard ??= await hear(original, total, signal))
+  const lines = alignLyrics(tidyLyrics(raw), words, total),
+    chorus = findChorus(raw, lines)
+  if (!chorus) throw Error('No chorus was found. Write [Chorus] above it in the words, or turn off "Short version".')
+  const plan = shortPlan(loopOf(lines, chorus, bpm, total), bpm),
+    sung = lines.slice(chorus.from, chorus.to).map((l) => l.text).join('\n')
+  const lyrics = [...plan.map((p) => shape.tags[p.kind] + (p.kind === 'break' ? '' : '\n' + sung)), shape.tags.end].join('\n\n')
+  return { parts: plan.map(({ kind: _, ...p }) => p), pace: shape.pace, lyrics }
+}
 async function make(s: Sheet, original?: File) {
   const style = s.style.trim(), lyrics = original ? plainTags(s.lyrics.trim()) : s.lyrics.trim()
   if (!style && !lyrics) throw Error('Describe the style or write the lyrics first.')
   if (!s.instrumental && !lyrics) throw Error(original ? 'Add the words of the song, let monoCut read them, or choose "No vocals".' : 'Write the lyrics, let monoCut write them, or choose "No vocals".')
-  const got = await working(original ? 'Remaking the song…' : 'Making the song…', 'This runs on your graphics card. A few minutes is normal.', async (signal) =>
-    open(await local('song', {
-      mode: original ? 'remake' : 'song', style, lyrics: s.instrumental ? '' : lyrics, language: s.language, instrumental: s.instrumental, key: s.key,
-      ...(s.tempo ? { tempo: s.tempo } : {}), ...(original ? { keep: state.keep / 100 } : { seconds: s.seconds }), count: state.count, seed: Math.floor(Math.random() * 1e9),
-    }, signal, original)))
+  const shape = original && REMAKES[state.remake].soft
+  let sung = lyrics
+  const got = await working(original ? 'Remaking the song…' : 'Making the song…', 'This runs on your graphics card. A few minutes is normal.', async (signal) => {
+    // A soft remake gets a new beat, which has to sit on the song's own.
+    const pulse = shape && beats(await onsets(original!, 0, await soundLength(original!), signal), HOP)
+    const cut = shape && state.short && !s.instrumental ? await shorten(lyrics, original!, shape, pulse!.bpm, signal) : undefined
+    sung = cut?.lyrics ?? lyrics
+    return open(await local('song', {
+      mode: original ? 'remake' : 'song', style, lyrics: s.instrumental ? '' : sung, language: s.language, instrumental: s.instrumental, key: s.key,
+      ...(s.tempo ? { tempo: s.tempo } : {}), ...(original ? { keep: state.keep / 100, ...(shape ? { soft: true, beats: pulse!.times.map(Math.round).slice(0, 4000) } : {}), ...(cut ? { parts: cut.parts, pace: cut.pace } : {}) } : { seconds: s.seconds }), count: state.count, seed: Math.floor(Math.random() * 1e9),
+    }, signal, original))
+  })
   if (!got) return
   const title = s.title.trim() || original?.name.replace(/\.[^.]+$/, '') || 'New song'
-  const lines = s.instrumental ? [] : tidyLyrics(lyrics),
+  const lines = s.instrumental ? [] : tidyLyrics(sung),
     made: (Take & { heard: number })[] = []
   for (const [i, take] of got.entries()) {
     const name = original ? `${title} (${state.remake})` : title, words = take.words ?? []
     const file = new File([take.sound], `${name}${got.length > 1 ? ' ' + (i + 1) : ''}.flac`, { type: 'audio/flac' })
     const heard = wordsHeard(lines, words)
-    const timed = !lines.length ? '' : timeLyrics(lines, words, await soundLength(file)) || (believable(take.timed) ? take.timed : lyrics)
+    const known = timeLyrics(lines, words, await soundLength(file)),
+      timed = known.length || !lines.length ? lines.join('\n') : believable(take.timed) ? take.timed : sung
     made.push({
-      file, url: URL.createObjectURL(file), title: name, timed, finish: original ? REMAKES[state.remake].finish : 'normal', heard,
+      file, url: URL.createObjectURL(file), title: name, timed, lines: known, finish: original ? REMAKES[state.remake].finish : 'normal', heard,
       note: [take.tempo && `${take.tempo} BPM`, take.key, words.length && lines.length && `${Math.round(heard * 100)} % of the words are clear`].filter(Boolean).join(', '),
     })
   }
@@ -193,7 +216,7 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
         const got = await working('Getting the song model…', 'About 17 GB, once. If it stops, start it again to continue.', (signal) => ask('song-setup', {}, signal))
         if (got) (state.ready = got.ready), show()
       }), true),
-      el('span', 'ACE-Step 1.5 sings and Whisper listens, both on this computer and free for any use (MIT). Downloads about 12 GB, plus up to 5 GB of shared software. A graphics card with 10 GB is recommended.'),
+      el('span', 'ACE-Step 1.5 sings and Whisper listens, both on this computer and free for any use (MIT). Downloads about 12.5 GB, plus up to 5 GB of shared software. A graphics card with 10 GB is recommended.'),
     ))
   const ready = connected && !!state.ready
 
@@ -201,6 +224,7 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
     const from = new Map<string, File>([...files, ...[...layers.library].map(([id, l]) => [id, l.file] as const)].filter(([, f]) => /^(audio|video)\//.test(f.type)))
     const choose = (f: File) => {
       state.original = f
+      state.heard = undefined
       Object.assign(s, { lyrics: '', title: f.name.replace(/\.[^.]+$/, '') })
       show()
     }
@@ -216,6 +240,11 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
     const keep = slide('Keep the original melody', state.keep, 0, 100, 5, (v) => (state.keep = v), '%')
     keep.title = 'High follows the original closely. Low keeps little more than the words.'
     fields.append(keep)
+    if (REMAKES[state.remake].soft && !s.instrumental) {
+      const short = tick('Short version: only the chorus', state.short, (v) => (state.short = v))
+      short.title = 'About a minute and a half: voice and keys, then drums and bass, a break, and a low, quiet ending.'
+      fields.append(short)
+    }
     body.append(fields)
   } else {
     body.append(area('What is the song about?', state.about, 2, 'A calm night in the city, soft female voice, warm keys', (v) => (state.about = v), 1500))
@@ -254,6 +283,7 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
       if (!state.original) throw Error('Choose a song first.')
       const got = await working('Listening to the song…', 'Words can be wrong. Check them before you go on.', async (signal) => hear(state.original!, await soundLength(state.original!), signal))
       if (!got) return
+      state.heard = got
       if (!got.words.length) throw Error('No words were heard in this song.')
       fill(s, { lyrics: '[Verse]\n' + wordsToLines(got.words).map((l) => l.text).join('\n'), language: got.language })
       show()
@@ -287,7 +317,7 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
     box.append(name, player, line(
       button('Make a music video', act(async () => {
         close()
-        await takeSong(take.file, take.title, take.timed, take.finish)
+        await takeSong(take.file, take.title, take.timed, take.finish, take.lines)
         void extra.song(c, files, new Map())
       }), true),
       button('Add to the timeline', act(async () => (await place(c, take), close()))),

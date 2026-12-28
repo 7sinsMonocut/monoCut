@@ -31,6 +31,7 @@ Writes songs and remakes existing ones. Open **Tools → Song maker** and choose
 - Measured on an RTX 3060 with 12 GB: a three-minute song took 111 seconds and 9.1 GB of graphics memory. A four-minute remake took 39 seconds and 8 GB. Making a one-minute song used 8.4 GB of normal memory.
 - The built-in writer is small. Its lyrics are usable drafts, and a large AI writes better ones.
 - Every take is listened to, which times its lyrics and shows how many of the words are clear. Remakes vary, so make two or more. In a test with a shouted rock song, keeping 90 % of the melody left 36 to 43 of 47 words clear, and 70 % only 17 to 21.
+- A lofi remake follows a guide made on your computer: the separated singer (Hybrid Demucs, about 320 MB), softened chords, a deep bass and a slow beat. In tests with two songs it kept 93 to 98 % of the melody. Other styles hear only the singer, keep less of the melody and vary more.
 - Listening makes mistakes, most of all with shouted vocals. Check the words before a remake.
 
 Local Tools stops a job when less than 8 % of the computer's memory is left (Linux only). Job files are kept in `~/.monocut/work` and removed when the job ends.

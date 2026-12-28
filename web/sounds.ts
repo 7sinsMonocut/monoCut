@@ -15,7 +15,7 @@ export const SOUNDS: Record<string, SoundStyle> = {
   fast: { name: 'Hard nightcore', speed: 1.25, v: { lowCut: 35, bass: 4, treble: 3, compress: 25 } },
   slowed: { name: 'Slowed with reverb', speed: 0.86, v: { bass: 2, reverb: 45, highCut: 14000 } },
   lofi: { name: 'Lofi tape', speed: 0.92, v: { bass: 2, treble: -4, highCut: 5200, lowCut: 45, compress: 30, warm: 28, wobble: 32, crackle: 34, reverb: 22 } },
-  tape: { name: 'Soft tape', speed: 1, v: { lowCut: 30, bass: 1.5, treble: -2, highCut: 6500, compress: 35, warm: 20, wobble: 12, crackle: 16, reverb: 8 } },
+  tape: { name: 'Soft tape', speed: 1, v: { lowCut: 25, bass: 3, treble: -3, highCut: 6400, compress: 35, warm: 20, wobble: 10, crackle: 5, reverb: 20 } },
   radio: { name: 'Old radio', speed: 1, v: { lowCut: 420, highCut: 3000, mid: 5, warm: 45, compress: 45, crackle: 22 } },
   hall: { name: 'Concert hall', speed: 1, v: { reverb: 70, treble: -1 } },
 }

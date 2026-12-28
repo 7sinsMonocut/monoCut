@@ -66,7 +66,7 @@ Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, r
 
 ## Captions
 
-Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC.
+Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.
 
 ## Projects
 

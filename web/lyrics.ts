@@ -1,5 +1,6 @@
 // Lyrics as text and as time. No imports.
-export interface Line { text: string; start: number; end: number }
+/** `words` holds when each word of the text starts, once that is known. */
+export interface Line { text: string; start: number; end: number; words?: number[] }
 export interface Word { text: string; start: number; end: number }
 
 /** Drop section headings, stage directions and credits; keep every sung line. */
@@ -63,9 +64,35 @@ export function wordsHeard(lines: string[], heard: Word[]) {
   }
   return want.length ? row[got.length] / want.length : 0
 }
+/** A start for every word of a line. Words nobody heard share the gap between their neighbours. */
+function wordStarts(text: string, heard: { nth: number; start: number }[], end: number) {
+  const n = text.trim().split(/\s+/).length, at = new Array<number>(n).fill(-1)
+  for (const w of heard) at[w.nth] = w.start
+  if (at[0] < 0) at[0] = heard[0].start
+  for (let i = 1; i < n; i++) {
+    if (at[i] >= 0) continue
+    let j = i
+    while (j < n && at[j] < 0) j++
+    const from = at[i - 1], to = j < n ? at[j] : Math.max(from, end)
+    for (let k = i; k < j; k++) at[k] = Math.round(from + ((to - from) * (k - i + 1)) / (j - i + 1))
+  }
+  return at
+}
+/** When each word of a line is sung: from its known times, or else by the length of the words. */
+export function wordTimes(l: Line): number[] {
+  const words = l.text.trim().split(/\s+/)
+  if (l.words?.length === words.length) return l.words.map((t) => Math.max(l.start, Math.min(l.end, t)))
+  const size = words.reduce((n, w) => n + w.length + 1, 0)
+  let seen = 0
+  return words.map((w) => {
+    const t = Math.round(l.start + (seen / size) * 0.8 * (l.end - l.start))
+    seen += w.length + 1
+    return t
+  })
+}
 /** Put known lyrics on the times of heard words. Lines nobody heard share the gap between their neighbours. */
 export function alignLyrics(lines: string[], heard: Word[], total: number): Line[] {
-  const want = lines.flatMap((l, line) => l.split(/\s+/).map((w) => ({ line, k: key(w) })).filter((w) => w.k))
+  const want = lines.flatMap((l, line) => l.split(/\s+/).map((w, nth) => ({ line, nth, k: key(w) })).filter((w) => w.k))
   const got = heard.flatMap((w) => (key(w.text) ? [{ ...w, k: key(w.text) }] : []))
   const n = want.length, m = got.length, W = m + 1
   if (n * m > 40e6) throw Error('This text is too long to line up at once.')
@@ -80,28 +107,29 @@ export function alignLyrics(lines: string[], heard: Word[], total: number): Line
       score[i * W + j] = best
       step[i * W + j] = best === pair ? 1 : best === up ? 2 : 3
     }
-  const parts = lines.map((): Word[] => [])
+  const parts = lines.map((): (Word & { nth: number })[] => [])
   for (let i = n, j = m; i > 0 && j > 0; ) {
     const s = step[i * W + j]
     if (s === 1) {
-      parts[want[--i].line].unshift(got[--j])
+      const w = want[--i]
+      parts[w.line].unshift({ ...got[--j], nth: w.nth })
     } else if (s === 2) i--
     else j--
   }
   // Words of one line follow each other closely. A first word is often heard far too early, during the intro.
   const found = parts.map((words) => {
-    let best: Word[] = [], run: Word[] = []
+    let best: typeof words = [], run: typeof words = []
     for (const w of words) {
       if (run.length && w.start - run[run.length - 1].start > 5000) run = []
       run.push(w)
       if (run.length >= best.length) best = run
     }
-    return { start: best[0]?.start ?? -1, end: best[best.length - 1]?.end ?? -1, n: words.length }
+    return { start: best[0]?.start ?? -1, end: best[best.length - 1]?.end ?? -1, n: words.length, words: best }
   })
   // One stray word is not proof of a whole line.
   const sizes = lines.map((l) => l.split(/\s+/).length)
   const sure = found.map((f, i) => f.n >= Math.max(1, sizes[i] * 0.34))
-  const out: Line[] = lines.map((text, i) => ({ text, start: sure[i] ? found[i].start : -1, end: sure[i] ? found[i].end : -1 }))
+  const out: Line[] = lines.map((text, i) => ({ text, start: sure[i] ? found[i].start : -1, end: sure[i] ? found[i].end : -1, ...(sure[i] ? { words: wordStarts(text, found[i].words, found[i].end) } : {}) }))
   for (let i = 0; i < out.length; i++) {
     if (out[i].start >= 0) continue
     let j = i
@@ -137,7 +165,7 @@ export function settle(lines: Line[], total: number): Line[] {
     const next = lines[i + 1]?.start ?? total
     const end = Math.max(start + 200, Math.min(l.end + 500, Math.max(next, l.end > next ? next : 0), total))
     floor = end
-    return { text: l.text, start: Math.round(start), end: Math.round(end) }
+    return { text: l.text, start: Math.round(start), end: Math.round(end), ...(l.words ? { words: l.words } : {}) }
   })
 }
 /** Lines from heard words alone: new line at pauses, sentence ends or when it gets long. */
@@ -145,7 +173,7 @@ export function wordsToLines(words: Word[], limit = 42): Line[] {
   const out: Line[] = []
   let now: Word[] = []
   const flush = () => {
-    if (now.length) out.push({ text: now.map((w) => w.text.trim()).join(' ').replace(/[,;،、]$/, ''), start: now[0].start, end: now[now.length - 1].end })
+    if (now.length) out.push({ text: now.map((w) => w.text.trim()).join(' ').replace(/[,;،、]$/, ''), start: now[0].start, end: now[now.length - 1].end, ...(now.every((w) => !/\s/.test(w.text.trim())) ? { words: now.map((w) => w.start) } : {}) })
     now = []
   }
   for (const w of words) {
@@ -158,4 +186,55 @@ export function wordsToLines(words: Word[], limit = 42): Line[] {
   }
   flush()
   return out
+}
+const HEAD = /^[\s([{*_~-]*(?:(?:pre|post)[\s-]?)?(?:verse|chorus|bridge|hook|refrain|intro|outro|interlude|instrumental|solo|drop|break(?:down)?)\b/i
+/** The chorus of a song: the part under a [Chorus] or [Hook] heading, or else the longest part that comes back. */
+export function findChorus(raw: string, lines: Line[]): { from: number; to: number } | undefined {
+  // Count sung lines up to and through the first chorus heading.
+  let at = 0, from = -1
+  for (const row of raw.split(/\r?\n/)) {
+    const sung = tidyLyrics(row).length
+    if (sung) at += sung
+    else if (from >= 0 && at > from && HEAD.test(row)) break
+    else if (from < 0 && /^[\s([{*_~-]*(?:chorus|hook|refrain)\b/i.test(row)) from = at
+  }
+  if (from >= 0 && at > from && at <= lines.length) return { from, to: at }
+  const keys = lines.map((l) => key(l.text))
+  let best: { from: number; to: number } | undefined, most = 0
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j < lines.length; j++) {
+      let n = 0, size = 0
+      while (i + n < j && j + n < lines.length && alike(keys[i + n], keys[j + n])) size += keys[i + n++].length
+      const long = n ? lines[i + n - 1].end - lines[i].start : 0
+      if (size > most && size >= 20 && long >= 4000 && long <= 60000) (most = size), (best = { from: i, to: i + n })
+    }
+  return best
+}
+/** The order of a short version: bare, full, a break without the singer, and bare again in a low voice. About a minute and a half. */
+export function shortPlan({ start, end }: { start: number; end: number }, bpm: number) {
+  const long = end - start,
+    times = Math.max(1, Math.min(4, Math.round(17000 / long))),
+    bar = bpm ? 240000 / bpm : 1000,
+    rest = Math.min(long, Math.max(bar, Math.round(11000 / bar) * bar))
+  const many = <T>(n: number, part: T) => Array.from({ length: n }, () => ({ start, end, ...part }))
+  return [
+    ...many(times, { kind: 'bare' as const, band: false }),
+    ...many(long * times < 20000 ? times * 2 : times, { kind: 'full' as const }),
+    { start, end: Math.round(start + rest), kind: 'break' as const, voice: false },
+    ...many(times, { kind: 'low' as const, band: false, low: true }),
+  ]
+}
+/** Where to cut so that a part repeats in time: from just before its first word, a whole number of bars long. */
+export function loopOf(lines: Line[], { from, to }: { from: number; to: number }, bpm: number, total: number) {
+  const start = Math.max(0, lines[from].start - 200),
+    last = lines[to - 1].end,
+    next = lines[to]?.start ?? total
+  let end = Math.min(next - 100, last + 2000)
+  const bar = bpm ? 240000 / bpm : 0
+  if (bar) {
+    const bars = Math.max(1, Math.round((end - start) / bar))
+    // Never cut into the last word.
+    end = start + bar * (start + bar * bars < last ? bars + 1 : bars)
+  }
+  return { start: Math.round(start), end: Math.round(Math.min(total, Math.max(end, last + 50))) }
 }

@@ -606,7 +606,7 @@ function cuePanel(t: CueTarget) {
       box('End', 'End seconds', () => cue().endMs / 1000, (v) => patch({ endMs: Math.max(cue().startMs + 50, Math.round(v * 1000)) })),
     ),
   )
-  section('Animation', ['anim', ...group('anim')], style('Style', 'anim', ANIMS), prop('animIn', 'In', [0, 2000]), prop('animOut', 'Out', [0, 2000]))
+  section('Animation', ['anim', ...group('anim')], style('Style', 'anim', ANIMS), prop('animIn', 'In', [0, 2000]), prop('animOut', 'Out', [0, 2000]), prop('reveal'))
   root!.append(easing())
   transform()
   section(

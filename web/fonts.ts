@@ -9,6 +9,7 @@ import fredoka from './fonts/fredoka-latin-600-normal.woff2?inline'
 import pacifico from './fonts/pacifico-latin-400-normal.woff2?inline'
 import playfair from './fonts/playfair-display-latin-600-normal.woff2?inline'
 import poppins from './fonts/poppins-latin-700-normal.woff2?inline'
+import sunrise from './fonts/waiting-for-the-sunrise-latin-400-normal.woff2?inline'
 import { addFile, layers } from './layers'
 
 export const BUNDLED: Record<string, { name: string; data: string }> = {
@@ -19,6 +20,7 @@ export const BUNDLED: Record<string, { name: string; data: string }> = {
   poster: { name: 'Poster (Bebas Neue)', data: bebas },
   comic: { name: 'Comic (Bangers)', data: bangers },
   handwriting: { name: 'Handwriting (Caveat)', data: caveat },
+  'thin-hand': { name: 'Thin handwriting (Waiting for the Sunrise)', data: sunrise },
   brush: { name: 'Brush (Pacifico)', data: pacifico },
   elegant: { name: 'Elegant (Playfair Display)', data: playfair },
 }

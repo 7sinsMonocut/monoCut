@@ -146,6 +146,7 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
     glow = value(look, 'textGlow', 0) / 100
   const letters = lines.reduce((n, l) => n + [...l.text].length, 0)
   const wordCount = lines.reduce((n, l) => n + (l.text.match(/\S+/g)?.length ?? 0), 0)
+  const shown = value(look, 'reveal', t) / 100
   let seen = 0,
     seenWords = 0
   const paint = (part: string, px: number, py: number) => {
@@ -173,13 +174,17 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
       const show = Math.ceil(letters * u) - seen
       seen += chars.length
       paint(chars.slice(0, Math.max(0, show)).join(''), px, py)
-    } else if (anim === 'words' || anim === 'wave') {
+    } else if (anim === 'words' || anim === 'wave' || shown < 1) {
       let at = px
       for (const word of l.text.split(/(\s+)/)) {
         const w = ctx.measureText(word).width
         if (word.trim()) {
           ctx.save()
-          if (anim === 'words') {
+          if (shown < 1) {
+            // Each word fades in where it stands, so the line never moves.
+            ctx.globalAlpha *= Math.max(0, Math.min(1, shown * wordCount - seenWords))
+            paint(word, at, py)
+          } else if (anim === 'words') {
             const p = Math.max(0, Math.min(1, u * wordCount - seenWords))
             ctx.globalAlpha *= p
             paint(word, at, py + (1 - ease(p, 'out')) * size * 0.3)
@@ -205,4 +210,4 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   })
   ctx.restore()
 }
-export const moves = (c: TextCue) => !!text(c.look, 'anim') || animated(c.look, 'x')
+export const moves = (c: TextCue) => !!text(c.look, 'anim') || animated(c.look, 'x') || animated(c.look, 'reveal')

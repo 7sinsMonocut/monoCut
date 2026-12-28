@@ -2,18 +2,25 @@
 // Each style is one entry in STYLES: menus, checks, recipes and layers all read
 // that list, so a new style only has to be added there.
 export type Visual = string
-export const WINDOW = 2048
-const hann = Float32Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1)))
-/** Loudness of one frequency, 0 to about 1 for a full-scale tone. */
-export function tone(d: Float32Array, hz: number) {
+export const WINDOW = 4096
+/** Most pictures use only the newest part, which follows drums more closely. */
+const SHORT = 2048
+const fades = new Map<number, Float32Array>()
+function hann(n: number) {
+  if (!fades.has(n)) fades.set(n, Float32Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1))))
+  return fades.get(n)!
+}
+/** Loudness of one frequency in the newest `n` samples, 0 to about 1 for a full-scale tone. More samples tell close notes apart. */
+export function tone(d: Float32Array, hz: number, n = SHORT) {
+  const fade = hann(n), from = WINDOW - n
   const coeff = 2 * Math.cos((2 * Math.PI * hz) / 48000)
   let a = 0, b = 0
-  for (let i = 0; i < WINDOW; i++) {
-    const next = (d[i] || 0) * hann[i] + coeff * a - b
+  for (let i = 0; i < n; i++) {
+    const next = (d[from + i] || 0) * fade[i] + coeff * a - b
     b = a
     a = next
   }
-  return (Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b)) * 4) / WINDOW
+  return (Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b)) * 4) / n
 }
 /** `count` levels from low to high, spaced evenly to the ear and lifted so treble stays visible. */
 export function bands(d: Float32Array, count: number, low: number, high: number) {
@@ -80,6 +87,21 @@ export const STYLES: Record<string, Style> = {
       ctx.stroke()
     },
   },
+  line: {
+    name: 'Singing line', color: '#ffffff', back: '',
+    draw({ ctx, w, h, d }) {
+      // The notes of a voice from left to right. Each one lifts the line by as much as it is loud, without any delay.
+      const unit = Math.min(h, w * 0.5625), n = 96, foot = h - unit * 0.06
+      const v = Array.from({ length: n + 1 }, (_, i) => foot - unit * Math.min(0.1, 0.12 * tone(d, 197 + (396 * i) / n, WINDOW)))
+      ctx.lineWidth = Math.max(1, unit * 0.0064)
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      ctx.moveTo(-ctx.lineWidth, v[0])
+      for (let i = 0; i < n; i++) ctx.quadraticCurveTo((w * i) / n, v[i], (w * (i + 0.5)) / n, (v[i] + v[i + 1]) / 2)
+      ctx.lineTo(w + ctx.lineWidth, v[n])
+      ctx.stroke()
+    },
+  },
   spectrum: {
     name: 'Spectrum', color: '#ffffff', back: '',
     draw({ ctx, w, h, d, ease }) {
@@ -94,8 +116,8 @@ export const STYLES: Record<string, Style> = {
     name: 'Pulse', color: '#ffffff', back: '',
     draw({ ctx, w, h, d, color, ease }) {
       let energy = 0
-      for (let i = 0; i < WINDOW; i++) energy += (d[i] || 0) ** 2
-      const [level] = ease([Math.sqrt(energy / WINDOW)])
+      for (let i = WINDOW - SHORT; i < WINDOW; i++) energy += (d[i] || 0) ** 2
+      const [level] = ease([Math.sqrt(energy / SHORT)])
       const r = h * (0.16 + level * 0.32)
       const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r * 2)
       glow.addColorStop(0, alpha(color, 0.33))

@@ -10,6 +10,7 @@ These fonts are under the SIL Open Font License 1.1 and are used unmodified (Lat
 - pacifico: Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)
 - playfair-display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display"
 - source-sans-3 (interface): Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+- waiting-for-the-sunrise: Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
 - poppins: Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
 
 

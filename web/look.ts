@@ -124,6 +124,7 @@ export const PROPS: Record<string, Prop> = {
   boxOpacity: prop('type', 'Box opacity', 73, 0, 100, 1, '%'),
   animIn: prop('anim', 'Animate in', 400, 0, 5000, 50, 'ms'),
   animOut: prop('anim', 'Animate out', 400, 0, 5000, 50, 'ms'),
+  reveal: prop('anim', 'Words shown', 100, 0, 100, 1, '%'),
 }
 const color = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
 const oneOf =

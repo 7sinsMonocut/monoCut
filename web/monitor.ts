@@ -5,6 +5,7 @@ import { emit } from './bus'
 import { Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { isAudible, isVisible, layerEnd, layers, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
+import { WINDOW } from './visualize'
 import { text, value, type Look } from './look'
 import { toSequence } from './sequence'
 
@@ -69,7 +70,7 @@ async function startSound() {
     const split = sound.createChannelSplitter(2)
     meters = [0, 1].map((ch) => {
       const a = sound!.createAnalyser()
-      a.fftSize = 2048
+      a.fftSize = WINDOW
       split.connect(a, ch)
       return a
     })
@@ -245,7 +246,7 @@ const frames = (id: string): Frame | undefined => {
 export const frameOf = (id: string) => frames(id)
 const wave = new Float32Array(2048)
 /** Samples behind the sound pictures: live while playing, decoded for the playhead while paused. */
-let heard = new Float32Array(2048),
+let heard = new Float32Array(WINDOW),
   heardFor = '',
   hearing = new AbortController()
 async function hear() {
