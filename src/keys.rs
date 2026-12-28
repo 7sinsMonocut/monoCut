@@ -120,6 +120,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("lips", "Lip sync: let a picture or a drawn mouth speak"),
         plain("perform", "Control an avatar live…"),
         plain("act", "Let an avatar act out the captions…"),
+        plain("stream", "Avatar window for streaming (OBS)…"),
         plain("fill", "Fill an area with AI: remove, add or extend"),
     ]),
     ("Color", &[
@@ -189,7 +190,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "cutout", "fill"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "fill"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),

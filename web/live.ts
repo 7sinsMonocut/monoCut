@@ -30,25 +30,27 @@ export interface Source {
   read(): Record<string, number> | undefined
   stop(): void
 }
-export const SOURCES: Record<string, () => Source> = { mouse, webcam }
+/** Where the mouse leads: the preview, or a window of its own. */
+export type Place = () => { win: Window; area: Element }
+export const SOURCES: Record<string, (where?: Place) => Source> = { mouse, webcam: () => webcam() }
 
 /** The mouse is where the character looks. */
-function mouse(): Source {
-  let x = 0, y = 0, tilt = 0, open = 0
+function mouse(where: Place = () => ({ win: window, area: document.querySelector('#stage')! })): Source {
+  let x = 0, y = 0, tilt = 0, open = 0, { win, area } = { win: window as Window, area: document.body as Element }
   const now = { headYaw: 0, headPitch: 0, headRoll: 0, lookX: 0, lookY: 0, bodyTurn: 0, bodyTilt: 0, mouthOpen: 0 },
     move = (e: PointerEvent) => {
-      const box = document.querySelector('#stage')!.getBoundingClientRect(),
+      const box = area.getBoundingClientRect(),
         far = (v: number) => Math.max(-1, Math.min(1, v))
       x = far((e.clientX - box.left - box.width / 2) / (box.width * 0.55))
       y = far((e.clientY - box.top - box.height / 2) / (box.height * 0.6))
     },
     wheel = (e: WheelEvent) => {
-      if (!(e.target as Element).closest?.('#stage')) return
+      if (!area.contains(e.target as Element)) return
       e.preventDefault()
       tilt = Math.max(-1, Math.min(1, tilt + Math.sign(e.deltaY) * 0.2))
     },
     press = (e: PointerEvent) => {
-      if (e.button || !(e.target as Element).closest?.('#stage')) return
+      if (e.button || !area.contains(e.target as Element)) return
       e.preventDefault()
       e.stopPropagation()
       open = 1
@@ -58,10 +60,11 @@ function mouse(): Source {
     name: 'Mouse',
     hint: 'Move the mouse: head and eyes. Wheel: tilt the head. Hold the button on the picture: open the mouth.',
     async start() {
-      addEventListener('pointermove', move, true)
-      addEventListener('wheel', wheel, { passive: false, capture: true })
-      addEventListener('pointerdown', press, true)
-      addEventListener('pointerup', leave, true)
+      ;({ win, area } = where())
+      win.addEventListener('pointermove', move, true)
+      win.addEventListener('wheel', wheel, { passive: false, capture: true })
+      win.addEventListener('pointerdown', press, true)
+      win.addEventListener('pointerup', leave, true)
     },
     read() {
       // Eyes arrive first, then the head, then the body: that is what looks alive.
@@ -77,16 +80,64 @@ function mouse(): Source {
       return { ...now }
     },
     stop() {
-      removeEventListener('pointermove', move, true)
-      removeEventListener('wheel', wheel, true)
-      removeEventListener('pointerdown', press, true)
-      removeEventListener('pointerup', leave, true)
+      win.removeEventListener('pointermove', move, true)
+      win.removeEventListener('wheel', wheel, true)
+      win.removeEventListener('pointerdown', press, true)
+      win.removeEventListener('pointerup', leave, true)
     },
   }
 }
 /** Which key does what. Digits are moods, letters are gestures. */
 const LETTERS = 'QWERTYUIOPASDF'
 export const keyOf = (id: string) => LETTERS[Object.keys(GESTURES).indexOf(id)]
+export interface Do {
+  gesture?: string
+  mood?: string
+}
+export function actOf(key: string): Do | undefined {
+  const gesture = key.length === 1 ? Object.keys(GESTURES)[LETTERS.indexOf(key.toUpperCase())] : undefined,
+    mood = MOODS[Number(key) - 1]
+  return gesture ? { gesture } : mood && { mood: mood[0] }
+}
+/** The same as buttons, with their keys on them. */
+export function chips(act: (a: Do) => void) {
+  const all = el('div', '', 'live-keys'),
+    chip = (key: string, name: string, a: Do) => {
+      const b = el('button')
+      b.append(el('kbd', key), name)
+      b.onclick = () => act(a)
+      all.append(b)
+    }
+  for (const [i, [mood, name]] of MOODS.entries()) chip(String(i + 1), name, { mood })
+  for (const [gesture, g] of Object.entries(GESTURES)) chip(keyOf(gesture), g.name, { gesture })
+  return all
+}
+export interface Ears {
+  mic: MediaStream
+  /** How far the mouth is open for the sound right now, 0 to 100. */
+  level(): number
+  close(): void
+}
+export async function hear(): Promise<Ears> {
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => {
+      throw Error('Allow the microphone to use your voice, or switch the voice off.')
+    }),
+    ears = new AudioContext(),
+    meter = ears.createAnalyser(),
+    wave = new Float32Array((meter.fftSize = 1024))
+  ears.createMediaStreamSource(mic).connect(meter)
+  return {
+    mic,
+    level() {
+      meter.getFloatTimeDomainData(wave)
+      return Math.min(100, Math.max(0, (20 * Math.log10(Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length) + 1e-6) + 48) * 3.2))
+    },
+    close() {
+      for (const s of mic.getTracks()) s.stop()
+      void ears.close()
+    },
+  }
+}
 
 const kept = { source: 'mouse', voice: false }
 let running: (() => void) | undefined
@@ -98,29 +149,16 @@ async function perform() {
   if (start < t.layer.start || start >= layerEnd(t.layer) - 200) throw Error('Put the playhead where the avatar is visible.')
   const id = t.id,
     source = SOURCES[kept.source]()
-  let mic: MediaStream | undefined, recorder: MediaRecorder | undefined, ears: AudioContext | undefined, level = () => 0
+  let recorder: MediaRecorder | undefined, ears: Ears | undefined
   const parts: Blob[] = []
   if (kept.voice) {
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-    } catch {
-      throw Error('Allow the microphone to record your voice, or switch the voice off.')
-    }
-    ears = new AudioContext()
-    const meter = ears.createAnalyser(),
-      wave = new Float32Array((meter.fftSize = 1024))
-    ears.createMediaStreamSource(mic).connect(meter)
-    level = () => {
-      meter.getFloatTimeDomainData(wave)
-      return Math.min(100, Math.max(0, (20 * Math.log10(Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length) + 1e-6) + 48) * 3.2))
-    }
-    recorder = new MediaRecorder(mic)
+    ears = await hear()
+    recorder = new MediaRecorder(ears.mic)
     recorder.ondataavailable = (e) => parts.push(e.data)
   }
   const quit = () => {
     source.stop()
-    for (const s of mic?.getTracks() ?? []) s.stop()
-    void ears?.close()
+    ears?.close()
   }
   try {
     if ((await source.start()) === false) return quit()
@@ -130,12 +168,12 @@ async function perform() {
   }
   const before = structuredClone(t.layer.look ?? {}) as Look,
     seen: Record<string, [number, number][]> = {},
-    acts: { gesture?: string; mood?: string; at: number }[] = [],
+    acts: (Do & { at: number })[] = [],
     // What a gesture moves belongs to it until it ends.
     taken: Record<string, number> = {}
   let last = -1, frame = 0, still = 0, done = false
   const layer = () => layers.tracks.find((x) => x.id === id)
-  const act = (a: { gesture?: string; mood?: string }) => {
+  const act = (a: Do) => {
     const now = monitorTime(), l = layer()
     if (!l) return
     acts.push({ ...a, at: now })
@@ -152,30 +190,19 @@ async function perform() {
   const keys = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const key = e.key.toUpperCase(),
-      gesture = Object.keys(GESTURES)[LETTERS.indexOf(key)],
-      mood = MOODS[Number(e.key) - 1]
+      a = actOf(e.key)
     e.preventDefault()
     e.stopImmediatePropagation()
     if (e.repeat) return
     if (key === 'ESCAPE' || key === ' ') finish()
-    else if (key.length === 1 && LETTERS.includes(key) && gesture) act({ gesture })
     else if (key === 'C') source.center?.()
-    else if (mood) act({ mood: mood[0] })
+    else if (a) act(a)
   }
-  const bar = el('div', '', 'recording live'),
-    chips = el('div', '', 'live-keys')
-  for (const [i, [mood, name]] of MOODS.entries()) chips.append(chip(String(i + 1), name, () => act({ mood })))
-  for (const [gesture, g] of Object.entries(GESTURES)) chips.append(chip(keyOf(gesture), g.name, () => act({ gesture })))
-  function chip(key: string, name: string, click: () => void) {
-    const b = el('button')
-    b.append(el('kbd', key), name)
-    b.onclick = click
-    return b
-  }
+  const bar = el('div', '', 'recording live')
   const top = el('div', '', 'line')
   if (source.view) ((source.view.className = 'mirror'), top.append(source.view))
   top.append(el('i'), el('span', source.hint), button('Stop', () => finish(), true))
-  bar.append(top, chips)
+  bar.append(top, chips(act))
   document.body.append(bar)
   addEventListener('keydown', keys, true)
   if (source.eyes) ((t.layer.look ??= {}).s ??= {}).lively = ''
@@ -191,7 +218,7 @@ async function perform() {
     if (isPlaying()) still = 0
     const values = source.read()
     if (values && now > last) {
-      if (kept.voice) values.mouthOpen = level()
+      if (ears) values.mouthOpen = ears.level()
       const look = (l.look ??= {}), at = Math.round(sourceAt(l, now - l.start))
       for (const [n, v] of Object.entries(values)) {
         if (taken[n] > now) continue

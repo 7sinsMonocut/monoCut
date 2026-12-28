@@ -230,6 +230,7 @@ export function avatarTab(root: HTMLElement) {
     button('Live, with mouse or webcam…', () => emit('cmd', 'perform')),
     button('Act out the captions…', () => emit('cmd', 'act')),
     button('With a voice on the timeline…', () => emit('cmd', 'lips')),
+    button('Own window for streaming (OBS)…', () => emit('cmd', 'stream')),
     heading('Moods', 'From the playhead on.'),
     grid(...moodCards()),
     heading('Gestures', 'Added at the playhead as keyframes.'),

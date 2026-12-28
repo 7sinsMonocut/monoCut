@@ -161,6 +161,25 @@ await run(async (t, page, dir) => {
   await page.waitForTimeout(200)
   assert.equal(await value('Head turn'), 0, 'one undo step')
 
+  // In the window for streaming the same 3D character stands on one color.
+  await t.menu('Clip', 'Avatar window for streaming')
+  await page.getByLabel('Move the mouth with my voice').setChecked(false)
+  const popup = page.waitForEvent('popup')
+  await t.click('Open')
+  const win = await popup
+  await win.locator('canvas').waitFor()
+  await win.waitForTimeout(1200)
+  const share = await win.locator('canvas').evaluate((c) => {
+    const s = c.ownerDocument.createElement('canvas'); s.width = 160; s.height = 90
+    const x = s.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, 160, 90)
+    const p = x.getImageData(0, 0, 160, 90).data; let n = 0
+    for (let i = 0; i < p.length; i += 4) n += p[i + 1] < 240 || p[i] > 20
+    return n / 14400
+  })
+  assert.ok(share > 0.02 && share < 0.9, 'a 3D character on green: ' + share)
+  await win.close()
+  await page.locator('.recording').waitFor({ state: 'detached' })
+
   // A voice: tone for one second, a pause, tone again. The mouth follows and the export shows it.
   const voice = join(dir, 'voice.wav')
   ffmpeg('-f', 'lavfi', '-i', "aevalsrc='if(lt(mod(t,2),1),0.3*(sin(2*PI*150*t)+0.6*sin(2*PI*750*t)+0.6*sin(2*PI*900*t)+0.5*sin(2*PI*1200*t)),0)':d=4:s=48000", voice)
