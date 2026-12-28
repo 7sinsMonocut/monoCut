@@ -532,7 +532,7 @@ export class Renderer {
       return this.flat(t.id, t.look, at, box, place, alpha, H, frame!, own)
     }
     const drawn = this.drawn(t, box, at, ms, H)
-    return this.flat(t.id, t.look, at, { ...box, w: drawn.w, h: drawn.h }, place, alpha, H, drawn)
+    return this.flat(t.id, t.look, at, t.gen === 'scene' ? box : { ...box, w: drawn.w, h: drawn.h }, place, alpha, H, drawn)
   }
   /** Width, height and thickness of a layer in space, before its place is applied. */
   extent(data: Layers, t: Layer, ms: number, frame: { w: number; h: number } | undefined, W: number, H: number): [number, number, number] | undefined {
@@ -613,7 +613,7 @@ export class Renderer {
     }
     if (t.gen === 'scene') {
       const made = drawBackdrop(t.look, at, box.w, box.h)
-      if (made) return { image: made, w: box.w, h: box.h }
+      if (made) return { image: made, w: made.width, h: made.height }
       this.missing = true
       return this.shape('rect', t.look, box.w, box.h, at, H)
     }
@@ -654,10 +654,49 @@ export class Renderer {
       const own = text(t.look, 'cut') ? frames(t.id + CUT, at - value(t.look, 'cutFrom', at)) : undefined
       // Without its mask yet, the whole picture would flash up.
       if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
+      const wrap = value(t.look, 'wrap', at)
+      if (wrap > 0 && alpha > 0 && text(t.look, 'blend', 'normal') === 'normal') return this.wrapped(ctx, (into) => this.paint(into, frame!, t.look, at, box, 1, false, own), alpha, wrap / 100, value(t.look, 'wrapSize', at) / 100)
       return this.paint(ctx, frame!, t.look, at, box, alpha, false, own)
     }
     const drawn = this.drawn(t, { ...box, w: Math.abs(box.w) }, at, ms, H)
-    this.paint(ctx, drawn, t.look, at, { ...box, w: drawn.w * Math.sign(box.w || 1), h: drawn.h }, alpha)
+    // A background has its own limit in size and is enlarged to its place.
+    this.paint(ctx, drawn, t.look, at, t.gen === 'scene' ? box : { ...box, w: drawn.w * Math.sign(box.w || 1), h: drawn.h }, alpha)
+  }
+  /** A cut-out with the light of what is behind it on its edges, as a camera would see it. */
+  private wrapped(ctx: Ctx, draw: (into: Ctx) => void, alpha: number, power: number, reach: number) {
+    const { width: W, height: H } = ctx.canvas,
+      own = this.scratch('wrap-own', W, H)
+    draw(own)
+    // Making a picture small and large again is a soft blur that every browser has.
+    const soft = (name: string, from: HTMLCanvasElement) => {
+      let last = from
+      for (let k = 2, i = 0; k <= 4 + reach * 28; k *= 2, i++) {
+        const next = this.scratch('wrap-' + name + i, Math.max(2, Math.round(W / k)), Math.max(2, Math.round(H / k)))
+        next.imageSmoothingQuality = 'high'
+        next.drawImage(last, 0, 0, next.canvas.width, next.canvas.height)
+        last = next.canvas
+      }
+      return last
+    }
+    const behind = soft('back', ctx.canvas), shape = soft('shape', own.canvas), edge = this.scratch('wrap-edge', W, H)
+    edge.imageSmoothingQuality = 'high'
+    edge.fillRect(0, 0, W, H)
+    edge.globalCompositeOperation = 'destination-out'
+    edge.drawImage(shape, 0, 0, W, H)
+    edge.globalCompositeOperation = 'destination-in'
+    edge.drawImage(own.canvas, 0, 0)
+    edge.globalCompositeOperation = 'source-in'
+    edge.drawImage(behind, 0, 0, W, H)
+    ctx.save()
+    ctx.globalAlpha *= alpha
+    ctx.drawImage(own.canvas, 0, 0)
+    ctx.globalCompositeOperation = 'lighter'
+    const whole = ctx.globalAlpha
+    for (let left = power * 1.4; left > 0.01; left -= 1) {
+      ctx.globalAlpha = whole * Math.min(1, left)
+      ctx.drawImage(edge.canvas, 0, 0)
+    }
+    ctx.restore()
   }
   render(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames, extra?: { before?: () => void; after?: () => void; heard?: Heard; paused?: boolean }) {
     this.heard = extra?.heard ?? SILENCE

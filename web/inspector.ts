@@ -380,6 +380,7 @@ function backLight() {
 }
 const beat = () => {
   const l = line(press('Move with the music…', () => emit('cmd', 'react'), 'Turns the bass of the song into keyframes for size, position and colors'))
+  if (target() instanceof LayerTarget) l.append(press('Fly through the cut', () => emit('cmd', 'through'), 'It flies into the lens at the next cut and comes out of it in the next shot'), press('Add a trail', () => emit('cmd', 'trail'), 'Faint copies follow it'))
   if (!(target() instanceof ClipTarget)) l.append(press('Follow the video…', () => emit('cmd', 'follow'), 'Click something in the video and this item moves with it'))
   l.classList.add('beat')
   return l
@@ -409,8 +410,10 @@ function cutout(kind: Target) {
     section(
       'Background', [...group('cut'), 'cut', 'cutInvert'],
       press('Remove the background…', () => emit('cmd', 'cutout'), 'Finds the character or subject with a model on your computer'),
+      kind instanceof ClipTarget && press('Another world…', () => emit('cmd', 'world'), 'The character stands in a new place, in the same light'),
       press('Fill an area…', () => emit('cmd', 'fill'), 'Remove something, put something there or fill the empty edges'),
       !!kind.text('cut') && prop('cutEdge'), !!kind.text('cut') && prop('cutSoft'),
+      kind instanceof LayerTarget && prop('wrap'), kind instanceof LayerTarget && prop('wrapSize'),
       !!kind.text('cut') && line(flag('Keep the background instead', 'cutInvert'), press('Bring the background back', () => target().change((look) => {
         delete look.s?.cut
         delete look.v?.cutFrom

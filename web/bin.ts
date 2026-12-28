@@ -150,6 +150,7 @@ const NEEDS: Record<string, Need> = {
   duck: { what: ['audio'], title: 'Lower which music?', ready: () => !!soundLayer() },
   react: { what: ['audio'], title: 'Move with which song?', keep: true, ready: () => !!soundLayer() },
   lips: { what: ['audio', 'video'], title: 'Speak with which voice?', keep: true, ready: heard },
+  world: { what: ['video', 'image'], title: 'Whose character goes to another place?', main: true },
   thumbnail: { what: ['image', 'video'], title: 'A thumbnail from…', main: true, ready: (c) => !!c.total },
   'slow-motion': { what: ['video', 'audio'], title: 'Slow down…' },
   'speed-dialog': { what: ['video', 'audio'], title: 'Change the speed of…' },

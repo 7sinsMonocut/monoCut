@@ -152,6 +152,8 @@ async function dialog(c: Context, files: Map<string, File>) {
       layer.look!.s!.shot = '1'
       layers.tracks.push(layer)
       if (made.plate) {
+        // The painted background is silent, so the character keeps the sound of the shot.
+        if (!clip.muted) layer.gain = 1
         const look = moved(clip.look, clip.from, clip.to)
         delete look.s?.fx
         if (apart) spread(layer.look!, look, [clip.from, clip.to], [0, Math.round(clip.to - clip.from)])
@@ -190,3 +192,13 @@ export async function sizeOf(file: File) {
   }
 }
 extra.cutout = (c, files) => dialog(c, files)
+/** Only the character, for when something else comes behind it. */
+export async function cutAlone(c: Context, files: Map<string, File>) {
+  const before = stage
+  stage = 'none'
+  try {
+    await dialog(c, files)
+  } finally {
+    stage = before
+  }
+}

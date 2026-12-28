@@ -18,10 +18,11 @@ import { recipes } from './recipe'
 import { STYLES, styleCard } from './titles'
 import { ownPresets, presetTools } from './presets'
 import { hear as listen, quiet, soundCards } from './soundfx'
-import { EFFECTS } from './stylize'
+import { EFFECTS, stackOf } from './stylize'
+import { HITS, hitLayers, WORLDS, worldLook } from './hits'
 import { drawPoints } from './gizmo'
 import { isPicture } from './draw'
-import { addFile, layerEnd, layers, type Layer } from './layers'
+import { addFile, freeLane, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
@@ -246,6 +247,23 @@ function effects() {
       return wrap
     })),
     ...grouped(Object.fromEntries(Object.entries(EFFECTS).filter(([id, e]) => !e.inner && !recipes.has(id))), (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
+    heading('Color worlds', 'One light and one set of colors for all clips. Select nothing to color the whole video.'),
+    grid(...WORLDS.map(([name, ...colors], i) => liveCard(name, 'Every brightness gets its own color', effectArt('world', worldLook(i)), () => {
+      if (!stackOf(target().look).some((e) => e.id === 'world')) addEffect('world')
+      const { fx: _, ...s } = worldLook(i).s!
+      target().change((look) => (Object.assign((look.v ??= {}), worldLook(i).v), Object.assign((look.s ??= {}), s)))
+    }))),
+    heading('Hit frames', 'Single frames on the beat. Added at the playhead as adjustment layers.'),
+    grid(...Object.entries(HITS).map(([id, [name, about, frames]]) => liveCard(name, about, (ctx, seconds) => {
+      const looks = frames('#6fc4ff'), i = Math.floor(((seconds * 1.4) % 1) * 12)
+      effectArt('', looks[seconds === 4 ? 0 : i] ?? { s: {} })(ctx, seconds)
+    }, () => {
+      const start = at(), made = hitLayers(id, start, undefined, 1000 / 24, freeLane(layers, false, start, start + 200))
+      layers.tracks.push(...made)
+      emit('edit')
+      emit('select', { kind: 'layer', id: made[0].id })
+      toast('The first frame of the hit lies on the playhead')
+    }))),
     heading('Looks', 'Color and finish in one click.'),
     grid(...LOOKS.map(([name, look, css]) => {
       const c = card(name, (ctx, w, h) => {
@@ -365,6 +383,7 @@ function tools() {
     ['fill', 'Fill an area', 'Draw around something to remove it, put something there, or fill empty edges.'],
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
+    ['world', 'Another world', 'The character of a clip stands in a new place, in one light with it, with snow or sparks around it.'],
     ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],

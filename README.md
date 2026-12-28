@@ -40,7 +40,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
 - **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, track mattes, adjustment layers, motion parents, shapes and drawn paths.
 - **Pictures by AI, on your computer** — Make pictures and cut-out objects from words, remove things from a shot, put something there, extend a picture past its edges, take a character off its background.
-- **Effects and backgrounds** — 60 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
+- **Effects and backgrounds** — 63 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
 - **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter, and over 30 text styles.
 - **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
 - **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project.
@@ -53,6 +53,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
+- **Another world** — Take a character out of its shot and put it in a new place, in the same light and colors. [How it works](docs/editing.md#another-world)
 - **Beat edit** — A song and some clips become a fast edit on the beat, in which every shot leads into the next. [How it works](docs/editing.md#beat-edit)
 - **Export** — MP4, WebM, GIF, WAV and PNG stills, plus a check of the finished file for loudness, silence, black and frozen pictures.
 

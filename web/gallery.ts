@@ -4,7 +4,7 @@ import type { Look } from './look'
 import { shade } from './shade'
 import { flowPass, isFlow } from './flow'
 import { EFFECTS, only, stackAt } from './stylize'
-import { PROPS } from './look'
+import { PROPS, value } from './look'
 import { drawBackdrop } from './backdrop'
 import { blend } from './draw'
 
@@ -123,24 +123,26 @@ function person() {
   c.fill()
   return drawn
 }
-export function effectArt(id: string): Paint {
+/** With `own`, a finished look instead of one effect at its first settings. */
+export function effectArt(id: string, own?: Look): Paint {
   const e = EFFECTS[id],
-    look: Look = { s: { fx: id } },
-    around = e.group === 'Around it' && id !== 'corners'
+    look: Look = own ?? { s: { fx: id } },
+    around = e?.group === 'Around it' && id !== 'corners'
   return (ctx, seconds) => {
     const stack = stackAt(look, (n) => {
+      if (own) return value(own, n, 0)
       // What is animated in use also moves here.
       if (e.group === 'Appear' && ['Shown', 'Gone'].some((w) => n.endsWith(w))) return 50 - 50 * Math.cos((seconds - 4) * 1.6 + 1.5)
       // Dots and lamps would vanish in a picture this small.
       if (/^fx(Halftone|Bulbs|Paint)Grain$/.test(n)) return PROPS[n].def * 3
       return PROPS[n].def * (around && !/Way|Power|Pulse|Soft/.test(n) ? 2.4 : 1)
-    })!
+    })
     if (around) {
       ctx.fillStyle = '#4b5568'
       ctx.fillRect(0, 0, W, H)
     }
-    const out = shade().effects(around ? person() : sample(), stack, H / 100, seconds)
-    if (out) ctx.drawImage(out, 0, 0)
+    const picture = around ? person() : sample(), out = stack && shade().effects(picture, stack, H / 100, seconds)
+    if (out ?? own) ctx.drawImage(out ?? picture, 0, 0)
   }
 }
 let night: HTMLCanvasElement | undefined

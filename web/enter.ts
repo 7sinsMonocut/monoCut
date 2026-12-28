@@ -64,3 +64,35 @@ export function windowLayer(whole: Layer, focus: [number, number], ms = LEAD): L
   look.k!.maskH = keys(from, ms, bend.map((u, i) => [u, Math.min(300, wide[i] * ratio)]))
   return { ...structuredClone(whole), id: crypto.randomUUID(), name: 'Opens in the eye', start: Math.round(whole.start - ms), from, to: Math.round(from + ms * SLOW), speed: SLOW, gain: 0, fade: 0, x, y, look }
 }
+/** A thing that flies into the lens at each cut and comes out of it in the next shot. `cuts` are times on the timeline. */
+export function throughLens(t: Layer, cuts: number[], ms = 260): Look {
+  const look = structuredClone(t.look ?? {}), pace = t.speed ?? 1, had = (name: string, base: number, at: number) => value(t.look, name, at, base)
+  look.k ??= {}
+  const spans = cuts.map((c) => { const mid = t.from + (c - t.start) * pace; return { mid, a: Math.max(t.from, mid - ms * pace), b: Math.min(t.to, mid + ms * 1.25 * pace) } })
+  // Turning goes on in the same direction, so it lands as it stood before.
+  const put = (name: string, base: number, at: (s: (typeof spans)[number], i: number) => [number, number, Key['e']?][]) => {
+    const fresh = spans.flatMap((s, i) => at(s, i)).map(([q, v, e = 'linear']): Key => ({ t: Math.round(q), v: Math.round(v * 100) / 100, e }))
+    const old = (look.k![name] ?? []).filter((k) => !spans.some((s) => k.t > s.a && k.t < s.b))
+    const list = [...(old.length ? old : [{ t: Math.round(t.from), v: had(name, base, t.from), e: 'linear' as const }]), ...fresh].sort((x, y) => x.t - y.t)
+    look.k![name] = list.filter((k, i) => !i || k.t > list[i - 1].t)
+  }
+  put('scale', 100, ({ a, mid, b }) => { const p = had('scale', 100, a), q = had('scale', 100, b), big = (n: number) => Math.min(1000, n); return [[a, p, 'in'], [mid, big(Math.max(p, q) * 8), 'out'], [b, q]] })
+  for (const [name, base] of [['x', t.x], ['y', t.y]] as const) put(name, base, ({ a, mid, b }) => [[a, had(name, base, a), 'in'], [mid, 50, 'out'], [b, had(name, base, b)]])
+  put('blur', 0, ({ a, mid, b }) => { const p = had('blur', 0, a), q = had('blur', 0, b); return [[a, p, 'in'], [mid, 32, 'out'], [b, q]] })
+  // The turn that was made in earlier cuts stays, a whole turn looks the same.
+  const turned = (i: number) => i * 360
+  look.k.rotation = (look.k.rotation ?? []).map((k) => ({ ...k, v: k.v + turned(spans.filter((s) => k.t >= s.b).length) }))
+  if (!look.k.rotation.length) delete look.k.rotation
+  put('rotation', 0, ({ a, mid, b }, i) => { const p = had('rotation', 0, a) + turned(i), q = had('rotation', 0, b) + turned(i + 1); return [[a, p, 'in'], [mid, (p + q) / 2, 'out'], [b, q]] })
+  return look
+}
+/** Faint copies that follow a moving thing a moment later. */
+export function trail(t: Layer, many = 3, gap = 16): Layer[] {
+  return Array.from({ length: many }, (_, i) => {
+    const n = many - i, look = structuredClone(t.look ?? {}), soft = 3 + n * 3
+    if (look.k?.blur?.length) look.k.blur = look.k.blur.map((k) => ({ ...k, v: Math.min(100, k.v + soft) }))
+    else (look.v ??= {}).blur = Math.min(100, (look.v?.blur ?? 0) + soft)
+    ;(look.s ??= {}).blend = 'lighter'
+    return { ...structuredClone(t), id: crypto.randomUUID(), name: 'Trail', start: Math.round(t.start + n * gap), opacity: t.opacity * (0.36 - n * 0.06), gain: 0, look }
+  })
+}

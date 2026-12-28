@@ -36,7 +36,7 @@ const TOOLS: Rule = ['Runs a model through monoCut Local Tools on a computer', (
   GPU: Rule = ['Needs WebGL2, which this browser does not have', () => !gpu()]
 const RULES: Record<string, Rule[]> = {}
 const rule = (rules: Rule[], ...ids: string[]) => ids.forEach((id) => (RULES[id] = [...(RULES[id] ?? []), ...rules]))
-rule([TOOLS], 'cutout', 'stems', 'images', 'fill', 'compose')
+rule([TOOLS], 'cutout', 'world', 'stems', 'images', 'fill', 'compose')
 rule([MIC], 'record')
 rule([WINDOW], 'stream')
 rule([BIG], 'agent', 'keys', 'maximize', 'space-reset', 'space-review', 'space-effects', 'space-text', 'scopes', 'tab:Extensions')

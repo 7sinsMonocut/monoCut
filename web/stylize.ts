@@ -204,6 +204,20 @@ export const EFFECTS: Record<string, Effect> = {
       for(int i=0;i<30;i++){ float u = (float(i)+j)/15.-1., g = exp(-abs(u)*4.5); k += bright(at+d*u, level*.01)*g; w += g; } s += k/w; }
       float tw = .35+1.3*noise(plane(at)*5.+vec2(time*speed*.016,0.)); return lit(c, s*tw*ink*power*.022);`,
   },
+  hot: {
+    name: 'White-hot', group: 'Light', about: 'Light parts burn to white with a colored rim, the rest goes black. For a single frame on the beat, or a glowing character.',
+    set: { power: ['Strength', 100, 0, 100, 1, '%'], level: ['From brightness', 42, 0, 100, 1, '%'], reach: ['Glow', 5, 0.2, 30, 0.1, '%'] }, colors: { ink: ['Color of the heat', '#ff7a3a'] },
+    code: `vec4 c = pick(at); vec3 p = plain(c); float l = max(dot(p,LUMA), max(p.r,max(p.g,p.b))*.82), t = level*.01, h = smoothstep(t-.12,t+.12,l), w = smoothstep(t+.08,t+.34,l); float s = 0., n = 0., j = hash(at*size)*6.2832;
+      for(int i=0;i<56;i++){ float k = sqrt((float(i)+.5)/56.), g = exp(-k*k*2.2), q = float(i)*2.39996+j; vec4 b = pick(at+vec2(cos(q),sin(q))*k*reach*unit/size); s += smoothstep(t+.05,t+.3,max(b.r,max(b.g,b.b)))*g; n += g; } s /= n;
+      vec3 f = mix(ink*h*(.35+.9*l), vec3(1.), w); f = f+(1.-f)*(1.-exp(-ink*s*1.6)); return vec4(mix(p,clamp(f,0.,1.),power*.01)*c.a, c.a);`,
+  },
+  pull: {
+    name: 'Stretched light', group: 'Light', about: 'Bright edges are drawn out into long threads, as if the picture melts for a moment.',
+    set: { power: ['Strength', 110, 0, 400, 1, '%'], reach: ['Length', 34, 1, 150, 1, '%'], way: angle(90), keep: ['Keep the picture', 25, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#6fc4ff'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*reach*unit/size, e = vec2(max(1.,unit*.18))/size; vec3 s = vec3(0.); float n = 0.; float row = hash(floor(vec2(dot(plane(at),vec2(-sin(radians(way)),cos(radians(way))))*260.,3.)));
+      for(int i=0;i<40;i++){ float k = (float(i)+.5)/40., g = exp(-k*3.)*step(k,.25+.75*row); vec2 a = at-d*k; float q = edge(a,e); s += (ink*q*1.6+pick(a).rgb*q)*g; n += exp(-k*3.); }
+      return vec4(clamp(c.rgb*keep*.01+s/n*power*.05,0.,1.), c.a);`,
+  },
   sweep: {
     name: 'Light sweep', group: 'Light', about: 'A band of light runs across, for titles and logos. Animate "Place", or give it a speed.',
     set: { power: ['Strength', 70, 0, 300, 1, '%'], place: ['Place', 50, -50, 150, 0.5, '%'], speed: ['Speed', 0, 0, 400, 1, '%'], width: ['Width', 12, 1, 100, 0.5, '%'], way: angle(20) }, colors: { ink: ['Color', '#ffffff'] },
@@ -392,6 +406,17 @@ export const EFFECTS: Record<string, Effect> = {
   negative: {
     name: 'Negative', group: 'Color', about: 'Colors turned around.', set: { mix },
     code: `vec4 c = pick(at); vec3 q = plain(c); return vec4(mix(q,1.-q,mix_*.01)*c.a, c.a);`,
+  },
+  world: {
+    name: 'Color world', group: 'Color', about: 'Gives every brightness its own color, so clips from anywhere belong to one place. One color may stay.',
+    set: { power: ['Strength', 92, 0, 100, 1, '%'], deep: ['Contrast', 40, -50, 100, 1, '%'], lift: ['Brighter or darker', 0, -100, 100], own: ['Keep its own colors', 14, 0, 100, 1, '%'], keep: ['Let one color stay', 0, 0, 100, 1, '%'], wide: ['How close to it', 28, 2, 120, 1, '°'] },
+    colors: { dark: ['Shadows', '#01060f'], mid: ['Dark parts', '#173a68'], light: ['Light parts', '#5089bb'], white: ['Highlights', '#eaf6ff'], stay: ['Color that stays', '#ff3a3a'] },
+    code: `vec4 c = pick(at); vec3 p = plain(c); float l = dot(p,LUMA); l = pow(clamp(l,0.,1.), exp2(-lift*.012)); l = mix(l, l*l*(3.-2.*l), deep*.012);
+      vec3 q = mix(dark, mid, smoothstep(0.,.24,l)); q = mix(q, light, smoothstep(.2,.52,l)); q = mix(q, white, smoothstep(.5,.95,l));
+      vec3 grey = vec3(dot(p,LUMA)), tone = p-grey; q += tone*own*.01;
+      vec3 a = stay-vec3(dot(stay,LUMA)); vec2 u = vec2(dot(tone,vec3(1.,-.5,-.5)), dot(tone,vec3(0.,.8660,-.8660))), v = vec2(dot(a,vec3(1.,-.5,-.5)), dot(a,vec3(0.,.8660,-.8660)));
+      float far = degrees(acos(clamp(dot(normalize(u+1e-5),normalize(v+1e-5)),-1.,1.))), near = (1.-smoothstep(wide*.6,wide*1.3,far))*smoothstep(.05,.2,length(u));
+      q = mix(q, mix(p, clamp(p*1.15,0.,1.), l), near*keep*.01); return vec4(clamp(mix(p,q,power*.01),0.,1.)*c.a, c.a);`,
   },
   drift: {
     name: 'Color wobble', group: 'Color', about: 'Red, green and blue tremble apart.',

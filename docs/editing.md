@@ -100,7 +100,7 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds 60 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 63 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
@@ -177,6 +177,15 @@ What these add are ordinary layers. Move, time or change them like any other.
 ### Depth in a flat shot
 
 **Remove the background** can keep *the background with the subject painted over*. The clip becomes an empty stage and the character a layer in front of it. With **Depth** on, both move at their own pace. Put a title, sparks or fog between them, blur or darken the back, and give the character a **Rim light**.
+
+### Another world
+
+**Another world…** (under **Background** for a clip, or in **Tools**) takes a character out of its shot and puts it somewhere else. Choose a picture of your project, a file, a place you let the picture model paint, or one of the moving backgrounds. The character gets light from behind and from the new place on its edges, snow or sparks fall behind and in front of it, and a **color world** gives everything the same shadows, lights and highlights. The clip keeps its length and its sound, and every part is a layer you can change. Run it again to try another place. It needs Local Tools and a background remover.
+
+- **Color worlds** (in **Effects**) give every brightness its own color, so shots from anywhere belong together. One color can stay, such as the red of a cape. Select nothing to color the whole video.
+- **Hit frames** (in **Effects**) are single frames for a strong beat: turned colors, glowing lines, light that is pulled down, or split colors. They are added at the playhead.
+- **Fly through the cut** (on a selected layer) sends a thing into the lens at the next cut and out of it in the next shot, through every cut it is long enough for. **Add a trail** lets faint copies follow it.
+- **Follow the video…** makes something stick to a head or hand, with its size and turn.
 
 ## Beat edit
 
