@@ -57,11 +57,14 @@ export const LETTERS: Record<string, Letters> = {
     const f = Math.floor(u * 8), left = 1 - u
     return { x: (chance(i, f) - 0.5) * left * 1.6 * k, y: (chance(i, f + 20) - 0.5) * left * 0.7 * k, color: ['#ff2f6d', '#22e6ff', undefined][Math.floor(chance(i, f + 40) * 3)], alpha: u > 0 ? 1 : 0 }
   }),
+  'letters-float': one('Float in', 'Letters drift up out of a blur, a little askew', 'letter', (u, k, i) => ({ x: (chance(i, 3) - 0.5) * (1 - out3(u)) * 0.5 * k, y: (0.35 + chance(i, 4) * 0.7) * (1 - out3(u)) * k, turn: (chance(i, 5) - 0.5) * (1 - out3(u)) * 24 * k, blur: (1 - out3(u)) * 0.4 * k, alpha: u ** 1.5 })),
   'words-rise': one('Words rise', 'Each word comes up', 'word', (u, k) => ({ y: (1 - out3(u)) * 0.8 * k, alpha: soon(u) })),
   'words-pop': one('Words pop', 'Each word jumps up', 'word', (u, k) => ({ ...size(1 - (1 - over(u)) * Math.min(1, 0.7 * k)), alpha: soon(u) })),
   'words-stamp': one('Words stamp', 'Each word hits the page', 'word', (u, k) => ({ ...size(1 + (1 - out3(u)) * 1.6 * k), alpha: soon(u) })),
   'words-slide': one('Words slide', 'Each word comes from the right', 'word', (u, k) => ({ x: (1 - out3(u)) * 2 * k, alpha: u })),
   'words-focus': one('Words focus', 'Each word becomes sharp', 'word', (u, k) => ({ blur: (1 - out3(u)) * 0.6 * k, alpha: out3(u) })),
+  'words-flash': one('Words flash', 'Each word shoots in large and blurred', 'word', (u, k) => ({ ...size(1 + (1 - u) ** 4 * 2.2 * k), blur: (1 - u) ** 3 * 0.7 * k, alpha: soon(u) })),
+  'words-far': one('Words from afar', 'Each word comes slowly out of the distance', 'word', (u, k) => ({ ...size(1 - (1 - out3(u)) * Math.min(0.95, 0.6 * k)), blur: (1 - out3(u)) * 0.35 * k, alpha: u })),
   'words-tilt': one('Words tilt', 'Each word tips into place', 'word', (u, k) => ({ turn: (1 - over(u)) * 25 * k, y: (1 - out3(u)) * 0.5 * k, alpha: soon(u) })),
   'lines-rise': one('Lines rise', 'Each line comes up', 'line', (u, k) => ({ y: (1 - out3(u)) * 0.9 * k, alpha: u })),
   'lines-cross': one('Lines cross', 'Lines come from both sides', 'line', (u, k, i) => ({ x: (i % 2 ? 1 : -1) * (1 - out3(u)) * 6 * k, alpha: u })),
@@ -73,6 +76,8 @@ export const SWINGS: Record<string, { name: string; about: string; at: (u: numbe
   wave: { name: 'Wave', about: 'Letters go up and down in a wave', at: (u, k, i) => ({ y: wave(u - i * 0.07) * 0.14 * k }) },
   bounce: { name: 'Bounce', about: 'Letters hop one after another', at: (u, k, i) => ({ y: -(Math.max(0, wave(u - i * 0.06)) ** 2) * 0.35 * k }) },
   pulse: { name: 'Pulse', about: 'A larger spot runs through the text', at: (u, k, i) => size(1 + Math.max(0, wave(u - i * 0.05)) ** 6 * 0.3 * k) },
+  beat: { name: 'Beat', about: 'The whole text jumps once each round', at: (u, k) => size(1 + Math.exp(-(u - Math.floor(u)) * 6) * 0.16 * k) },
+  drift: { name: 'Drift', about: 'Letters float slowly, each on its own', at: (u, k, i) => ({ x: wave(u * 0.7 + chance(i, 8)) * 0.035 * k, y: wave(u + chance(i, 9)) * 0.06 * k, turn: wave(u * 0.6 + chance(i, 10)) * 2.5 * k }) },
   swing: { name: 'Swing', about: 'Letters tip from side to side', at: (u, k, i) => ({ turn: wave(u + i * 0.13) * 9 * k }) },
   tremble: { name: 'Tremble', about: 'Nervous, for fear and cold', at: (u, k, i) => ({ x: (chance(i, Math.floor(u * 30)) - 0.5) * 0.07 * k, y: (chance(i, Math.floor(u * 30) + 999) - 0.5) * 0.09 * k, turn: (chance(i, Math.floor(u * 30) + 1999) - 0.5) * 5 * k }) },
   hand: { name: 'Hand drawn', about: 'Redrawn a few times a second, like paper animation', at: (u, k, i) => ({ turn: (chance(i, Math.floor(u * 12)) - 0.5) * 7 * k, y: (chance(i, Math.floor(u * 12) + 500) - 0.5) * 0.06 * k }) },

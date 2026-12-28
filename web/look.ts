@@ -224,6 +224,15 @@ export const TRANSITIONS: [string, string][] = [
   ['zoom', 'Zoom through'],
   ['spin', 'Spin'],
   ['blur', 'Blur dissolve'],
+  ['flash', 'Flash hit'],
+  ['whip-left', 'Whip left'],
+  ['whip-right', 'Whip right'],
+  ['pull', 'Pull back'],
+  ['whirl', 'Spin blur'],
+  ['strips', 'Shifted strips'],
+  ['glitch', 'Glitch'],
+  ['burn', 'Burn through'],
+  ['ink', 'Ink in water'],
 ]
 export const ANIMS: [string, string][] = [
   ['', 'None'],

@@ -40,13 +40,13 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
 - **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, track mattes, adjustment layers, motion parents, shapes and drawn paths.
 - **Pictures by AI, on your computer** — Make pictures and cut-out objects from words, remove things from a shot, put something there, extend a picture past its edges, take a character off its background.
-- **Effects and backgrounds** — More than 40 effects to stack, reorder and animate on clips, layers, text or the whole video, and 31 moving backgrounds drawn on your device.
+- **Effects and backgrounds** — 55 effects to stack, reorder and animate on clips, layers, text or the whole video, and 34 moving backgrounds drawn on your device.
 - **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter, and over 30 text styles.
-- **Sound effects** — 70 sounds made on your device, each with length, pitch, character and room to change.
+- **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
 - **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project.
 - **Color** — A grading page with nodes, primary and log wheels, RGB and hue curves, color selection, tracked windows, stills with matching, camera log profiles, `.cube` LUTs, relighting, waveform, parade, vectorscope and histogram.
 - **3D** — Objects, 3D text and 3D files, lights and shadows, a camera with lens, focus and ready-made moves, and a free view with move, turn and size handles.
-- **Motion** — Keyframes with seven kinds of easing on every numeric setting, 19 transitions, animated titles.
+- **Motion** — Keyframes with seven kinds of easing on every numeric setting, 28 transitions, animated titles.
 - **Sound** — A mixer with buses, meters and loudness, a graphic equalizer, compressor, gate, de-esser, room, echo and tape, volume and pan curves, fades, pitch-safe speed, ducking under speech, −14 LUFS matching, beat markers, silence removal, voice-over recording.
 - **Lip sync** — A drawn mouth or a set of pictures speaks with any voice, blinks and breathes. No model needed.
 - **Avatars** — VTuber characters on the timeline, designed in monoCut from hair, eyes, clothes and colors or brought in as VRM files, with gestures, moods, lip sync and swinging hair. Steer them live with the mouse, a webcam, keys and your voice, or let them act out the captions, and get keyframes. A window of their own on one color works with OBS.

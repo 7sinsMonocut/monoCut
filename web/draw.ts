@@ -14,7 +14,7 @@ import { drawBackdrop } from './backdrop'
 import { moveAt, type Pose } from './moves'
 import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
-import { stackAt, type Stack } from './stylize'
+import { only, stackAt, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
@@ -425,7 +425,7 @@ export class Renderer {
     blend(ctx, A.canvas, B.canvas, kind, Math.max(0, u), (image, w, h, amount) => {
       const n = neutral()
       return this.effect(image, w, h, { n: { ...n, blur: amount }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] }) ?? image
-    })
+    }, (image, stack) => this.stacked(image, stack, H / 100, ms - b.at))
   }
   layerBox(data: Layers, t: Layer, ms: number, frame: { w: number; h: number } | undefined, W: number, H: number): Box {
     const at = layerTime(t, ms),
@@ -778,16 +778,18 @@ export function envelope(look: Look | undefined | null, local: number, length: n
     b = value(look, 'fadeOut', 0) || fade
   return Math.max(0, Math.min(1, a ? local / a : 1, b ? (length - local) / b : 1))
 }
-function blend(
+/** Draw the way from picture `a` to picture `b`. `u` runs from 0 to 1. */
+export function blend(
   ctx: Ctx, a: HTMLCanvasElement, b: HTMLCanvasElement, kind: string, u: number,
   soften: (image: HTMLCanvasElement, w: number, h: number, amount: number) => CanvasImageSource,
+  through: (image: HTMLCanvasElement, stack: Stack) => CanvasImageSource,
 ) {
   const { width: W, height: H } = ctx.canvas
   const e = ease(u, 'smooth')
-  const at = (image: CanvasImageSource, x = 0, y = 0, alpha = 1) => {
+  const at = (image: CanvasImageSource, x = 0, y = 0, alpha = 1, k = 1) => {
     ctx.save()
     ctx.globalAlpha = alpha
-    ctx.drawImage(image, x, y, W, H)
+    ctx.drawImage(image, x, y, W * k, H * k)
     ctx.restore()
   }
   const [name, way] = kind.split('-')
@@ -830,6 +832,50 @@ function blend(
     const image = u < 0.5 ? a : b,
       amount = (1 - Math.abs(u - 0.5) * 2) * 70
     at(amount > 1 ? soften(image, W, H, amount) : image)
+  } else if (name === 'flash') {
+    // The new picture is there at once, so the hit sits exactly on the cut.
+    const left = (1 - u) ** 3,
+      k = 1 + left * 0.16
+    at(through(b, only('rush', { power: left * 34 })), (W - W * k) / 2, (H - H * k) / 2, 1, k)
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    at(b, (W - W * k) / 2, (H - H * k) / 2, left * 0.6, k)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = left * 0.6
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, W, H)
+    ctx.restore()
+  } else if (name === 'whip') {
+    // Both pictures lie side by side, then the whole pan is blurred, so there is no seam.
+    at(a, dx * e * W)
+    at(b, dx * (e - 1) * W)
+    at(through(ctx.canvas, only('motion', { reach: (4 * u * (1 - u)) ** 1.5 * 46, way: 0 })))
+  } else if (name === 'pull') {
+    const first = u < 0.5, v = first ? u * 2 : (u - 0.5) * 2,
+      k = first ? 1 + v ** 3 * 0.5 : 1.5 - (1 - (1 - v) ** 3) * 0.5
+    at(through(first ? a : b, only('rush', { power: (1 - Math.abs(u - 0.5) * 2) ** 1.4 * 80 })), (W - W * k) / 2, (H - H * k) / 2, 1, k)
+  } else if (name === 'whirl') {
+    const near = (1 - Math.abs(u - 0.5) * 2) ** 1.6
+    ctx.save()
+    ctx.translate(W / 2, H / 2)
+    ctx.rotate((u < 0.5 ? 1 : -1) * near * 0.35)
+    ctx.scale(1 + near * 0.45, 1 + near * 0.45)
+    ctx.drawImage(through(u < 0.5 ? a : b, only('whirl', { turn: near * 75 })), -W / 2, -H / 2, W, H)
+    ctx.restore()
+  } else if (name === 'strips') {
+    const far = (1 - Math.abs(u - 0.5) * 2) ** 2.2 * 150
+    at(through(u < 0.5 ? a : b, only('shift', { move: u < 0.5 ? far : -far, many: 11, way: 90 })))
+  } else if (name === 'glitch') {
+    const near = 1 - Math.abs(u - 0.5) * 2,
+      // It jumps back and forth a few times before the new picture stays.
+      late = Math.sin(Math.floor(u * 14) * 127.1) * 0.22 * near
+    at(through(u + late < 0.5 ? a : b, only('blocks', { power: 25 + near * 95, grain: 7, speed: 180 })))
+  } else if (name === 'burn') {
+    at(b)
+    at(through(a, only('burn', { gone: Math.min(99.95, u * 100), grain: 45, width: 45 })))
+  } else if (name === 'ink') {
+    at(a)
+    at(through(b, only('bloom', { shown: e * 100 })))
   } else {
     at(a)
     ctx.save()

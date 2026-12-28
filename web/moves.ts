@@ -36,6 +36,8 @@ export const ENTER: Record<string, Move> = {
   grow: ['Grow', 'From nothing to full size', (u) => grow(out3(u))],
   shrink: ['Fall into place', 'From large to its size', (u, k) => ({ ...grow(1 + (1 - out3(u)) * 1.2 * k), alpha: soon(u) })],
   slam: ['Slam', 'Hits the screen hard', (u, k) => ({ ...grow(1 + (1 - Math.min(1, u * 2)) ** 2 * 3 * k), x: u > 0.5 ? Math.sin(u * 90) * (1 - u) * 0.02 * k : 0, y: u > 0.5 ? Math.cos(u * 110) * (1 - u) * 0.03 * k : 0, alpha: soon(u) })],
+  snap: ['Snap zoom', 'Shoots back to its size, for beats', (u, k) => grow(1 + (1 - u) ** 5 * 0.45 * k)],
+  tip: ['Tip in', 'Turned and large, then straight', (u, k) => ({ ...grow(1 + (1 - out3(u)) * 0.35 * k), turn: (1 - out3(u)) * 9 * k, alpha: soon(u) })],
   left: ['From the left', 'Slides in from outside', (u) => ({ x: -(1 - out3(u)) * 1.1 })],
   right: ['From the right', 'Slides in from outside', (u) => ({ x: (1 - out3(u)) * 1.1 })],
   top: ['From above', 'Slides in from outside', (u) => ({ y: -(1 - out3(u)) * 1.1 })],
@@ -63,6 +65,11 @@ export const LOOP: Record<string, Move> = {
   sway: ['Sway', 'Tips from side to side', (u, k) => ({ turn: wave(u) * 3 * k })],
   breathe: ['Breathe', 'Slowly larger and smaller', (u, k) => grow(1 + wave(u) * 0.025 * k)],
   pulse: ['Pulse', 'A short beat each time', (u, k) => grow(1 + Math.exp(-(u - Math.floor(u)) * 7) * 0.1 * k)],
+  beat: ['Beat and tilt', 'A push each time, tipping left and right in turn', (u, k) => {
+    const n = Math.floor(u), hit = Math.exp(-(u - n) * 6)
+    return { ...grow(1 + (0.04 + hit * 0.09) * k), turn: (n % 2 ? -1 : 1) * hit * 1.6 * k }
+  }],
+  hand: ['Hand-held', 'Like a camera held by someone', (u, k) => ({ ...grow(1 + 0.035 * k), x: (wave(u * 0.31) + 0.5 * wave(u * 0.83 + 0.3) + 0.2 * wave(u * 2.3)) * 0.005 * k, y: (wave(u * 0.27 + 0.4) + 0.5 * wave(u * 0.97) + 0.2 * wave(u * 2.9 + 0.1)) * 0.007 * k, turn: (wave(u * 0.23) + 0.4 * wave(u * 0.71 + 0.6)) * 0.35 * k })],
   heart: ['Heartbeat', 'Two beats, then a pause', (u, k) => {
     const f = u - Math.floor(u)
     return grow(1 + (Math.exp(-((f - 0.12) ** 2) / 0.0016) + 0.6 * Math.exp(-((f - 0.34) ** 2) / 0.0022)) * 0.09 * k)

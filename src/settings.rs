@@ -92,7 +92,7 @@ impl Settings {
         matches!(self.format.as_str(), "mp4" | "webm" | "wav" | "gif")
             && FRAMES.iter().any(|f| f.0 == self.frame)
             && [854, 1280, 1920, 2560, 3840].contains(&self.edge)
-            && [24, 25, 30, 60].contains(&self.fps)
+            && [24, 25, 30, 48, 60].contains(&self.fps)
             && [1, 3, 6, 12, 24, 50].contains(&self.mbps)
             && [1, 5, 10].contains(&self.step)
     }

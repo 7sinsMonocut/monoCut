@@ -100,7 +100,7 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds more than 40 effects with live previews: outlines, shadows and glow around a cut-out, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 55 effects with live previews: outlines, shadows and glow around a cut-out, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
@@ -121,7 +121,7 @@ On the right, **Added effects** lists them from first to last. Tick one off to c
 
 ### Sound effects
 
-**Audio → Sound effects** has 70 sounds: whooshes, hits, risers, buttons, cartoon and game sounds, rooms and weather. Listen with the play button, click the picture to add one at the playhead. monoCut makes them itself, so there is nothing to download and no license to think about.
+**Audio → Sound effects** has 82 sounds: whooshes, hits, risers, chimes, buttons, cartoon and game sounds, rooms and weather. Listen with the play button, click the picture to add one at the playhead. monoCut makes them itself, so there is nothing to download and no license to think about.
 
 Afterwards change the kind, length, pitch, character, brightness and room on the right. **Another variation** gives the same sound with other chances, so ten footsteps are ten different ones.
 
@@ -152,7 +152,7 @@ Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades ever
 
 ## Transitions
 
-Select a clip and click a transition. It plays where that clip meets the one before it. Set its length on the right.
+Select a clip and click a transition. It plays where that clip meets the one before it. Set its length on the right. Point at a card to see it, or type in **Search transitions**. For fast cuts to music there are flash hit, whips, spin blur, glitch, shifted strips, burn through and ink in water; 200 to 400 ms suit them.
 
 ## Sound
 

@@ -132,6 +132,11 @@ export const SFX: Record<string, Sfx> = {
     for (let i = 0; i < 14; i++) m.noise(0.08 + m.rnd() * 0.32, 0.02, 'high', 3200, hit(0.001, 0.006, 0.5 * m.k))
     m.noise(0.36, 0.2, 'band', 900, hit(0.004, 0.035, 0.9))
   }),
+  suck: fx('Moves', 'Pull in', 'Everything is drawn into the cut. Put its end on the cut.', 1.2, (m) => {
+    const d = m.length, up = (t: number) => (t / d) ** 3 * Math.min(1, (d - t) / 0.012)
+    m.noise(0, d, 'band', glide(220, 3200 * m.k, d), up, { q: 1.3, wide: true })
+    m.tone(0, d, glide(55, 190, d), (t) => up(t) * 0.5)
+  }, 6),
 
   impact: fx('Hits', 'Impact', 'A deep hit for titles and cuts', 2, (m) => {
     m.tone(0, m.length, (t) => 42 + 110 * Math.exp(-t * 22), hit(0.002, 0.5, 1.2))
@@ -187,6 +192,19 @@ export const SFX: Record<string, Sfx> = {
       m.bell(at, 2200 + m.rnd() * 5200, 0.03 + m.rnd() * 0.07, 0.22 * (1 - at * 0.7), [1, 1.47, 2.09], { pan: m.rnd() * 1.6 - 0.8 })
     }
   }, 14),
+  airhit: fx('Hits', 'Air hit', 'A soft, wide hit with a long tail, for slow edits', 3.5, (m) => {
+    m.tone(0, m.length, (t) => 48 + 60 * Math.exp(-t * 18), hit(0.004, 0.7, 1.1))
+    m.noise(0, m.length, 'low', glide(2600 * m.k, 220, 1.2), hit(0.008, 0.4, 0.45), { wide: true, q: 0.6 })
+    m.noise(0, m.length, 'high', 5200, hit(0.01, 0.75, 0.06 * m.k), { wide: true })
+    m.each2((v, t) => soft(v * 1.3) * Math.min(1, (m.length - t) / 0.4))
+  }, 55),
+  double: fx('Hits', 'Double hit', 'Two deep hits close together, like a heart', 1.6, (m) => {
+    for (const [at, g] of [[0, 1], [0.21, 0.72]]) {
+      m.tone(at, 0.9, (t) => 40 + 85 * Math.exp(-t * 28), hit(0.003, 0.2, 1.2 * g))
+      m.noise(at, 0.12, 'low', 1500 * m.k, hit(0.001, 0.02, 0.6 * g))
+    }
+    m.each2((v) => soft(v * 1.4))
+  }, 24),
 
   riser: fx('Build and drop', 'Riser', 'Rises to a cut. Put its end on the cut.', 3, (m) => {
     const d = m.length
@@ -230,6 +248,19 @@ export const SFX: Record<string, Sfx> = {
     for (const f of [220, 277, 330, 440]) m.tone(0, m.length, slow(f), (t) => 0.22 * Math.min(1, (m.length - t) / 0.15), { shape: triangle })
     m.noise(0, m.length, 'low', slow(2600), 0.12)
   }),
+  swell: fx('Build and drop', 'Bass swell', 'Deep pressure grows, then lets go at the end', 3, (m) => {
+    const d = m.length, up = (t: number) => (t / d) ** 2.2 * Math.min(1, (d - t) / 0.03)
+    for (const [f, g] of [[41, 0.9], [61.5, 0.35], [82.4, 0.25]]) m.tone(0, d, (t) => f * (1 + 0.004 * Math.sin(t * 9)), (t) => up(t) * g, { shape: triangle })
+    m.noise(0, d, 'low', glide(80, 900 * m.k, d), (t) => up(t) * 0.5, { wide: true })
+  }, 12),
+  shimmer: fx('Build and drop', 'Shimmer rise', 'Light grains climb up to the cut', 2.5, (m) => {
+    const d = m.length, scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
+    for (let i = 0; i < d * 34; i++) {
+      const u = Math.sqrt(m.rnd()), note = scale[Math.min(scale.length - 1, Math.floor(u * 8 + m.rnd() * 3))]
+      m.tone(u * (d - 0.2), 0.5, 880 * 2 ** (note / 12), hit(0.004, 0.09, 0.16 * u * m.k), { pan: m.rnd() * 1.8 - 0.9 })
+    }
+    m.noise(0, d, 'high', 6000, (t) => (t / d) ** 3 * 0.1 * Math.min(1, (d - t) / 0.05), { wide: true })
+  }, 45),
 
   click: fx('Buttons and signs', 'Click', 'A mouse button', 0.08, (m) => {
     m.noise(0, 0.03, 'band', 3200, hit(0.0004, 0.003, 1), { q: 1 })
@@ -274,6 +305,15 @@ export const SFX: Record<string, Sfx> = {
     m.tone(0, m.length, (t) => 1750 * 2 ** (-1.9 * m.k * (t / m.length)) * (1 + 0.012 * Math.sin(t * 38)), (t) => 0.6 * Math.min(1, t / 0.03, (m.length - t) / 0.08))
     m.noise(0, m.length, 'band', 2600, 0.05)
   }, 8),
+  fallingstar: fx('Anime and cartoon', 'Falling star', 'A light crosses the night sky', 2.6, (m) => {
+    const d = m.length, side = (t: number) => (t / d) * 1.6 - 0.8
+    m.tone(0, d, glide(3100, 720, d), hump(d, 0.18, 2, 0.16), { pan: side })
+    m.noise(0, d, 'band', glide(7200, 1500, d), hump(d, 0.25, 2.2, 0.45 * m.k), { q: 1.8, pan: side })
+    for (let i = 0; i < 26; i++) {
+      const u = m.rnd()
+      m.bell(0.15 + u * d * 0.7, 2400 + (1 - u) * 2600 * m.rnd() + 400, 0.07, 0.09 * (1 - u * 0.6), [1, 2.76], { pan: side(u * d) })
+    }
+  }, 50),
   sword: fx('Anime and cartoon', 'Sword', 'A blade is drawn', 1.3, (m) => {
     m.noise(0, 0.3, 'band', glide(2500, 8500, 0.28), hump(0.3, 0.8, 1.5, 0.7), { q: 2.4 })
     m.bell(0.2, m.near(2950, 0.05), 0.33 * m.k, 0.4, [1, 1.34, 1.79, 2.41, 3.1])
@@ -310,6 +350,14 @@ export const SFX: Record<string, Sfx> = {
     m.tone(0, m.length, (t) => 300 + 1500 * (t / m.length) ** 2 + 260 * m.k * Math.sin(t * 95), hump(m.length, 0.6, 1.2, 0.5))
     m.noise(0, m.length, 'band', glide(600, 8000, m.length), hump(m.length, 0.8, 2, 0.6), { q: 3, wide: true })
   }, 28),
+  chimes: fx('Magic and games', 'Wind chimes', 'Glass and metal in a light wind', 5, (m) => {
+    const notes = [1319, 1480, 1661, 1976, 2217, 2637, 2960]
+    for (let i = 0; i < m.length * 5 * m.k; i++) {
+      const t = (i ? m.rnd() ** 1.3 : 0) * Math.min(m.length * 0.7, Math.max(0.1, m.length - 1.6))
+      m.bell(t, m.near(notes[i ? Math.floor(m.rnd() * notes.length) : 0], 0.004), 0.32, 0.1 + 0.2 * m.rnd(), CHIME, { pan: m.rnd() * 1.6 - 0.8 })
+    }
+    m.each2((v, t) => v * Math.min(1, (m.length - t) / Math.min(0.5, m.length * 0.4)))
+  }, 40),
 
   glitch: fx('Devices', 'Glitch', 'Broken data', 0.7, (m) => {
     for (let t = 0; t < m.length; ) {
@@ -343,6 +391,12 @@ export const SFX: Record<string, Sfx> = {
     for (const c of [m.L, m.R]) for (let i = 0; i < m.n; i++) c[i] = a += (c[i] - a) * 0.06
     place(m, 0.25)
   }, 4),
+  rewind: fx('Devices', 'Rewind', 'A cassette runs back', 1.6, (m) => {
+    const d = m.length, wind = (t: number) => Math.min(1, t / 0.15, (d - t) / 0.08)
+    m.tone(0, d, (t) => (500 + 1900 * (t / d)) * (1 + 0.16 * Math.sin(t * 71) + 0.1 * Math.sin(t * 113)), (t) => 0.2 * wind(t) * (0.5 + 0.5 * Math.sin(t * 190)), { shape: triangle })
+    m.noise(0, d, 'band', (t) => 1800 + 2600 * (t / d) + 900 * Math.sin(t * 60), (t) => 0.55 * m.k * wind(t), { q: 1.6 })
+    m.noise(Math.max(0, d - 0.06), 0.06, 'band', 1300, hit(0.0005, 0.01, 1))
+  }, 6),
 
   rain: fx('Places', 'Rain', 'Steady rain with single drops', 10, (m) => {
     m.noise(0, m.length, 'high', 1800, (t) => 0.15 + 0.03 * Math.sin(t * 0.9), { wide: true })
@@ -406,6 +460,29 @@ export const SFX: Record<string, Sfx> = {
     }
     place(m)
   }, 35),
+  cicadas: fx('Places', 'Cicadas', 'A hot summer afternoon', 8, (m) => {
+    for (const [f, pan, g, slow] of [[4100, -0.7, 0.34, 0.31], [4750, 0.65, 0.28, 0.23], [5400, 0, 0.18, 0.41]])
+      m.noise(0, m.length, 'band', f, (t) => g * (0.45 + 0.55 * Math.sin(t * TAU * slow + pan * 5) ** 2) * (0.55 + 0.45 * Math.sin(t * TAU * (38 + 14 * m.k))), { q: 9, pan })
+    m.noise(0, m.length, 'low', 700, 0.03, { wide: true })
+    place(m)
+  }, 12),
+  train: fx('Places', 'Passing train', 'Wheels on the rails, near and gone again', 6, (m) => {
+    const d = m.length, near = (t: number) => hump(d, 0.45, 1.6)(t), side = (t: number) => Math.tanh((t / d - 0.45) * 4)
+    m.noise(0, d, 'low', (t) => 260 + 900 * near(t), (t) => 0.9 * near(t), { wide: true })
+    m.noise(0, d, 'band', (t) => 1500 - 280 * side(t), (t) => 0.35 * near(t) ** 1.5, { q: 1.2, pan: side })
+    for (let t = 0.1; t < d - 0.3; t += 0.62 / m.k) for (const gap of [0, 0.13]) {
+      m.noise(t + gap, 0.1, 'band', m.near(720, 0.08), hit(0.001, 0.02, 1.3 * near(t)), { q: 1.4, pan: side(t) })
+      m.tone(t + gap, 0.12, 78, hit(0.002, 0.03, 0.9 * near(t)), { pan: side(t) * 0.5 })
+    }
+  }, 22),
+  crossing: fx('Places', 'Railway crossing', 'The bell before the train comes', 6, (m) => {
+    for (let t = 0, i = 0; !i || t < m.length - 0.25; t += 0.46 / m.k, i++) m.bell(t, i % 2 ? 698 : 740, 0.13, 0.5, [1, 2.02, 2.9, 4.3], { pan: -0.15 })
+  }, 26),
+  drone: fx('Places', 'Dark drone', 'Something is wrong here', 10, (m) => {
+    for (const [f, pan] of [[55, 0], [55.4, -0.6], [82.1, 0.5], [110.7, -0.3], [116.5, 0.7]]) m.tone(0, m.length, f, (t) => 0.22 * (0.6 + 0.4 * Math.sin(t * 0.6 + f)), { shape: triangle, pan })
+    m.noise(0, m.length, 'band', (t) => 240 + 160 * m.k * Math.sin(t * 0.5), 0.35, { q: 3, wide: true })
+    place(m, 1.5)
+  }, 45),
 
   heart: fx('People and things', 'Heartbeat', 'Two beats, then a pause', 4, (m) => {
     for (let t = Math.min(0.05, m.length * 0.1); t < Math.max(0.06, m.length - 0.3); t += 0.9 / m.k) for (const [d, g] of [[0, 1], [0.24, 0.7]]) m.tone(t + d, 0.25, (x) => 42 + 45 * Math.exp(-x * 30), hit(0.006, 0.055, g))

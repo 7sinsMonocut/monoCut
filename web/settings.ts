@@ -39,7 +39,7 @@ export const SETTINGS: Setting[] = [
   { id: 'playback.step', group: 'Playback', label: 'Arrow key step', usual: 1, editor: 'step', options: pairs([[1, '1 second'], [5, '5 seconds'], [10, '10 seconds']]) },
   { id: 'export.format', group: 'Export', label: 'Usual format', usual: 'webm', editor: 'format', options: pairs([['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF'], ['wav', 'WAV, sound only']]) },
   { id: 'export.longEdge', group: 'Export', label: 'Usual size', usual: 1280, editor: 'edge', options: () => ([[854, '480p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']] as [number, string][]).filter(([n]) => n <= Math.max(maxEdge(), Number(values['export.longEdge']) || 0)) },
-  { id: 'export.framesPerSecond', group: 'Export', label: 'Usual frame rate', usual: 30, editor: 'fps', options: pairs([[24, '24'], [25, '25'], [30, '30'], [60, '60']]) },
+  { id: 'export.framesPerSecond', group: 'Export', label: 'Usual frame rate', usual: 30, editor: 'fps', options: pairs([[24, '24'], [25, '25'], [30, '30'], [48, '48'], [60, '60']]) },
   { id: 'export.megabits', group: 'Export', label: 'Usual quality', note: 'Megabits per second.', usual: 3, editor: 'mbps', options: pairs([1, 3, 6, 12, 24, 50].map((n) => [n, n + ' Mbit/s'])) },
   { id: 'performance.mode', group: 'Local models', label: 'How much of the computer to use', note: 'Automatic looks at your graphics card and memory.', usual: 'auto', tools: true, options: pairs([['auto', 'Automatic'], ['light', 'Light: small models and pictures'], ['balanced', 'Balanced'], ['full', 'Full power']]) },
   { id: 'performance.maxGraphicsMemory', group: 'Local models', label: 'Graphics memory to use, in GB', note: '0 uses all of it.', usual: 0, range: [0, 1024], tools: true },
@@ -126,20 +126,20 @@ export const onSettings = (fn: () => boolean | void) => {
   const run = () => void (fn() === false && watchers.delete(run))
   watchers.add(run)
 }
-/** Hand the values over to the editor. */
-function apply() {
+/** Hand the values over to the editor: all of them at the start, later only the changed ones, because an open project has its own. */
+function apply(before?: Map<string, Value>) {
   showEverything(setting('interface.tools') === 'all')
   const out: Record<string, unknown> = {},
     plugins: Record<string, boolean> = {}
   for (const s of SETTINGS) {
     if (s.editor?.startsWith('plugins.')) plugins[s.editor.slice(8)] = setting(s.id) as boolean
-    else if (s.editor) out[s.editor] = setting(s.id)
+    else if (s.editor && !(before && same(before.get(s.id), setting(s.id)))) out[s.editor] = setting(s.id)
   }
   emit('settings', { ...out, plugins })
   for (const run of [...watchers]) run()
 }
 async function store(next: string) {
-  const got = parse(next)
+  const got = parse(next), before = new Map(SETTINGS.map((s) => [s.id, setting(s.id)]))
   text = next
   values = got
   problem = ''
@@ -148,7 +148,7 @@ async function store(next: string) {
   } catch {
     // A full or blocked store only means that the file is the one copy.
   }
-  apply()
+  apply(before)
   if (connected) await settingsFile(next)
 }
 let queue: Promise<unknown> = Promise.resolve()

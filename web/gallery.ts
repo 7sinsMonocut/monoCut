@@ -2,9 +2,10 @@
 import { el } from './controls'
 import type { Look } from './look'
 import { shade } from './shade'
-import { EFFECTS, stackAt } from './stylize'
+import { EFFECTS, only, stackAt } from './stylize'
 import { PROPS } from './look'
 import { drawBackdrop } from './backdrop'
+import { blend } from './draw'
 
 const W = 160,
   H = 90
@@ -139,6 +140,39 @@ export function effectArt(id: string): Paint {
     }
     const out = shade().effects(around ? person() : sample(), stack, H / 100, seconds)
     if (out) ctx.drawImage(out, 0, 0)
+  }
+}
+let night: HTMLCanvasElement | undefined
+/** The same place later and from the other side. */
+function other() {
+  if (night) return night
+  night = el('canvas')
+  night.width = W
+  night.height = H
+  const c = night.getContext('2d')!
+  c.translate(W, 0)
+  c.scale(-1, 1)
+  c.drawImage(shade().effects(sample(), only('duotone', { mix: 88 }, { dark: '#0a1a3c', light: '#9fe8ff' }), H / 100, 0) ?? sample(), 0, 0)
+  return night
+}
+/** The real transition between two small pictures, there and back. */
+export function transitionArt(id: string): Paint {
+  let small: HTMLCanvasElement | undefined
+  return (ctx, seconds) => {
+    const round = (seconds - 4) / 1.7,
+      back = Math.floor(round) % 2 === 1,
+      [a, b] = back ? [other(), sample()] : [sample(), other()],
+      u = seconds === 4 ? 0.4 : Math.min(1, Math.max(0, ((round % 1) * 1.7 - 0.35) / 0.9))
+    if (!id) return ctx.drawImage(seconds === 4 || u < 0.5 ? a : b, 0, 0)
+    blend(ctx, a, b, id, u, (image, w, h, amount) => {
+      // Small and large again is blur enough here.
+      small ??= el('canvas')
+      const k = 1 + amount / 9
+      small.width = w / k
+      small.height = h / k
+      small.getContext('2d')!.drawImage(image, 0, 0, small.width, small.height)
+      return small
+    }, (image, stack) => shade().effects(image, stack, H / 100, seconds) ?? image)
   }
 }
 export function backdropArt(look: Look): Paint {

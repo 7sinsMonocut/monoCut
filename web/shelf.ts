@@ -8,7 +8,7 @@ import { shelfTab } from './extensions'
 import { shelf3d } from './shelf3d'
 import { luts, parseCube } from './fx'
 import { BACKDROPS, backdropLayer } from './backdrop'
-import { backdropArt, effectArt, finder, liveCard } from './gallery'
+import { backdropArt, effectArt, finder, liveCard, transitionArt } from './gallery'
 import { bounds } from './inspector'
 import { addEffect } from './stack'
 import { animations } from './animate'
@@ -268,29 +268,8 @@ function transitions() {
   }
   root!.append(
     heading('Transitions', 'Applied where the selected clip starts.'),
-    grid(...TRANSITIONS.map(([id, name]) => card(name, (ctx, w, h) => {
-      ctx.fillStyle = '#4a4a54'
-      ctx.fillRect(0, 0, w, h)
-      ctx.fillStyle = '#e7e7e9'
-      const kind = id.split('-')
-      if (id === 'iris') ctx.arc(w / 2, h / 2, 24, 0, 7)
-      else if (id === 'clock') {
-        ctx.moveTo(w / 2, h / 2)
-        ctx.arc(w / 2, h / 2, 90, -Math.PI / 2, 0.6)
-      } else if (id === 'blinds') for (let i = 0; i < 6; i++) ctx.rect(i * 24, 0, 11, h)
-      else if (kind[1] === 'left') ctx.rect(w / 2, 0, w / 2, h)
-      else if (kind[1] === 'right') ctx.rect(0, 0, w / 2, h)
-      else if (kind[1] === 'up') ctx.rect(0, h / 2, w, h / 2)
-      else if (kind[1] === 'down') ctx.rect(0, 0, w, h / 2)
-      else if (id) {
-        const g = ctx.createLinearGradient(0, 0, w, 0)
-        g.addColorStop(0, id === 'white' ? '#fff' : id === 'black' ? '#000' : '#4a4a54')
-        g.addColorStop(1, '#e7e7e9')
-        ctx.fillStyle = g
-        ctx.rect(0, 0, w, h)
-      } else ctx.rect(w / 2, 0, w / 2, h)
-      ctx.fill()
-    }, () => clipOnly()?.setText('trans', id)))),
+    finder(root!, 'Search transitions'),
+    grid(...TRANSITIONS.map(([id, name]) => liveCard(name, '', transitionArt(id), () => clipOnly()?.setText('trans', id)))),
     button('Use the selected clip’s transition on every cut', () => {
       const t = clipOnly()
       if (!t) return

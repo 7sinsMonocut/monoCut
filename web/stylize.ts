@@ -65,6 +65,25 @@ export const EFFECTS: Record<string, Effect> = {
     set: { power: ['Strength', 30, 0, 100], width: ['Ring size', 12, 1, 100, 0.5, '%'], speed, ...middle },
     code: `vec2 m = spot(x,y), p = plane(at)-m; float r = length(p); return pick(paper(p + p/max(r,.001)*sin((r*100./width-time*speed*.012)*6.2832)*power*.0006 + m));`,
   },
+  beat: {
+    name: 'Beat zoom', group: 'Distort', about: 'Pushes in on every beat. Set the beats a minute and where the first one is.',
+    set: { power: ['Strength', 40, 0, 200, 1, '%'], rate: ['Beats a minute', 120, 1, 1200, 0.1], first: ['First beat', 0, 0, 3600, 0.01, 's'], fade: ['Length', 60, 1, 100, 1, '%'], blur: ['Blur', 50, 0, 100, 1, '%'], ...middle },
+    code: `float u = fract((time-first)*rate/60.), k = step(first,time+.001)*pow(max(0.,1.-u/(fade*.01)),2.)*power*.0016; vec2 m = spot(x,y), p = plane(at)-m; vec4 s = vec4(0.); float j = hash(at*size);
+      for(int i=0;i<14;i++) s += pick(paper(p*(1.-k*mix(1.,.45+1.1*(float(i)+j)/14.,blur*.01))+m)); return s/14.;`,
+  },
+  shift: {
+    name: 'Shifted strips', group: 'Distort', about: 'Strips slide apart. Animate "Shift" to 0 and they snap together.',
+    set: { move: ['Shift', 12, -200, 200, 0.5, '%'], many: ['Strips', 9, 1, 80, 1], way: angle(90), wild: ['Uneven', 60, 0, 100, 1, '%'], seed: ['Variation', 0, 0, 99, 1] },
+    code: `float a = radians(way); vec2 d = vec2(cos(a),sin(a)), e = vec2(-d.y,d.x); float n = floor((dot(plane(at),d)+.5)*many); float h = mix(mod(n,2.)*2.-1., hash(vec2(n,seed+3.))*2.-1., wild*.01);
+      return pick(paper(plane(at)+e*h*move*.01));`,
+  },
+  prism: {
+    name: 'Prism', group: 'Distort', about: 'As if filmed through cut glass: the middle stays, the edges repeat in colors.',
+    set: { power: ['Strength', 45, 0, 100], parts: ['Faces', 6, 2, 16, 1], clear: ['Clear middle', 35, 0, 100, 1, '%'], colors: ['Color fringe', 50, 0, 100, 1, '%'], turn: ['Turn', 0, -3600, 3600, 1, '°'], ...middle },
+    code: `vec2 m = spot(x,y), p = plane(at)-m; float w = 6.28318/floor(parts), a = atan(p.y,p.x)+radians(turn), n = (floor(a/w)+.5)*w-radians(turn), r = length(p);
+      vec2 d = vec2(cos(n),sin(n))*power*.0045; float k = smoothstep(clear*.006,clear*.006+.22,r); vec4 c = pick(at); float f = colors*.0035;
+      vec4 q = pick(paper(p-d*(1.-f)+m)), g = pick(paper(p-d+m)), b = pick(paper(p-d*(1.+f)+m)); vec4 z = vec4(q.r,g.g,b.b,max(q.a,max(g.a,b.a))); return mix(c, max(z,c*.35), k*.85);`,
+  },
   heat: {
     name: 'Heat haze', group: 'Distort', about: 'Shimmering air over hot ground or fire.',
     set: { power: ['Strength', 30, 0, 100], grain: ['Size', 30, 1, 100], speed },
@@ -116,6 +135,18 @@ export const EFFECTS: Record<string, Effect> = {
     set: { turn: ['Strength', 14, 0, 180, 0.5, '°'], ...middle },
     code: `vec2 m = spot(x,y), p = plane(at)-m; vec4 s = vec4(0.); float j = hash(at*size); for(int i=0;i<32;i++) s += pick(paper(rot(radians(turn)*((float(i)+j)/32.-.5))*p+m)); return s/32.;`,
   },
+  ghosts: {
+    name: 'Ghost copies', group: 'Blur', about: 'Larger and fainter copies behind the picture, like a memory.',
+    set: { power: ['Strength', 42, 0, 100, 1, '%'], many: ['Copies', 4, 1, 8, 1], far: ['Distance', 7, 0, 60, 0.5, '%'], turn: ['Turn each copy', 0, -90, 90, 0.5, '°'], ...middle }, colors: { ink: ['Near color', '#ffffff'], other: ['Far color', '#7fb4ff'] },
+    code: `vec4 c = pick(at); vec2 m = spot(x,y), p = plane(at)-m; vec3 s = c.rgb; float a = c.a; for(int i=1;i<=8;i++){ float f = float(i); if(f > many) break; vec4 k = pick(paper(rot(radians(turn)*f)*p/(1.+far*.01*f)+m));
+      float w = power*.01*pow(.62,f-1.)*.75; s = 1.-(1.-s)*(1.-k.rgb*mix(ink,other,f/many)*w); a = max(a,k.a*w); } return vec4(min(s,vec3(a)),a);`,
+  },
+  fringe: {
+    name: 'Lens fringe', group: 'Blur', about: 'Colors run apart towards the edges, soft like an old lens.',
+    set: { power: ['Strength', 40, 0, 200, 1, '%'], ...middle },
+    code: `vec2 m = vec2(x,y)*.01, d = (at-m)*length(plane(at)-spot(x,y))*power*.0011; vec3 s = vec3(0.), w = vec3(0.); float a = 0., j = hash(at*size);
+      for(int i=0;i<18;i++){ float u = (float(i)+j)/18.; vec4 k = pick(at-d*(u*2.-1.)); vec3 v = max(vec3(0.),1.-abs(vec3(u*2.,u*2.-1.,u*2.-2.))); s += k.rgb*v; w += v; a = max(a,k.a); } return vec4(min(s/w,vec3(a)),a);`,
+  },
   tiltshift: {
     name: 'Tilt shift', group: 'Blur', about: 'Only a band stays sharp, so a city looks like a toy.',
     set: { power: ['Blur', 1.6, 0, 8, 0.05, '%'], place: ['Position', 55, 0, 100, 0.5, '%'], band: ['Sharp band', 25, 0, 100, 0.5, '%'], way: angle() },
@@ -134,6 +165,24 @@ export const EFFECTS: Record<string, Effect> = {
     set: { power: ['Strength', 100, 0, 300, 1, '%'], level: ['From brightness', 60, 0, 100, 1, '%'], reach: ['Length', 60, 1, 100, 1, '%'], x: ['Source X', 50, -50, 150, 0.5, '%'], y: ['Source Y', 20, -50, 150, 0.5, '%'] }, colors: { ink: ['Color', '#ffe9c0'] },
     code: `vec4 c = pick(at); vec2 d = (vec2(x,y)*.01-at)*reach*.01; vec3 s = vec3(0.); float j = hash(at*size);
       for(int i=0;i<40;i++){ float k = (float(i)+j)/40.; s += bright(at+d*k, level*.01)*(1.-k); } return lit(c, s/20.*ink*power*.012);`,
+  },
+  dream: {
+    name: 'Dream glow', group: 'Light', about: 'Bright parts bloom softly over the picture, like a memory.',
+    set: { power: ['Strength', 60, 0, 200, 1, '%'], reach: ['Size', 7, 0.5, 30, 0.1, '%'], haze: ['Soften the picture', 25, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#ffe9dc'] },
+    code: `vec4 c = pick(at); vec3 s = vec3(0.); float w = 0., j = hash(at*size)*6.2832; for(int i=0;i<64;i++){ float k = sqrt((float(i)+.5)/64.), g = exp(-k*k*2.4), q = float(i)*2.39996+j;
+      s += pick(at+vec2(cos(q),sin(q))*k*reach*unit/size).rgb*g; w += g; } s /= w; vec4 b = vec4(mix(c.rgb, min(s,vec3(c.a)), haze*.006), c.a); return lit(b, s*s*ink*power*.011);`,
+  },
+  glints: {
+    name: 'Star glints', group: 'Light', about: 'The brightest spots sparkle with small crosses of light.',
+    set: { power: ['Strength', 80, 0, 300, 1, '%'], level: ['From brightness', 82, 0, 100, 1, '%'], reach: ['Length', 9, 0.5, 60, 0.5, '%'], way: angle(45), speed }, colors: { ink: ['Color', '#fff4dc'] },
+    code: `vec4 c = pick(at); vec3 s = vec3(0.); float j = hash(at*size); for(int q=0;q<2;q++){ float a = radians(way)+float(q)*1.5708; vec2 d = vec2(cos(a),sin(a))*reach*unit/size; float w = 0.; vec3 k = vec3(0.);
+      for(int i=0;i<30;i++){ float u = (float(i)+j)/15.-1., g = exp(-abs(u)*4.5); k += bright(at+d*u, level*.01)*g; w += g; } s += k/w; }
+      float tw = .35+1.3*noise(plane(at)*5.+vec2(time*speed*.016,0.)); return lit(c, s*tw*ink*power*.022);`,
+  },
+  sweep: {
+    name: 'Light sweep', group: 'Light', about: 'A band of light runs across, for titles and logos. Animate "Place", or give it a speed.',
+    set: { power: ['Strength', 70, 0, 300, 1, '%'], place: ['Place', 50, -50, 150, 0.5, '%'], speed: ['Speed', 0, 0, 400, 1, '%'], width: ['Width', 12, 1, 100, 0.5, '%'], way: angle(20) }, colors: { ink: ['Color', '#ffffff'] },
+    code: `vec4 c = pick(at); float a = radians(way), k = dot(at-.5,vec2(cos(a),sin(a)))+.5, m = speed > 0. ? fract(time*speed*.004+place*.01)*1.8-.4 : place*.01; float d = (k-m)/(width*.01); return lit(c, ink*exp(-d*d*4.)*power*.01);`,
   },
   leak: {
     name: 'Light leak', group: 'Light', about: 'Warm light drifts over the picture, like an old camera.',
@@ -162,6 +211,13 @@ export const EFFECTS: Record<string, Effect> = {
     set: { power: ['Brightness', 120, 0, 400, 1, '%'], width: ['Line width', 0.22, 0.02, 2, 0.01, '%'], keep: ['Keep the picture', 15, 0, 100, 1, '%'], own: ['Its own colors', 40, 0, 100, 1, '%'] }, colors: { ink: ['Color', '#ff3df0'] },
     code: `vec4 c = pick(at); vec2 e = max(vec2(1.),vec2(width*unit))/size; float g = edge(at,e)+edge(at,e*2.2)*.5; vec3 own_ = c.a > 0. ? c.rgb/c.a : vec3(0.);
       own_ /= max(.2,max(own_.r,max(own_.g,own_.b))); return vec4(clamp(c.rgb*keep*.01+mix(ink,own_,own*.01)*g*power*.022,0.,1.)*max(c.a,.0), c.a);`,
+  },
+  inset: {
+    name: 'Window in its own blur', group: 'Style', about: 'The picture in a smaller frame, with itself large and blurred behind.',
+    set: { zoom: ['Window size', 78, 10, 100, 0.5, '%'], shape: ['Window shape', 1.78, 0.3, 4, 0.01], soft: ['Blur behind', 4, 0, 15, 0.1, '%'], dim: ['Darken behind', 45, 0, 100, 1, '%'], line: ['Frame', 0.35, 0, 5, 0.05, '%'] }, colors: { ink: ['Frame color', '#ffffff'] },
+    code: `float a = size.x/size.y; vec2 h = vec2(min(a,shape),min(a,shape)/shape)*.5*zoom*.01, p = plane(at), d = abs(p)-h; float e = max(d.x,d.y); if(e < 0.) return pick(paper(p/(zoom*.01)));
+      if(e < line*.01) return vec4(ink,1.); vec4 s = vec4(0.); float j = hash(at*size)*6.2832; for(int i=0;i<44;i++){ float k = sqrt((float(i)+.5)/44.), q = float(i)*2.39996+j; s += pick((at-.5)*.8+.5+vec2(cos(q),sin(q))*k*soft*unit/size); }
+      s /= 44.; s.rgb *= (1.-dim*.01)*(1.-.45*smoothstep(.06,0.,e-line*.01)); return s;`,
   },
   poster: {
     name: 'Few colors', group: 'Style', about: 'Smooth shading turns into flat steps.',
@@ -239,6 +295,17 @@ export const EFFECTS: Record<string, Effect> = {
     set: { mix, level: ['Balance', 50, 1, 99, 1, '%'] }, colors: { dark: ['Dark parts', '#1b1464'], light: ['Bright parts', '#ffd166'] },
     code: `vec4 c = pick(at); vec3 q = plain(c); float l = pow(clamp(dot(q,LUMA),0.,1.), log(.5)/log(clamp(level*.01,.01,.99))); return vec4(mix(q, mix(dark,light,l), mix_*.01)*c.a, c.a);`,
   },
+  moonlit: {
+    name: 'Moonlight', group: 'Color', about: 'Turns a day into a blue night and leaves lamps warm.',
+    set: { mix, dark: ['Darkness', 45, 0, 100, 1, '%'], keep: ['Keep warm lights', 60, 0, 100, 1, '%'] }, colors: { ink: ['Night color', '#6f93d8'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = dot(q,LUMA); vec3 n = mix(vec3(l),q,.35)*ink*1.45; n = pow(max(n,vec3(0.)),vec3(1.+dark*.012))*(1.-dark*.002);
+      float warm = smoothstep(.05,.35,q.r-q.b)*smoothstep(.45,.8,l)*keep*.01; return vec4(clamp(mix(q,mix(n,q,warm),mix_*.01),0.,1.)*c.a, c.a);`,
+  },
+  silver: {
+    name: 'Silver film', group: 'Color', about: 'Hard contrast and pale colors, like film that kept its silver.',
+    set: { mix: ['Strength', 70, 0, 100, 1, '%'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = dot(q,LUMA); vec3 z = mix(2.*q*l, 1.-2.*(1.-q)*(1.-l), smoothstep(.4,.6,l)); z = mix(vec3(dot(z,LUMA)),z,.75); return vec4(clamp(mix(q,z,mix_*.01),0.,1.)*c.a, c.a);`,
+  },
   wash: {
     name: 'Color wash', group: 'Color', about: 'Two colors of light across the picture.',
     set: { mix: ['Strength', 60, 0, 100, 1, '%'], way: angle(30), turn: ['Turning', 0, -400, 400, 1, '%'] }, colors: { ink: ['Color', '#ff3d81'], other: ['Second color', '#3d7bff'] },
@@ -266,6 +333,11 @@ export const EFFECTS: Record<string, Effect> = {
     set: { gone: ['Gone', 35, 0, 100, 0.5, '%'], grain: ['Size', 30, 2, 200], width: ['Glowing edge', 30, 0, 100] }, colors: { ink: ['Edge color', '#ff9a3d'] },
     code: `vec4 c = pick(at); float n = fbm(plane(at)*(160./grain))*.9+noise(at*size/max(1.,unit*.5))*.05, k = gone*.0112-.06; float s = smoothstep(k,k+.015,n), e = smoothstep(k+width*.0022+.001,k,n)*step(.001,width);
       return vec4(mix(c.rgb, min(ink*1.2,vec3(1.))*c.a, e), c.a)*s*step(gone,99.9);`,
+  },
+  bloom: {
+    name: 'Ink in water', group: 'Appear', about: 'Spreads from a point like a drop of ink. Animate "Shown".',
+    set: { shown: ['Shown', 55, 0, 100, 0.5, '%'], grain: ['Size', 45, 2, 200], soft: ['Soft edge', 12, 0, 100, 0.5, '%'], ...middle },
+    code: `vec2 p = plane(at)-spot(x,y); vec2 q = p*(130./grain); float r = length(p)/1.05*.62+fbm(q+fbm(q*1.7)*1.4)*.52-.1, s = soft*.004+.002; return pick(at)*(shown > 99.9 ? 1. : smoothstep(0.,s,shown*.01*(1.08+s)-r));`,
   },
   wipe: {
     name: 'Wipe', group: 'Appear', about: 'Uncovers the picture along a line. Animate "Shown".',
@@ -312,6 +384,15 @@ export function stackAt(look: Look | null | undefined, value: (name: string) => 
   }
   return steps.length ? { steps, room } : undefined
 }
+/** One effect with some settings of its own and the usual ones for the rest. */
+export const only = (id: string, own: Record<string, number>, colors: Record<string, string> = {}): Stack => ({
+  steps: [{
+    id,
+    n: Object.fromEntries(Object.entries(EFFECTS[id].set).map(([k, s]) => [inShader(k), own[k] ?? s[1]])),
+    c: Object.fromEntries(Object.entries(EFFECTS[id].colors ?? {}).map(([k, [, def]]) => [k, colors[k] ?? def])),
+  }],
+  room: 0,
+})
 export const sourceOf = (id: string) => {
   const e = EFFECTS[id]
   return `${Object.keys(e.set).map((k) => `uniform float ${inShader(k)};`).join('')}${Object.keys(e.colors ?? {}).map((k) => `uniform vec3 ${k};`).join('')}

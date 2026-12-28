@@ -152,6 +152,25 @@ export const BACKDROPS: Record<string, Backdrop> = {
     name: 'TV noise', group: 'Texture', colors: ['#0a0a0a', '#ffffff', '#ffffff'],
     code: `float f = floor(t*25.); vec2 g = floor(p*(220.)); float n = hash(g+f*1.7+seed), k = clamp((n-.5)*1.3*many+.5,0.,1.)*(.8+.2*sin(at.y*9.+t*5.)); k *= 1.-.5*smoothstep(.06,0.,abs(fract(at.y-t*.21)-.5)); return vec4(one*k,k);`,
   },
+  comets: {
+    name: 'Falling stars', group: 'Sky and weather', colors: ['#050a1c', '#e9f6ff', '#5aa2ff'], over: true,
+    code: `vec4 s = vec4(0.); vec2 w = normalize(vec2(-1.,.62)); for(int i=0;i<9;i++){ float f = float(i), rate = .16+.1*hash(vec2(f,seed)), u = t*rate+hash(vec2(f,seed+5.))*7., n = floor(u); u -= n; if(hash(vec2(f+n*3.,seed+9.)) > .6*many) continue;
+      vec2 from = vec2(hash(vec2(n,f+1.))*2.6-.7, hash(vec2(n,f+2.))*.9-.95); float near = .4+.6*hash(vec2(n,f+4.)); vec2 q = p-(from+w*u*2.1*near); float along = dot(q,w), off = abs(dot(q,vec2(-w.y,w.x))), len = .55*near;
+      float tail = along < 0. ? pow(max(0.,1.+along/len),2.) : 0.; float wide = (.0035+.006*soft)*near*(.25+tail); float k = tail*exp(-off*off/(wide*wide))+exp(-length(q)*(95.-60.*soft)/near)*1.2; k *= smoothstep(0.,.12,u)*smoothstep(1.,.65,u);
+      s.rgb += mix(two,one,clamp(tail*tail+exp(-length(q)*60.),0.,1.))*k; s.a += k; } return clamp(s,0.,1.);`,
+  },
+  thread: {
+    name: 'Red thread', group: 'Anime', colors: ['#0d0910', '#ff3b4e', '#ffb0a0'], over: true,
+    code: `vec4 s = vec4(0.); float strands = floor(1.+2.*many); for(int i=0;i<5;i++){ float f = float(i); if(f >= strands) break; float x = p.x*1.1, y = sin(x*2.1+t*.35+f*2.1+seed)*.17+sin(x*4.3-t*.5+f*1.3)*.07*(1.+.5*sin(t*.2))+(fbm(vec2(x*1.3+f*9.+seed,t*.12))-.5)*.3;
+      float slope = cos(x*2.1+t*.35+f*2.1+seed)*.39+cos(x*4.3-t*.5+f*1.3)*.33, d = abs(p.y-y)/sqrt(1.+slope*slope), w = .0032*(1.-f*.14); float twist = .72+.28*sin((x*170.+d*500.)); float k = smoothstep(w+.0016,w,d), g = exp(-d*(70.-52.*soft))*.38;
+      vec3 c = mix(one,two,.35*sin(x*3.-t*.8+f)+.2)*twist; s.rgb = mix(s.rgb,c,k)+one*g*(1.-k); s.a = max(s.a,max(k,g)); } return clamp(s,0.,1.);`,
+  },
+  flare: {
+    name: 'Sun flare', group: 'Light and color', colors: ['#120d16', '#ffd9a0', '#6f9bff'], over: true,
+    code: `vec2 l = vec2(-.52+.22*sin(t*.13),-.3+.06*sin(t*.21)); float r = length(p-l); vec3 c = one*(exp(-r*7.)*1.1+exp(-r*2.2)*.42); float a = atan(p.y-l.y,p.x-l.x); c += one*exp(-r*3.4)*.35*pow(noise(vec2(a*7.,t*.15+seed)),2.);
+      c += mix(one,two,.6)*exp(-abs(p.y-l.y)*(150.-90.*soft))*exp(-abs(p.x-l.x)*1.5)*.7; for(int i=1;i<7;i++){ float f = float(i), h = hash(vec2(f,seed+2.)); vec2 m = l*(1.-f*.48-h*.2); float e = .025+.09*h, d = length(p-m); c += mix(one,two,h)*(smoothstep(e,e*(.88-.5*soft),d)*.1+exp(-pow((d-e)*70.,2.))*.09)*many; }
+      return vec4(min(c,1.),clamp(max(c.r,max(c.g,c.b)),0.,1.));`,
+  },
   dust: {
     name: 'Floating dust', group: 'Texture', colors: ['#14110d', '#ffe9c4', '#ffffff'], over: true,
     code: fall(6, 'vec2(.06,.05)', 'vec2(5.)', `q += vec2(sin(t*.5+r.x*40.),cos(t*.4+r.y*40.))*.22; float d = length(q), e = .03+.05*r.z; float k = smoothstep(e,0.,d)*(.4+.6*sin(t*.7+r.z*60.)*.5+.3)*mix(.3,.8,z)*(.6+soft); k = clamp(k,0.,1.); hit = vec4(one*k,k);`),
