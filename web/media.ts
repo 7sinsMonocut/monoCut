@@ -1,3 +1,4 @@
+import { dress } from './characters'
 import { isModelFile } from './models'
 import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFiles } from './monitor'
 import { action } from './actions'
@@ -32,7 +33,7 @@ import {
   layerEnd,
   layerSpan,
   addFile,
-  freeLane,
+  ownLane,
   snapshot,
   rollback,
   STILL_MS,
@@ -254,6 +255,7 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
     }
     if (isModelFile(file)) {
       const layer = await addFile(layers, file, 'model', Math.round(at), crypto.randomUUID(), !place)
+      if (layer) dress(layer)
       emit('edit')
       if (layer) emit('select', { kind: 'layer', id: layer.id })
       return 'null'
@@ -305,9 +307,7 @@ function layerOp(op: string, id: string, json: string): string {
     const copy = { ...(JSON.parse(json) as Layer), id: crypto.randomUUID(), start: Number(id), link: undefined, sync: undefined, locked: false }
     restoreSound(copy)
     if (!copy.gen && !layers.library.has(copy.assetId)) return ''
-    const audio = !isVideoLane(layers, copy)
-    const busy = layers.tracks.some((t) => !t.panel && (t.lane ?? 0) === (copy.lane ?? 0) && isVideoLane(layers, t) !== audio && t.start < layerEnd(copy) && layerEnd(t) > copy.start)
-    if (busy) copy.lane = freeLane(layers, audio, copy.start, layerEnd(copy))
+    copy.lane = ownLane(layers, copy)
     layers.tracks.push(copy)
     return copy.id
   }

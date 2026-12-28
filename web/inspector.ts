@@ -6,7 +6,7 @@ import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
 import { cameraPanel, lightPanel, shape3d, solidPanel, space3d } from './inspector3d'
-import { layers, layerSpan, seen, type Layer, type Layers } from './layers'
+import { layers, layerSpan, ownLane, seen, type Layer, type Layers } from './layers'
 import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type Ease } from './look'
 import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
@@ -29,7 +29,7 @@ let shown = ''
 let syncs: (() => void)[] = []
 /** Keep a control up to date with the selected item. */
 export const sync = (fn: () => void) => syncs.push(fn)
-const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place","Channel","Equalizer","Dynamics","Mouth"]'))
+const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place","Channel","Equalizer","Dynamics","Mouth","Avatar","Face","Head and body"]'))
 const busy = (node: Element) => document.activeElement === node
 
 /** Slider, number and keyframe button for one animatable property. */
@@ -535,14 +535,16 @@ function ramps() {
 function layerPanel(t: LayerTarget) {
   const layer = () => (target() instanceof LayerTarget ? (target() as LayerTarget).layer : t.layer)
   const patch = (f: Partial<Layer>, tag = '') => (target() as LayerTarget).patch(f, tag)
+  // A typed time never hides an item behind another one of the same track.
+  const moved = (f: Partial<Layer>) => patch({ ...f, lane: ownLane(layers, { ...layer(), ...f }) })
   const item = layers.library.get(t.layer.assetId)
   const audio = item?.kind === 'audio',
     still = !!t.layer.gen || !!item?.image || item?.kind === 'model'
   section(
     'Time', [],
     line(
-      box('Start', 'Start seconds', () => layer().start / 1000, (v) => patch({ start: Math.max(0, Math.round(v * 1000)) })),
-      box('Length', 'Length seconds', () => layerSpan(layer()) / 1000, (v) => patch({ to: Math.min(item?.duration ?? 3600000, Math.max(layer().from + 100, Math.round(sourceAt(layer(), v * 1000)))) })),
+      box('Start', 'Start seconds', () => layer().start / 1000, (v) => moved({ start: Math.max(0, Math.round(v * 1000)) })),
+      box('Length', 'Length seconds', () => layerSpan(layer()) / 1000, (v) => moved({ to: Math.min(item?.duration ?? 3600000, Math.max(layer().from + 100, Math.round(sourceAt(layer(), v * 1000)))) })),
       still ? el('span') : box('In', 'In seconds', () => layer().from / 1000, (v) => patch({ from: Math.max(0, Math.min(layer().to - 100, Math.round(v * 1000))) })),
     ),
     !still && speed(() => layer().speed ?? 1, (v) => patch({ speed: Math.round(v * 1000) / 1000 }, 'speed')),

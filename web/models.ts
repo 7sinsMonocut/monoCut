@@ -3,8 +3,11 @@ import { AnimationClip, Box3, Group, Mesh, MeshStandardMaterial, Object3D, Vecto
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
+import { avatarPlugin, readAvatar, type Avatar } from './avatar'
 
 export interface Model {
+  /** A character that can be moved, instead of an object. */
+  avatar?: Avatar
   root: Object3D
   motions: AnimationClip[]
   /** Size compared to the width. */
@@ -12,11 +15,30 @@ export interface Model {
   /** The file has no colors of its own, so the material settings apply. */
   plain: boolean
 }
-export const MODEL_FILES = '.glb,.gltf,.obj,.stl'
-export const isModelFile = (f: File) => /\.(glb|gltf|obj|stl)$/i.test(f.name)
+export const MODEL_FILES = '.glb,.gltf,.obj,.stl,.vrm'
+export const isModelFile = (f: File) => /\.(glb|gltf|obj|stl|vrm)$/i.test(f.name)
+/** Only what is inside the file: a project never fetches anything by itself. */
+function closed() {
+  const loader = new GLTFLoader()
+  loader.manager.setURLModifier((url) => (/^(blob|data):/.test(url) ? url : 'data:,'))
+  return loader
+}
+async function character(file: File): Promise<Model> {
+  try {
+    const avatar = await readAvatar(file.name, async () => {
+      const loader = closed()
+      avatarPlugin(loader)
+      return (await loader.parseAsync(await file.arrayBuffer(), '')).userData.vrm
+    })
+    return { avatar, root: avatar.rigs[0].root, motions: [], size: avatar.rigs[0].size, plain: false }
+  } catch (e) {
+    throw Error('This character could not be read. Export it as VRM, for example from VRoid Studio. ' + String((e as Error)?.message ?? '').slice(0, 120))
+  }
+}
 export async function readModel(file: File): Promise<Model> {
   if (file.size > 256 * 1024 * 1024) throw Error('Choose a 3D file under 256 MB.')
   const kind = file.name.split('.').pop()!.toLowerCase()
+  if (kind === 'vrm') return character(file)
   const inner = new Group()
   let motions: AnimationClip[] = [],
     plain = false
@@ -30,10 +52,7 @@ export async function readModel(file: File): Promise<Model> {
       inner.rotation.x = -Math.PI / 2
       plain = true
     } else {
-      const loader = new GLTFLoader()
-      // Only what is inside the file: a project never fetches anything by itself.
-      loader.manager.setURLModifier((url) => (/^(blob|data):/.test(url) ? url : 'data:,'))
-      const made = await loader.parseAsync(kind === 'glb' ? await file.arrayBuffer() : await file.text(), '')
+      const made = await closed().parseAsync(kind === 'glb' ? await file.arrayBuffer() : await file.text(), '')
       inner.add(made.scene)
       motions = made.animations
     }

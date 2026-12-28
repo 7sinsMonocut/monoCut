@@ -1,3 +1,4 @@
+import { crowd } from './avatar'
 import {
   Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
   AudioBufferSource, canEncodeVideo, type Input, type InputVideoTrack,
@@ -149,6 +150,7 @@ export async function encode(
     // Panel-linked recordings start where their scene starts.
     const mixData: Layers = { ...data, tracks: tracksFor(data, scenes).map((t) => ({ ...t, panel: '' })) }
     const seq: Sequence = toSequence({ ...plan, width, height })
+    if (!sound) await crowd(mixData.tracks, (id) => data.library.get(id)?.model?.avatar)
     const pictures: Picture[] = []
     let elapsed = seq.total
     const showPrimary = primaryVisible(data) && !sound

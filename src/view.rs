@@ -45,6 +45,7 @@ pub const SHELVES: &[(&str, &str)] = &[
     ("Text", "text"),
     ("Shapes", "shape"),
     ("3D", "cube"),
+    ("Avatar", "person"),
     ("Backgrounds", "backdrop"),
     ("Effects", "effects"),
     ("Animations", "animate"),

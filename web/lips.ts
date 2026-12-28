@@ -1,5 +1,6 @@
 // Lip sync: a voice becomes keyframes for `mouthOpen` and `mouthWide`. A drawn mouth, a set of
 // pictures or an avatar shows them. Nothing leaves the computer and no model is needed.
+import { character, isPuppet } from './characters'
 import { addLayer, extra, type Context } from './actions'
 import { eachBlock } from './analyze'
 import { emit, toast } from './bus'
@@ -87,7 +88,7 @@ export function lay(old: Key[] | undefined, fresh: Key[], from: number, to: numb
   return out.filter((k, i) => !i || (k.t > out[i - 1].t && !(k.v === out[i - 1].v && k.v === out[i + 1]?.v)))
 }
 /** Listens first, then writes the keys to the layer that `find` returns. */
-async function sing(find: () => string, parts: Part[], how: Style) {
+export async function sing(find: () => string, parts: Part[], how: Style) {
   const done = await job('Listening to the voice…', async (j) => {
     const made = []
     for (const [i, part] of parts.entries()) made.push(await speak(part, how, j.signal, (d) => j.report((i + d) / parts.length)))
@@ -111,6 +112,8 @@ async function sing(find: () => string, parts: Part[], how: Style) {
         const keys = done[i][name].filter((q) => q.t >= a && q.t < b).map((q) => ({ ...q, t: own(q.t), v: Math.max(PROPS.mouthWide.min, q.v) }))
         // Closed before the first and after the last sound.
         const edge = name === 'open' ? 0 : (keys[keys.length - 1]?.v ?? 0)
+        // A voice that starts at once must not hold the mouth open in the time before it.
+        if (name === 'open' && keys[0]?.t === own(a) && a > layer.start) keys[0].t++
         if (keys[0]?.t !== own(a)) keys.unshift({ t: own(a), v: name === 'open' ? 0 : (keys[0]?.v ?? 0), e: ease })
         keys.push({ t: own(b), v: edge, e: 'hold' })
         return keys
@@ -125,12 +128,13 @@ async function sing(find: () => string, parts: Part[], how: Style) {
   return true
 }
 
-const kept = { hold: 80, strength: 100 }
-const isFace = (t: Layer) => t.gen === 'mouth' || (!t.gen && !!layers.library.get(t.assetId)?.image)
+/** Avatars move smoothly, drawn pictures in steps, unless something else was chosen. */
+const kept = { hold: 80, live: 0, strength: 100 }
+const isFace = (t: Layer) => t.gen === 'mouth' || (!t.gen && !!layers.library.get(t.assetId)?.image) || isPuppet(t)
 /** The selected picture or mouth. */
 function chosen() {
   const t = target()
-  return t instanceof LayerTarget && isFace(t.layer) ? t.layer : undefined
+  return t instanceof LayerTarget && isFace(t.layer) ? t.layer : character()?.layer
 }
 async function dialog(_: Context, files: Map<string, File>) {
   const list = await voices(files)
@@ -140,19 +144,20 @@ async function dialog(_: Context, files: Map<string, File>) {
   const face = chosen(),
     // A face speaks with the voice below it, unless a sound was selected.
     near = list.find((v) => v.id === on.id) ?? list.find((v) => v.parts.length === 1 && face && v.parts[0].start < layerEnd(face) && v.parts[0].start + spanOf(v.parts[0]) > face.start) ?? list[0]
+  const pace = face && isPuppet(face) ? 'live' : 'hold'
   let voice = near.id,
-    way = face && (face.gen === 'mouth' || hasPoses(face.look)) ? 'same' : 'mouth',
+    way = face && (face.gen === 'mouth' || isPuppet(face) || hasPoses(face.look)) ? 'same' : 'mouth',
     go = false
   await sheet('Lip sync', (body, close) => {
     const show = () => {
       body.replaceChildren(
         el('p', way === 'same' ? 'The mouth of the selected layer follows the voice. The result is keyframes, which you can still change.' : face ? 'A mouth is drawn on the selected picture and follows it. Drag it to its place and give it the skin color, so it covers the old mouth.' : 'A drawn mouth is added. To let a picture speak, select its layer first.'),
         select('Voice', voice, list.map((v): [string, string] => [v.id, v.name]), (v) => (voice = v)),
-        ...(face && !hasPoses(face.look) && face.gen !== 'mouth'
+        ...(face && way !== 'same'
           ? [select('How it speaks', way, [['mouth', 'With a drawn mouth'], ['poses', 'By changing between pictures']], (v) => ((way = v), show()))]
           : []),
         ...(way === 'poses' ? [el('p', 'Choose the pictures with other mouths, all of the same size. Names such as "a.png", "o.png", "talk.png" or "blink.png" are put in the right place.')] : []),
-        select('Movement', String(kept.hold), [['80', 'Like anime: 12 shapes per second'], ['120', 'Fewer shapes: 8 per second'], ['40', 'Lively: 24 shapes per second'], ...(way === 'poses' || hasPoses(face?.look) ? [] : [['0', 'Smooth'] as [string, string]])], (v) => (kept.hold = Number(v))),
+        select('Movement', String(kept[pace]), [['80', 'Like anime: 12 shapes per second'], ['120', 'Fewer shapes: 8 per second'], ['40', 'Lively: 24 shapes per second'], ...(way === 'poses' || hasPoses(face?.look) ? [] : [['0', 'Smooth'] as [string, string]])], (v) => (kept[pace] = Number(v))),
         slide('How far it opens', kept.strength, 20, 200, 5, (v) => (kept.strength = v), '%'),
         el('small', 'Music under the voice confuses it. Use "Separate voice and instruments" first.'),
         button(way === 'poses' ? 'Choose the pictures' : 'Make it speak', () => ((go = true), close()), true),
@@ -170,7 +175,7 @@ async function dialog(_: Context, files: Map<string, File>) {
     addLayer({ ...structuredClone(MOUTH), name: 'Mouth', ...(face ? { width: 10, look: { ...MOUTH.look, s: { parent: face.id } } } : {}) }, start, Math.max(200, Math.round(end - start)))
     return layers.tracks[layers.tracks.length - 1].id
   }
-  if (await sing(mouth, parts, { hold: way === 'poses' ? kept.hold || 80 : kept.hold, strength: kept.strength / 100 })) toast('It speaks now')
+  if (await sing(mouth, parts, { hold: way === 'poses' ? kept.hold || 80 : kept[pace], strength: kept.strength / 100 })) toast('It speaks now')
 }
 extra.lips = dialog
 export const MOUTH: Partial<Layer> & { look: Look } = { gen: 'mouth', width: 22, look: { v: { ratio: 70, strokeW: 3 } } }
@@ -258,7 +263,7 @@ function slots(t: LayerTarget) {
 }
 /** The "Talking" part of the settings, for pictures and drawn mouths. */
 export function facePanel(t: LayerTarget) {
-  if (!isFace(t.layer)) return
+  if (!isFace(t.layer) || isPuppet(t.layer)) return
   const drawn = t.layer.gen === 'mouth',
     alive: SectionPart[] = [line(flag('Blink by itself', 'lively')), prop('blink'), prop('hop', 'Hop while talking'), prop('breath', 'Breathing')]
   section(

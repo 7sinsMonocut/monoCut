@@ -27,6 +27,10 @@
 | `web/workshop.ts`, `web/shelf3d.ts`, `web/inspector3d.ts` | Free view, handles and keys, the 3D library and the 3D settings |
 | `src/warp.rs`, `web/warp.ts`, `web/shapes.ts` | Speed ramps. Both languages compute the same lengths; the unit tests share their numbers |
 | `web/slow.ts`, `web/bake.ts`, `companion/smooth.py` | Speed window, reverse and slow motion. `bake.ts` writes a changed copy of a video, `smooth.py` runs RIFE |
+| `web/puppet.ts` | Controls every avatar shares (head, eyes, moods, arms), what it does by itself, and `GESTURES`: one entry is one card and one key while live |
+| `web/avatar.ts`, `web/characters.ts` | VRM characters posed from those controls with swinging hair, and their tab and settings |
+| `web/live.ts`, `web/webcam.ts`, `web/mimic.ts` | Live control. One entry in `SOURCES` gives settings for each moment; `live.ts` turns them into keyframes. `mimic.ts` is the plain maths from a tracked face |
+| `web/packs.ts` | Extra parts for the browser: fixed address, size and checksum, downloaded only after a yes |
 | `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |

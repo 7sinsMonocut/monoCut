@@ -1,6 +1,7 @@
 // The 3D part of the right-hand panel: depth and turn for anything, and the settings of solids,
 // cameras and lights.
 import { emit } from './bus'
+import { avatarPanel, isPuppet } from './characters'
 import { el } from './controls'
 import { family, offered } from './fonts'
 import { colored, flag, fonts, group, line, pickOne, press, prop, section, style, sync, tick } from './inspector'
@@ -49,7 +50,9 @@ function words() {
 export function solidPanel(t: LayerTarget) {
   const model = isModel(layers, t.layer),
     mesh = t.text('mesh', 'cube'),
-    flat = ['plane', 'floor'].includes(mesh)
+    flat = ['plane', 'floor'].includes(mesh),
+    alive = isPuppet(t.layer)
+  if (alive) avatarPanel(t)
   section('Turn in 3D', group('space'), depth(), ...angles())
   if (!model)
     section(
@@ -58,7 +61,7 @@ export function solidPanel(t: LayerTarget) {
       ...(mesh === 'text' ? [words(), pickOne('Font', [...fonts(), ...offered()], () => target().text('face', 'sans-serif'), (v) => void family(v).then((f) => target().setText('face', f)))] : []),
       prop('ratio', 'Height', [1, 300]), !flat && prop('deep', 'Thickness', [1, 300]), ['cube', 'star', 'heart', 'text'].includes(mesh) && prop('bevel'),
     )
-  if (mesh !== 'floor' || model) {
+  if ((mesh !== 'floor' || model) && !alive) {
     const plain = !model || !!layers.library.get(t.layer.assetId)?.model?.plain || !!t.text('finish')
     section(
       'Material', ['fill', 'tex', 'finish', ...group('material')],
@@ -69,7 +72,7 @@ export function solidPanel(t: LayerTarget) {
       plain && t.text('finish') !== 'flat' && prop('shine', 'Own light', [0, 200]),
     )
   }
-  section('Copies', group('copies'), prop('copies', 'Copies', [1, 50]), prop('copyX', 'Step sideways', [-100, 100]), prop('copyY', 'Step down', [-100, 100]), prop('copyZ', 'Step into depth', [-100, 100]), prop('copyTurn', 'Turn each copy', [-90, 90]))
+  if (!alive) section('Copies', group('copies'), prop('copies', 'Copies', [1, 50]), prop('copyX', 'Step sideways', [-100, 100]), prop('copyY', 'Step down', [-100, 100]), prop('copyZ', 'Step into depth', [-100, 100]), prop('copyTurn', 'Turn each copy', [-90, 90]))
   section('Layering', ['blend', 'parent'], style('Blend', 'blend', [['normal', 'Normal'], ['lighter', 'Add']], 'normal'), pickOne('Follow layer', [['', 'None'], ...others(t.id)], () => target().text('parent'), (v) => target().setText('parent', v)))
 }
 export function cameraPanel(t: LayerTarget) {

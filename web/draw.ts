@@ -11,6 +11,7 @@ import { Matrix4, Vector3 } from 'three'
 import { Space, space, type Item, type Lamp } from './scene'
 import { drawBackdrop } from './backdrop'
 import { moveAt, type Pose } from './moves'
+import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
 import { stackAt, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
@@ -511,7 +512,7 @@ export class Renderer {
       const get = reader(t.look, at),
         model = data.library.get(t.assetId)?.model
       return {
-        ...this.thing(t.id, t.look, at, alpha), place, model, image: data.library.get(text(t.look, 'tex'))?.image, wide: ((ratio * t.width * get('scale')) / 100) * Math.max(0.001, Math.abs(move?.h ?? 1)),
+        ...this.thing(t.id, t.look, at, alpha), place, model, ...(model?.avatar ? { time: ms, body: (before: number) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seedOf(t.id)) } : {}), image: data.library.get(text(t.look, 'tex'))?.image, wide: ((ratio * t.width * get('scale')) / 100) * Math.max(0.001, Math.abs(move?.h ?? 1)),
         solid: model ? undefined : {
           mesh: text(t.look, 'mesh', 'cube'), tall: get('ratio') / 100, deep: get('deep') / 100, bevel: get('bevel'), words: text(t.look, 'words', 'Text'), font: text(t.look, 'face'),
         },

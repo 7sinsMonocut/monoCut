@@ -357,8 +357,8 @@ fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
         .ok()?
         .is_some();
     let chord = crate::keys::chord(&e.key(), e.ctrl_key() || e.meta_key(), e.alt_key(), e.shift_key());
-    if typing && !covered && kind == "number" {
-        // A number field has nothing of its own worth undoing, so this takes back the edit.
+    if typing && !covered && (kind == "number" || tag == "SELECT") {
+        // A number field or a menu has nothing of its own worth undoing, so this takes back the edit.
         let id = KEYS.with(|k| k.borrow().command(&chord)).filter(|id| matches!(*id, "undo" | "redo"))?;
         element.dyn_into::<HtmlElement>().ok()?.blur().ok()?;
         return Some(message(id));

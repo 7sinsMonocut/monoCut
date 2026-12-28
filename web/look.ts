@@ -4,6 +4,7 @@
 import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
 import { moveProps, moveStrings } from './moves'
+import { puppetProps } from './puppet'
 import { sfxProps, sfxStrings } from './sfx'
 import { styleProps, styleStrings } from './stylize'
 import { VISUALS } from './visualize'
@@ -187,6 +188,7 @@ export const PROPS: Record<string, Prop> = {
   sceneSeed: prop('scene', 'Variation', 0, 0, 999, 1),
   ...moveProps(),
   ...sfxProps(),
+  ...puppetProps(),
   ...styleProps(),
   ...nodeProps(),
 }

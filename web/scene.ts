@@ -10,6 +10,8 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Model } from './models'
+import { MOST, type Rig } from './avatar'
+import type { Body } from './puppet'
 import { solid, solidKey, solidScale, type Solid } from './solids'
 import type { View } from './space'
 
@@ -25,6 +27,8 @@ export interface Item {
   tall: number
   solid?: Solid
   model?: Model
+  /** How a character stands, so many ms before now. */
+  body?: (before: number) => Body
   /** Own time in ms, for animations inside a model. */
   time: number
   color: string
@@ -52,6 +56,7 @@ interface Kept {
   texture?: Texture
   image?: unknown
   mixer?: AnimationMixer
+  rig?: Rig
   used: number
   own: boolean
 }
@@ -136,7 +141,7 @@ export class Space {
   }
   private keep(i: Item): Kept {
     const own = !i.model
-    const key = i.picture ? 'picture' + i.lit : JSON.stringify([i.solid ? solidKey(i.solid) : i.model!.size, i.finish, i.copies.count, i.model?.plain])
+    const key = i.picture ? 'picture' + i.lit : JSON.stringify([i.solid ? solidKey(i.solid) : i.model!.size, i.finish, i.copies.count, i.model?.plain, !!i.model?.avatar])
     let k = this.kept.get(i.id)
     if (k && k.key !== key) {
       this.free(k)
@@ -169,7 +174,7 @@ export class Space {
           root.add(m)
         }
         if (i.solid.mesh === 'plane') material.side = DoubleSide
-      } else {
+      } else if (!i.model!.avatar) {
         for (let n = 0; n < i.copies.count; n++) {
           const copy = clone(i.model!.root)
           root.add(copy)
@@ -190,8 +195,27 @@ export class Space {
     k.used = ++this.tick
     return k
   }
-  private put(i: Item, order: number) {
+  /** Called when a character that was still loading can be drawn. */
+  static later = () => {}
+  private act(i: Item, k: Kept, shown: Set<string>) {
+    const avatar = i.model!.avatar!,
+      rig = avatar.take(i.id, shown)
+    if (!rig) {
+      if (avatar.rigs.length < MOST) avatar.grow(avatar.rigs.length + 1).then(Space.later, () => {})
+      return
+    }
+    if (k.rig !== rig) {
+      k.rig = rig
+      k.root.clear()
+      k.meshes.length = 0
+      rig.root.traverse((o) => void ((o as Mesh).isMesh && k.meshes.push(o as Mesh)))
+    }
+    k.root.add(rig.root)
+    if (i.body) rig.pose(i.body, i.time)
+  }
+  private put(i: Item, order: number, shown: Set<string>) {
     const k = this.keep(i)
+    if (i.model?.avatar) this.act(i, k, shown)
     k.root.matrix.copy(i.place)
     k.root.matrixWorldNeedsUpdate = true
     const scale = i.picture ? [i.wide, i.wide * i.tall, 1] : i.solid ? solidScale(i.solid).map((s) => s * i.wide) : [i.wide, i.wide, i.wide]
@@ -227,7 +251,7 @@ export class Space {
       }
     }
     k.mixer?.setTime(i.time / 1000)
-    const mine = !!i.solid || !!i.model?.plain || !!i.finish
+    const mine = !!i.solid || !!i.model?.plain || (!!i.finish && !i.model?.avatar)
     for (const mesh of k.meshes) {
       const casts = i.picture ? i.lit : i.solid?.mesh !== 'floor' && i.finish !== 'flat'
       mesh.castShadow = casts
@@ -322,14 +346,14 @@ export class Space {
     const size = this.gl.getSize(new Vector2())
     if (size.x !== W || size.y !== H) this.gl.setSize(W, H, false)
     for (const k of this.kept.values()) k.root.removeFromParent()
-    items.forEach((i, n) => this.put(i, n))
+    const shown = new Set(items.map((i) => i.id))
+    items.forEach((i, n) => this.put(i, n, shown))
     this.light(lamps)
     this.scene.fog = view.haze > 0 ? new Fog(view.hazeColor, view.focus * 0.6, view.focus * (0.6 + 12 / (0.2 + view.haze / 12))) : null
     this.helpers.removeFromParent()
     if (guides) this.guide(guides)
     this.shoot(view, W, H, view.aperture > 0 && !guides ? Math.max(1, fine) : 1)
     if (this.kept.size > LIMIT + items.length) {
-      const shown = new Set(items.map((i) => i.id))
       for (const [id, k] of [...this.kept].sort((a, b) => a[1].used - b[1].used).slice(0, this.kept.size - LIMIT)) if (!shown.has(id)) (this.free(k), this.kept.delete(id))
     }
     return this.gl.domElement

@@ -10,6 +10,7 @@ import { backdropArt, effectArt, finder, liveCard } from './gallery'
 import { bounds } from './inspector'
 import { addEffect } from './stack'
 import { animations } from './animate'
+import { avatarTab } from './characters'
 import { STYLES, styleCard } from './titles'
 import { ownPresets, presetTools } from './presets'
 import { hear as listen, quiet, soundCards } from './soundfx'
@@ -378,7 +379,7 @@ function tools() {
     }),
   )
 }
-const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Backgrounds: backgrounds, Effects: effects, Animations: () => animations(root!), Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
+const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Avatar: () => avatarTab(root!), Backgrounds: backgrounds, Effects: effects, Animations: () => animations(root!), Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
   const now = document.querySelector<HTMLElement>('#shelf')
   if (!now || !TABS[tab]) {

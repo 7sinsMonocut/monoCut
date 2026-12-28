@@ -5,6 +5,7 @@ import { emit } from './bus'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { isAudible, isVisible, layerEnd, layers, layerTrackId, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
+import { Space } from './scene'
 import { WINDOW } from './visualize'
 import { text, value, type Look } from './look'
 import { rateAt, sourceAt as itemTime } from './warp'
@@ -396,6 +397,7 @@ function compose() {
   for (const hook of hooks) hook(ctx)
 }
 /** Compose on the next animation frame once the needed pictures are decoded. */
+Space.later = () => draw()
 export function draw() {
   if (playing || wanted) return
   if (showsSound(layers)) void hear()

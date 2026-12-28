@@ -178,6 +178,21 @@ What you hear in the preview is what the export contains.
 
 The result is keyframes for **Mouth open** and **Round or spread**, which you can change like any others. Doing it again for another line of the voice leaves the rest alone. Separate the voice from music first.
 
+## Avatars
+
+The **Avatar** tab brings a VTuber character into the timeline as a normal layer. **Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.
+
+- **Framing** — **Whole body**, **Upper body** or **Face** in the settings. Position, size, rotation, camera, lights, masks and effects work as on other layers.
+- **Gestures and moods** — Click a card to wave, nod, think, bow or be happy at the playhead. They are keyframes on top of what the character does already.
+- **By hand** — Head, eyes, brows, mouth, body, arms and fists each have a setting with keyframes. Left and right are meant as seen in the picture.
+- **With a voice** — **With a voice on the timeline** is lip sync for the whole character.
+- **Live** — **Live, with mouse or webcam** plays the timeline while the character follows you. Number keys set moods and letter keys play gestures. With **Record my voice as well** your voice becomes a sound layer and the mouth is matched to it afterwards. One undo removes the whole take. A second take over the same time replaces only what it controls.
+- **By itself** — Breathing, blinking and small glances need no keyframes. Hair and clothes swing with every movement.
+
+The webcam needs an extra part, downloaded once (14 MB) when you first choose it. It runs on your computer, and no picture is stored or sent. Look straight ahead when you press **Start**, and press **C** later to set that again. The character is your mirror.
+
+Up to eight copies of one character can be seen at the same time.
+
 ## Captions
 
 Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.

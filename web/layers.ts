@@ -182,6 +182,14 @@ export function freeLane(data: Layers, audio: boolean, from: number, to: number)
       return lane
   return 0
 }
+/** The lane of an item, or the first free one when something else is there at that time. */
+export function ownLane(data: Layers, item: Layer) {
+  const audio = !isVideoLane(data, item), lane = item.lane ?? 0
+  const busy = data.tracks.some((t) => t.id !== item.id && !t.panel && (t.lane ?? 0) === lane && isVideoLane(data, t) !== audio && t.start < layerEnd(item) && layerEnd(t) > item.start)
+  if (!busy) return lane
+  // Not where it is itself, only where the others are not.
+  return freeLane({ ...data, tracks: data.tracks.filter((t) => t.id !== item.id) }, audio, item.start, layerEnd(item))
+}
 export async function addFile(
   data: Layers,
   file: File,

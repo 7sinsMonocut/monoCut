@@ -6,6 +6,7 @@ import { Quaternion, Vector3 } from 'three'
 import { drawOrder, findClip } from './draw'
 import { addFile, layerEnd, layers, primaryVisible, type Layer } from './layers'
 import { SOLIDS, type Key, type Look } from './look'
+import { dress } from './characters'
 import { isModelFile, MODEL_FILES } from './models'
 import { monitorTime, sequence } from './monitor'
 import { space, type Item } from './scene'
@@ -159,6 +160,7 @@ extra.spread = () => {
 export async function addModels(files: File[]) {
   for (const f of files.filter(isModelFile)) {
     const layer = await addFile(layers, f, 'model', at())
+    if (layer) dress(layer)
     emit('edit')
     if (layer) emit('select', { kind: 'layer', id: layer.id })
   }
