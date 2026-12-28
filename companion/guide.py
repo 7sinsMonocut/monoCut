@@ -4,6 +4,8 @@ Used for soft remakes; other styles get the singer alone. The song model stays c
 the separated voice, the chords without their bright part, a deep bass on the chord roots and a slow beat on the song's own pulse.
 Runs inside the environment of the song model.
 """
+from pathlib import Path
+
 import soundfile
 import torch
 from torchaudio.functional import highpass_biquad, lowpass_biquad
@@ -147,6 +149,12 @@ def guide(want, decode, weights):
         return torch.from_numpy(soundfile.read("part.wav", dtype="float32", always_2d=True)[0].T)
 
     sound = read("original.wav")
+    singer = None
+    if Path("stems/voice.flac").is_file():
+        # Already separated by a better model. What is left without the singer still has to be split into its instruments.
+        singer, sound = (read(f"stems/{name}.flac") for name in ("voice", "backing"))
+        n = min(singer.shape[1], sound.shape[1])
+        singer, sound = singer[:, :n], sound[:, :n]
     parts = want["parts"] or [{"start": 0, "end": sound.shape[1] / RATE, "voice": True, "low": False, "band": True}]
     known, out = {}, []
     if want["instrumental"]:
@@ -159,7 +167,13 @@ def guide(want, decode, weights):
             before = min(a, RATE)
             if b - a < RATE:
                 raise ValueError("A part lies outside the song.")
-            t = {k: v[:, before:before + b - a] for k, v in split(sound[:, a - before:b + RATE], weights).items()}
+            if singer is not None and not want["soft"]:
+                t = {"vocals": singer[:, a:b]}
+            else:
+                t = {k: v[:, before:before + b - a] for k, v in split(sound[:, a - before:b + RATE], weights).items()}
+            if singer is not None and want["soft"]:
+                # What still sounds like a voice there is an instrument.
+                t.update(other=t["other"] + t["vocals"], vocals=singer[:, a:b])
             if not want["soft"]:
                 # Other styles get the singer as recorded, and invent everything else.
                 known[here] = {"voice": t["vocals"]}

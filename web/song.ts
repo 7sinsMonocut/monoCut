@@ -9,6 +9,7 @@ import { addFile, layers, openInput } from './layers'
 import { hear } from './hear'
 import { separate } from './cutout'
 import { openExtensions, ready } from './extensions'
+import { openImages } from './images'
 import { connected } from './local'
 import { cutOut, DEPTH, LAYOUTS, layer, revealKeys, wander } from './layouts'
 import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, wordTimes, type Line } from './lyrics'
@@ -267,10 +268,13 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   if (!state.song) return
   const art = el('div', '', 'line')
   art.append(picker(state.art ? 'Change the picture' : '2. Choose a picture or video', 'image/*,video/*', ([f]) => f && ((state.art = f), show())), el('span', state.art?.name ?? 'Or leave it out for a plain dark background'))
+  const paint = (label: string, set: (f: File) => void) => connected && art.append(button(label, act(() => openImages(new Map(), (f) => (set(f), show())))))
+  paint('Make one with AI', (f) => (state.art = f))
   if (state.art?.type.startsWith('image/')) {
     art.append(tick('Character and background apart', state.cut, (v) => ((state.cut = v), show())))
     if (state.cut) {
       art.append(picker(state.back ? 'Change what is behind' : 'Put something else behind', 'image/*,video/*', ([f]) => f && ((state.back = f), show())), el('span', state.back?.name ?? 'The background is painted in where the character was'))
+      paint('Make a background with AI', (f) => (state.back = f))
       if (state.back) art.append(button('Use the original background', () => ((state.back = undefined), show())))
       if (connected && remover === undefined) void ready('cutout').then((l) => ((remover = !!l.length), remover || show()), () => {})
       if (!connected) art.append(el('span', 'Needs a picture that is already cut out, or Local Tools to do it.'))

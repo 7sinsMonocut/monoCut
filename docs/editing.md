@@ -58,6 +58,8 @@ Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse,
 
 **Tools → Remove the background** finds the character or subject with a model on your own computer. In a picture it becomes a layer of its own and the background is painted in behind it. In a video a mask follows it, and you can tighten, soften or turn around that mask under **Background**. This needs [Local Tools](../companion/README.md#extensions).
 
+**Tools → Make a picture** paints from your words with a model on your computer. It can also change a picture you have, or the frame at the playhead: *make it night, with rain*. Put the result on the main track, on a layer, or save it.
+
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 
 **Move with the music** turns the bass of your song into keyframes for the selected clip, layer or text: size, position and 3D glasses colors. Change or delete the keyframes like any others.
@@ -68,7 +70,7 @@ Select a clip and click a transition. It plays where that clip meets the one bef
 
 ## Sound
 
-Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, room, tape warmth, tape wobble and vinyl crackle. **Sound preset** sets them together: nightcore, slowed, lofi tape, old radio or concert hall. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip.
+Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, room, tape warmth, tape wobble and vinyl crackle. **Sound preset** sets them together: nightcore, slowed, lofi tape, old radio or concert hall. **Lower music under speech** writes the dips as keyframes you can edit. **Match loudness** aims for −14 LUFS without clipping. **Mark the beats** puts markers on the beat so that cuts snap to it. **Remove silent parts** cuts pauses out of the selected clip. **Separate voice and instruments** puts the voice, the instruments, or drums, bass and the rest on tracks of their own, in the place of the original. This needs [Local Tools](../companion/README.md#extensions).
 
 ## Captions
 

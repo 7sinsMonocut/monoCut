@@ -11,6 +11,10 @@ export interface Extension {
   id: string; kind: string; name: string; version?: string; by?: string; license: string; about?: string; link?: string
   needs: { graphics?: number; memory?: number; processor?: boolean }
   own: boolean; /** Uses files from elsewhere on this computer, so there is nothing to remove. */ kept: boolean; noSale: boolean; size: number; installed: boolean; fits: 'good' | 'slow' | 'no'; why: string; busy: string[]
+  /** What a separation model hears. */
+  parts?: string[] | null
+  /** This picture model can change a picture. */
+  change?: boolean
 }
 export interface State {
   machine: { cores: number; system: string; memory: number | null; memoryFree: number | null; cards: { name: string; total: number; free: number }[]; disk: number; power: 'light' | 'balanced' | 'full' }

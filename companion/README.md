@@ -9,7 +9,7 @@ The server binds only to 127.0.0.1. It keeps the same port from start to start, 
 - Install Python 3.11 or newer and put FFmpeg and ffprobe on PATH. Use an FFmpeg build with Flite for English speech synthesis. Native rendering requires libx264.
 - OCR uses Tesseract. Install language packs separately. Use `eng`, `jpn` or another installed Tesseract code.
 - For local speech, install `faster-whisper==1.2.1` in the Python environment used to start the app. Set `MONOCUT_WHISPER` to a local CTranslate2 Whisper model directory or populate the faster-whisper small cache first. For example, provision the model once using `python3 -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"`. This step downloads roughly 0.5 GB. The editor itself loads only cached files. CPU inference uses INT8 and up to four threads.
-- Stereo mid/side splitting uses FFmpeg. Neural stems require a separate Demucs install and `MONOCUT_STEMS` pointing to a local Demucs repository with htdemucs weights and configuration. It can require several GB of memory.
+- Studio's stereo mid/side splitting uses FFmpeg. For clean voices install a separation model under [Extensions](#extensions). Studio can still use your own Demucs install through `MONOCUT_STEMS`.
 
 ## Extensions
 
@@ -17,12 +17,12 @@ Open **Extensions** on the left to install, choose and remove models. monoCut lo
 
 | For | Models |
 | --- | --- |
-| Separating voice and instruments | BS PolarFormer, Mel-Band RoFormer, Hybrid Demucs |
+| Separating voice and instruments | BS PolarFormer, BS RoFormer with four parts, Mel-Band RoFormer, Hybrid Demucs |
 | Removing backgrounds | ToonOut for drawings, BiRefNet, BiRefNet lite |
 | Pictures | FLUX.2 klein 4B, Z-Anime, Animagine XL 4 |
 | Songs, voices, larger pictures | ACE-Step, Qwen3-TTS, MangaJaNai, Real-ESRGAN |
 
-The details of each model show its maker, licence, size and needs. Separating sound and making pictures work through Local Tools already, but the editor has no window for them yet.
+The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Make a picture* and *Song maker*.
 
 - One model works at a time. Each job is a program of its own, so its model leaves the memory when the job ends or is cancelled.
 - A job is stopped before the computer runs out of memory. **Settings → Local models** changes how much of the computer may be used.
@@ -50,7 +50,7 @@ Writes songs and remakes existing ones. Open **Tools → Song maker** and choose
 - Measured on an RTX 3060 with 12 GB: a three-minute song took 111 seconds and 9.1 GB of graphics memory. A four-minute remake took 39 seconds and 8 GB. Making a one-minute song used 8.4 GB of normal memory.
 - The built-in writer is small. Its lyrics are usable drafts, and a large AI writes better ones.
 - Every take is listened to, which times its lyrics and shows how many of the words are clear. Remakes vary, so make two or more. In a test with a shouted rock song, keeping 90 % of the melody left 36 to 43 of 47 words clear, and 70 % only 17 to 21.
-- A lofi remake follows a guide made on your computer: the separated singer (Hybrid Demucs, about 320 MB), softened chords, a deep bass and a slow beat. In tests with two songs it kept 93 to 98 % of the melody. Other styles hear only the singer, keep less of the melody and vary more.
+- A lofi remake follows a guide made on your computer: the separated singer (with the model chosen under Extensions, or Hybrid Demucs, about 320 MB), softened chords, a deep bass and a slow beat. In tests with two songs it kept 93 to 98 % of the melody. Other styles hear only the singer, keep less of the melody and vary more.
 - Listening makes mistakes, most of all with shouted vocals. Check the words before a remake.
 
 Local Tools stops a job when less than 8 % of the computer's memory is left (Linux only). Job files are kept in `~/.monocut/work` and removed when the job ends.

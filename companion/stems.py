@@ -151,7 +151,7 @@ def separate():
         parts["backing"] = mix - parts["voice"]
     tell("Saving")
     for name, sound in parts.items():
-        soundfile.write(Path(want["folder"]) / (name + ".flac"), sound.clamp(-1, 1).T.numpy(), RATE, subtype="PCM_24")
+        soundfile.write(Path(want["folder"]) / (name + ".flac"), sound.clamp(-1, 1).T.numpy(), RATE, subtype="PCM_16")
 
 
 if __name__ == "__main__":

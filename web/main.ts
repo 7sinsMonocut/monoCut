@@ -9,6 +9,8 @@ import './settings'
 import './extensions'
 import './react'
 import './cutout'
+import './stems'
+import './images'
 import { media } from './media'
 import init from '../pkg/monocut'
 

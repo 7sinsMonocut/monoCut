@@ -447,3 +447,11 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .sheet .problem { border-left-color:var(--bad) }
 .sheet .warning, .ext-list .warning { border-left-color:var(--marker) }
 .beat { margin:0; padding:8px 12px; border-bottom:1px solid var(--line) }
+
+/* Pictures */
+.chips { gap:6px }
+.chips button { min-height:26px; padding:0 11px; border-radius:13px; font-size:12.5px }
+.sheet .from { height:64px; border-radius:6px }
+.made { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:14px; margin-top:16px }
+.made figure { margin:0 }
+.made img { display:block; width:100%; border-radius:8px }

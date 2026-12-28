@@ -1,5 +1,4 @@
 // Remove the background of a picture or video with a model on this computer, through Local Tools.
-import { BlobReader, BlobWriter, ZipReader } from '@zip.js/zip.js'
 import { extra, type Context } from './actions'
 import { emit, toast } from './bus'
 import { button, check, el, select } from './controls'
@@ -9,15 +8,8 @@ import { addFile, freeLane, isImage, layerEnd, layers, layerSpan, STILL_MS, type
 import { connected, local } from './local'
 import { sequence } from './monitor'
 import { ClipTarget, LayerTarget, target } from './target'
+import { unzip } from './unzip'
 
-/** The files of a finished job by name. */
-export async function unzip(blob: Blob) {
-  const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false }),
-    out = new Map<string, Blob>()
-  for (const e of await reader.getEntries()) if (!e.directory) out.set(e.filename, await e.getData(new BlobWriter()))
-  await reader.close()
-  return out
-}
 const named = (blob: Blob, name: string, type: string) => new File([blob], name, { type })
 /** The subject on its own, and the background with the subject painted over. */
 export async function separate(picture: File, model: string, j: Job) {

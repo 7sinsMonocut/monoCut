@@ -40,6 +40,8 @@ Choose a layout, a sound and the frame shape, then build.
 
 **Move with the beat** turns the bass of the song into keyframes for size and position. It works with **Full picture**, **Cover card** and the nightcore layout.
 
+**Make one with AI** paints the picture, or only what is behind the character, from your words.
+
 **Speed** changes how much faster or slower the song plays. The glow color comes from the picture.
 
 Everything lands on the timeline as normal layers. Select *Sound picture*, *3D glasses colors* or *Lyric bar* to change or remove it.

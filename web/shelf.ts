@@ -408,6 +408,7 @@ function audio() {
   }
   root!.append(
     heading('Make it sit right'),
+    button('Separate voice and instruments', () => emit('cmd', 'stems')),
     button('Lower music under speech', () => emit('cmd', 'duck')),
     button('Mark the beats', () => emit('cmd', 'beats')),
     button('Match loudness', () => emit('cmd', 'loudness')),
@@ -418,8 +419,10 @@ function tools() {
   const list: [string, string, string][] = [
     ['song', 'Music video', 'Song, lyrics and cover art become a finished lyric video.'],
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
+    ['images', 'Make a picture', 'From your words, or change a picture or frame you have.'],
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
+    ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],
     ['silence', 'Remove silent parts', 'Cut pauses out of the selected clip.'],

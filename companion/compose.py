@@ -186,6 +186,11 @@ def check(options):
     }
 
 
+def guided(want):
+    """Whether a remake follows a guide. Without a singer there is nothing to separate, and other styles need the original's chords."""
+    return bool(want["soft"] or want["parts"] or not want["instrumental"])
+
+
 def job(options):
     """Called by the worker. Ideas and words return JSON; songs come back as numbered sounds with `song.json` in `result.zip`."""
     from pack import python
@@ -197,6 +202,15 @@ def job(options):
         problem = decode("input", "original.wav", *shape)
         if problem:
             raise ValueError("This song could not be read: " + problem)
+    if wanted["mode"] == "remake" and guided(wanted):
+        # A newer model from Extensions hears the singer more cleanly. Without one the guide separates everything itself.
+        import extensions
+        import stems
+        entry = extensions.choose("stems")
+        if entry and entry["engine"] == "roformer":
+            stems.split("input", "stems", entry)
+    from progress import tell
+    tell({"read": "Listening for the words", "idea": "Writing the song"}.get(wanted["mode"], "Making the music"))
     done = subprocess.run([str(python(HOME)), "-I", str(Path(__file__).resolve()), "run"],
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                           env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "ACESTEP_CHECKPOINTS_DIR": str(MODELS),
@@ -307,8 +321,7 @@ def compose():
 
     remake = want["mode"] == "remake"
     gpu = torch.cuda.is_available()
-    # Without a singer there is nothing to separate, and other styles need the original's chords.
-    if remake and (want["soft"] or want["parts"] or not want["instrumental"]):
+    if remake and guided(want):
         from guide import guide
         guide(want, decode, MODELS / SPLITTER)
         gc.collect()

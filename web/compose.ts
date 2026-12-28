@@ -94,18 +94,19 @@ export function believable(lrc: string) {
   const at = [...lrc.matchAll(/^\[(\d+:[\d.]+)\](?!\[)./gm)].map((m) => m[1])
   return at.length > 0 && new Set(at).size === at.length
 }
-/** The server gives no progress, so the clock shows that it is still working. */
-const working = <T>(title: string, note: string, fn: (signal: AbortSignal) => Promise<T>) =>
+/** The song model gives no progress, so the clock shows that it is still working. */
+const working = <T>(title: string, note: string, fn: (signal: AbortSignal, report: (done: number, text?: string) => void) => Promise<T>) =>
   job(title, async (j) => {
     const start = Date.now()
+    let now = '', share = NaN
     const show = () => {
       const s = Math.round((Date.now() - start) / 1000)
-      j.report(NaN, `${note} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
+      j.report(share, `${note} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${now ? '\n' + now : ''}`)
     }
     show()
     const timer = setInterval(show, 1000)
     try {
-      return await fn(j.signal)
+      return await fn(j.signal, (done, text) => ((share = done), (now = text ?? now), show()))
     } finally {
       clearInterval(timer)
     }
@@ -128,7 +129,7 @@ async function make(s: Sheet, original?: File) {
   if (!s.instrumental && !lyrics) throw Error(original ? 'Add the words of the song, let monoCut read them, or choose "No vocals".' : 'Write the lyrics, let monoCut write them, or choose "No vocals".')
   const shape = original && REMAKES[state.remake].soft
   let sung = lyrics
-  const got = await working(original ? 'Remaking the song…' : 'Making the song…', 'This runs on your graphics card. A few minutes is normal.', async (signal) => {
+  const got = await working(original ? 'Remaking the song…' : 'Making the song…', 'This runs on your graphics card. A few minutes is normal.', async (signal, report) => {
     // A soft remake gets a new beat, which has to sit on the song's own.
     const pulse = shape && beats(await onsets(original!, 0, await soundLength(original!), signal), HOP)
     const cut = shape && state.short && !s.instrumental ? await shorten(lyrics, original!, shape, pulse!.bpm, signal) : undefined
@@ -136,7 +137,7 @@ async function make(s: Sheet, original?: File) {
     return open(await local('song', {
       mode: original ? 'remake' : 'song', style, lyrics: s.instrumental ? '' : sung, language: s.language, instrumental: s.instrumental, key: s.key,
       ...(s.tempo ? { tempo: s.tempo } : {}), ...(original ? { keep: state.keep / 100, ...(shape ? { soft: true, beats: pulse!.times.map(Math.round).slice(0, 4000) } : {}), ...(cut ? { parts: cut.parts, pace: cut.pace } : {}) } : { seconds: s.seconds }), count: state.count, seed: Math.floor(Math.random() * 1e9),
-    }, signal, original))
+    }, signal, original, report))
   })
   if (!got) return
   const title = s.title.trim() || original?.name.replace(/\.[^.]+$/, '') || 'New song'

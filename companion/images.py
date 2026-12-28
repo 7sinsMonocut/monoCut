@@ -43,7 +43,8 @@ def job(options):
     if want["change"] and not entry["options"].get("change"):
         raise ValueError(entry["name"] + " can only make new pictures. Choose a model that can change pictures.")
     now, wish = machine.look(), settings.values()
-    want.update(entry["options"], folder=str(extensions.folder(entry)), graphics=machine.graphics(now, wish), power=machine.power(now, wish))
+    want = {**entry["options"], **want}
+    want.update(folder=str(extensions.folder(entry)), graphics=machine.graphics(now, wish), power=machine.power(now, wish))
     Path("images.json").write_text(json.dumps(want), encoding="utf8")
     ai.run(__file__, "The picture could not be made")
     with zipfile.ZipFile("result.part", "w", zipfile.ZIP_STORED) as out:

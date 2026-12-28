@@ -2,6 +2,7 @@ import { addFile, type Layers, type Layer } from './layers'
 import type { TextCue } from './project'
 import { scenesFor, setNarration, type Draft, type Views } from './composition'
 import { el, button, row, select, check, field } from './controls'
+import { unzip } from './unzip'
 
 const loopback = location.hostname === '127.0.0.1'
 const fragment = new URLSearchParams(location.hash.slice(1))
@@ -146,7 +147,7 @@ export function speechPanel(
     recording = tracks[0],
     voice = 'slt',
     words = false,
-    separation = 'stereo'
+    separation = 'stems'
   script.value = chosen?.narration ?? ''
   const selection = select(
     'Panel',
@@ -343,14 +344,15 @@ export function speechPanel(
     ),
     el(
       'p',
-      'Stereo split approximates vocals from the center and backing from the sides. It also keeps centered instruments. Demucs needs a separate local model and several GB of RAM. Both process the original recording.',
+      'Stereo split approximates vocals from the center and backing from the sides. It also keeps centered instruments. The model from Extensions is much cleaner. All of them process the original recording.',
     ),
     select(
       'Method',
       separation,
       [
+        ['stems', 'Model from Extensions'],
         ['stereo', 'Stereo mid/side'],
-        ['separate', 'Demucs'],
+        ['separate', 'Your own Demucs folder'],
       ],
       (v) => (separation = v),
     ),
@@ -360,10 +362,12 @@ export function speechPanel(
           job(async (signal) => {
             const t = requireAudio(),
               file = data.library.get(t.assetId)!.file
-            const bytes = await local(separation, { vocals }, signal, file)
+            let bytes = await local(separation, { vocals }, signal, file)
+            const flac = separation === 'stems'
+            if (flac) bytes = (await unzip(bytes)).get(vocals ? 'voice.flac' : 'backing.flac') ?? new Blob()
             const stem = await addFile(
               data,
-              new File([bytes], vocals ? 'Vocals.wav' : 'Backing.wav', { type: 'audio/wav' }),
+              new File([bytes], (vocals ? 'Vocals' : 'Backing') + (flac ? '.flac' : '.wav'), { type: flac ? 'audio/flac' : 'audio/wav' }),
               'audio',
               t.start,
             )

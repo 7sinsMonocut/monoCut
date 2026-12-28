@@ -15,7 +15,13 @@
     "processor": true
   },
   "options": {
-    "weights": "model.pt"
+    "weights": "model.pt",
+    "parts": [
+      "voice",
+      "drums",
+      "bass",
+      "other"
+    ]
   },
   "files": [
     {

@@ -128,6 +128,7 @@ def state():
         out.append({
             **{k: e.get(k) for k in ("id", "kind", "name", "version", "by", "license", "about", "link", "needs", "own")},
             "kept": bool(e["files"]) and all("path" in item for item in e["files"]), "noSale": bool(e.get("noSale")), "size": e.get("size") or sum(item.get("size", 0) for item in e["files"]),
+            "parts": e["options"].get("parts"), "change": bool(e["options"].get("change")),
             "installed": have, "fits": level, "why": why, "busy": machine.busy(e["needs"], now) if have else [],
         })
         # Recommended: the best one that runs well here.
