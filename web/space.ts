@@ -5,10 +5,13 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import { isVisible, layerEnd, type Layer, type Layers } from './layers'
 import { text, value, type Look } from './look'
+import { moveAt, type Pose } from './moves'
 import { sourceAt } from './warp'
 
 const RAD = Math.PI / 180
 export const layerTime = (t: Layer, ms: number) => sourceAt(t, ms - t.start)
+/** What the animations of a layer do at a moment. */
+export const layerPose = (t: Layer, ms: number) => moveAt(t.look, ms - t.start, layerEnd(t) - t.start, (n) => value(t.look, n, layerTime(t, ms)))
 /** Settings of one item at one moment. */
 export type Read = (name: string, base?: number) => number
 export const reader = (look: Look | null | undefined, t: number): Read => (name, base) => value(look, name, t, base)
@@ -17,6 +20,8 @@ export const isSolid = (data: Layers, t: Layer) => t.gen === 'solid' || isModel(
 /** Whether an item is drawn by the 3D renderer. */
 export const inSpace = (data: Layers, t: Layer) => isSolid(data, t) || (text(t.look, 'space') === '1' && !['adjust', 'null', 'camera', 'light'].includes(t.gen ?? ''))
 
+/** The reader of an item whose animations move it as well. */
+export const posed = (get: Read, move: Pose | undefined): Read => (move ? (name, base) => get(name, base) + (name === 'x' ? move.x * 100 : name === 'y' ? move.y * 100 : name === 'rotation' ? move.turn : 0) : get)
 /** Position and turn, without size. */
 export function pose(get: Read, ratio: number, x = 50, y = 50, scale = 1) {
   return new Matrix4().compose(
@@ -34,15 +39,16 @@ export function parents(data: Layers, t: Layer, ms: number, ratio: number) {
     seen.add(up)
     const p = data.tracks.find((x) => x.id === up)
     if (!p) break
-    const get = reader(p.look, layerTime(p, ms))
-    out.premultiply(pose(get, ratio, p.x, p.y, get('scale') / 100))
+    const move = layerPose(p, ms),
+      get = posed(reader(p.look, layerTime(p, ms)), move)
+    out.premultiply(pose(get, ratio, p.x, p.y, (get('scale') / 100) * Math.max(0.001, Math.abs(move?.h ?? 1))))
     up = text(p.look, 'parent')
   }
   return out
 }
 /** The place of a layer in the world, without its size. */
 export function placeOf(data: Layers, t: Layer, ms: number, ratio: number) {
-  return parents(data, t, ms, ratio).multiply(pose(reader(t.look, layerTime(t, ms)), ratio, t.x, t.y))
+  return parents(data, t, ms, ratio).multiply(pose(posed(reader(t.look, layerTime(t, ms)), layerPose(t, ms)), ratio, t.x, t.y))
 }
 
 export interface View {

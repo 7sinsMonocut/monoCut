@@ -191,4 +191,22 @@ const Y = await import('../web/lyrics.ts')
   assert.equal(s[0].start, 1000)
   assert.equal(s[1].end, 5000)
 }
+{
+  // Every sound effect is heard, clean, and the same again. Extreme settings do not break it.
+  const S = await load('./web/sfx.ts')
+  for (const id in S.SFX) {
+    for (const v of [{}, { sfxMs: 60, sfxPitch: 24, sfxPower: 200, sfxTone: 100, sfxRoom: 100 }, { sfxMs: 900, sfxPitch: -24, sfxPower: 10, sfxTone: -100, sfxRoom: 0, sfxSeed: 7 }]) {
+      const r = S.recipeOf({ s: { sfx: id }, v }),
+        [L, R] = S.sfxSound({ ...r, ms: Math.min(r.ms, 2500) }, 24000)
+      let top = 0, sum = 0
+      for (const c of [L, R]) for (const x of c) (top = Math.max(top, Math.abs(x))), (sum += x)
+      assert.ok(Number.isFinite(sum) && top <= 0.9, `${id} ${JSON.stringify(v)}: ${top}`)
+      assert.ok(top > 0.02, `${id} ${JSON.stringify(v)} is silent: ${top}`)
+      if (!v.sfxMs) assert.deepEqual(S.sfxSound({ ...r, ms: Math.min(r.ms, 2500) }, 24000)[0], L, id + ' again')
+      assert.match(S.sfxId(r), /^[-a-z0-9]{1,80}$/i)
+    }
+  }
+  assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: -1 } })))
+  assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1.5 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 15 } })))
+}
 console.log('Lyric clean-up, timing files and alignment')

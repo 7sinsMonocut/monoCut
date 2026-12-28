@@ -27,6 +27,11 @@ const seen = new IntersectionObserver((list) => {
   }
 }, { rootMargin: '120px' })
 
+/** Do something the first time an element comes into view. */
+export function whenSeen(node: HTMLElement, show: () => void) {
+  Object.assign(node, { show: () => node.isConnected && show() })
+  seen.observe(node)
+}
 export function liveCard(label: string, about: string, paint: Paint, click: () => unknown) {
   const b = el('button', '', 'card'),
     c = el('canvas'),
@@ -64,7 +69,8 @@ export function liveCard(label: string, about: string, paint: Paint, click: () =
   return b
 }
 let scene: HTMLCanvasElement | undefined,
-  figure: HTMLCanvasElement | undefined
+  drawn: HTMLCanvasElement | undefined
+export const sampleArt = () => sample()
 /** A small landscape that shows color, edges, bright spots and shade. */
 function sample() {
   if (scene) return scene
@@ -91,12 +97,14 @@ function sample() {
   c.drawImage(person(), 0, 0)
   return scene
 }
+/** A small person, for cards that move something. */
+export const figure = () => person()
 function person() {
-  if (figure) return figure
-  figure = el('canvas')
-  figure.width = W
-  figure.height = H
-  const c = figure.getContext('2d')!
+  if (drawn) return drawn
+  drawn = el('canvas')
+  drawn.width = W
+  drawn.height = H
+  const c = drawn.getContext('2d')!
   c.fillStyle = '#e8506a'
   c.beginPath()
   c.moveTo(36, 78)
@@ -111,7 +119,7 @@ function person() {
   c.beginPath()
   c.arc(52, 29, 12.5, Math.PI * 0.95, Math.PI * 2.05)
   c.fill()
-  return figure
+  return drawn
 }
 export function effectArt(id: string): Paint {
   const e = EFFECTS[id],

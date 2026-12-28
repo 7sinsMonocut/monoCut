@@ -4,10 +4,10 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 import { addLayer, extra } from './actions'
 import { emit, toast } from './bus'
 import { el } from './controls'
-import { findClip, Renderer } from './draw'
+import { clipPose, findClip, Renderer } from './draw'
 import { captionsVisible, layers, type Layer, type Layers } from './layers'
 import { freeView, frameOf, isPlaying, monitorTime, sequence } from './monitor'
-import { active, cameraOf, cameraView, corners, inSpace, orbit, parents, placeOf, pose, project, reader, tallness, type View } from './space'
+import { active, cameraOf, cameraView, corners, inSpace, orbit, parents, placeOf, pose, posed, project, reader, tallness, type View } from './space'
 import { ClipTarget, choose, CueTarget, LayerTarget, onSelection, selection, target, type Target } from './target'
 import { textBox } from './text'
 
@@ -80,7 +80,7 @@ function body(t: Target): Body | undefined {
     const frame = frameOf(t.id)
     if (!frame) return
     const box = maths.clipBox(t.clip, ms, frame, W, H)
-    return { place: pose(reader(t.look, t.time), r), parent: new Matrix4(), size: [(box.w / H) * 100, (box.h / H) * 100, 0] }
+    return { place: pose(posed(reader(t.look, t.time), clipPose(t.clip, ms)), r), parent: new Matrix4(), size: [(Math.abs(box.w) / H) * 100, (Math.abs(box.h) / H) * 100, 0] }
   }
   if (t instanceof CueTarget) {
     if (ms < t.cue.startMs || ms >= t.cue.endMs || !captionsVisible(layers)) return

@@ -104,6 +104,29 @@ On the right, **Added effects** lists them from first to last. Tick one off to c
 
 **Backgrounds** are drawn by monoCut: northern lights, rain, snow, cherry petals, focus lines, neon grid, paper and many more. They fit any size and never repeat. Colors, amount, size, speed, softness and direction are on the right. **See-through** puts rain or petals over your video. The same moment always looks the same, in the preview and in the export.
 
+### Animations
+
+**Animations** has ready moves for clips, layers and text. Point at a card to see it move.
+
+- **Come in** and **Leave** hang on the start and the end of the item. Trim it, and they are still there. Set their time and power on the right.
+- **Keep moving** goes on all the time: float, sway, heartbeat, hop, tremble, turn. It adds to keyframes instead of replacing them. Put one on a **Motion parent**, and everything that follows it moves along.
+- **Letters** brings text in by letter, word or line, and **Living letters** keeps it moving: wave, hand drawn, bad lamp, rainbow. *Stagger* sets how much of a pause lies between two letters, *Order* where it begins. Letters that join, as in Arabic or Bengali, move word by word.
+- **With keyframes** writes normal keyframes you can change one by one.
+
+### Text styles
+
+**Text** has titles, comic and anime lettering, neon and screen looks, name strips and captions. With text selected, a card restyles it and keeps your words.
+
+### Sound effects
+
+**Audio → Sound effects** has 70 sounds: whooshes, hits, risers, buttons, cartoon and game sounds, rooms and weather. Listen with the play button, click the picture to add one at the playhead. monoCut makes them itself, so there is nothing to download and no license to think about.
+
+Afterwards change the kind, length, pitch, character, brightness and room on the right. **Another variation** gives the same sound with other chances, so ten footsteps are ten different ones.
+
+### My presets
+
+The star at the top of the right panel, or **Edit → Save as preset**, keeps the effects, colors, animation, text style or sound settings of the selected item. You choose which of them. Your presets appear first in Effects, Animations, Text and Audio, in every project. **Export presets** writes them to a file for another computer. LUT files are not part of a preset.
+
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 
 **Move with the music** turns the bass of your song into keyframes for the selected clip, layer or text: size, position and 3D glasses colors. Change or delete the keyframes like any others.

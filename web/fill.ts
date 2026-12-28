@@ -10,6 +10,7 @@ import { job, sheet } from './jobs'
 import { addFile, layerEnd, layers, STILL_MS, type Layer, type Layers } from './layers'
 import { connected, local } from './local'
 import type { Key, Look } from './look'
+import { hasMoves } from './moves'
 import { frameOf, isPlaying, monitorTime, sequence } from './monitor'
 import { ClipTarget, LayerTarget, target } from './target'
 import { putTrack } from './track'
@@ -372,7 +373,7 @@ export function stick(layer: Layer, base: SeqClip | Layer, ms: number) {
   }
   const frame = frameOf(base.id),
     keys = base.look?.k
-  if (!frame || !keys || !['x', 'y', 'scale', 'rotation'].some((n) => keys[n]?.length)) return
+  if (!frame || !(hasMoves(base.look) || ['x', 'y', 'scale', 'rotation'].some((n) => keys?.[n]?.length))) return
   const now = maths.clipBox(base, ms, frame, W, H),
     x = (layer.x / 100) * W - now.cx,
     y = (layer.y / 100) * H - now.cy,

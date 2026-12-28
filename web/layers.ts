@@ -5,6 +5,7 @@ import { isBus, MASTER, type Mixer } from './audio'
 import { luts, type Lut } from './fx'
 import { validateLook, value, type Look } from './look'
 import { readModel, type Model } from './models'
+import { recipeOf, sfxId, sfxItem } from './sfx'
 import { spanOf } from './warp'
 
 export type Kind = 'audio' | 'overlay' | 'font' | 'model'
@@ -360,6 +361,12 @@ function usedLuts(looks: (Look | null | undefined)[]) {
   }
   return out
 }
+/** The file of a sound effect can always be made again from its settings. */
+export function restoreSound(t: Layer) {
+  if (t.gen || layers.library.has(t.assetId) || !t.look?.s?.sfx) return
+  const r = recipeOf(t.look)
+  if (r && sfxId(r) === t.assetId) layers.library.set(t.assetId, sfxItem(t.look)!)
+}
 /** Everything undo needs. Media files stay in memory and are referenced by ID. */
 export function snapshot() {
   const { library, ...settings } = layers
@@ -367,6 +374,7 @@ export function snapshot() {
 }
 export function rollback(json: string) {
   const settings = JSON.parse(json) as Omit<Layers, 'library'>
+  for (const t of settings.tracks) restoreSound(t)
   settings.tracks = settings.tracks.filter((t) => t.gen || layers.library.has(t.assetId))
   Object.assign(layers, { master: undefined, mixer: undefined }, settings)
 }

@@ -33,6 +33,7 @@ pub fn icon(name: &str) -> Html {
         "magnet"=>"M5 4v8a7 7 0 0 0 14 0V4h-5v8a2 2 0 0 1-4 0V4zM5 8h5m4 0h5",
         "link"=>"M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l1-1",
         "backdrop"=>"M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0",
+        "animate"=>"M20 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 8h6M2 12h6M3 16h6",
         "transition"=>"M3 5h18v14H3zM3 19 21 5",
         "trim-start"=>"M5 4v16M9 12h11m-4-4 4 4-4 4",
         "trim-end"=>"M19 4v16M15 12H4m4-4-4 4 4 4",

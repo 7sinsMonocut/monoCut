@@ -67,7 +67,8 @@ await run(async (t, page, dir) => {
   await page.getByLabel('Kind').selectOption({ label: 'Stripes' })
   await page.locator('#inspector').getByLabel('See-through').check()
   await page.getByLabel('Kind').selectOption({ label: 'Snow' })
-  assert.equal(await page.locator('#inspector').getByLabel('First color').inputValue(), '#ffffff', 'untouched colors follow the kind')
+  // Untouched colors follow the kind. The panel shows them one frame later.
+  await page.waitForFunction(() => document.querySelector('#inspector [aria-label="First color"]').value === '#ffffff')
   await t.set('Amount value', 0)
   await check(await t.color(0.02, 0.02), plain, 'see-through without flakes')
   await t.set('Amount value', 100)

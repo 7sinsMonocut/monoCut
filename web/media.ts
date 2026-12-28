@@ -24,7 +24,7 @@ import { studio } from './studio'
 import { scenesFor } from './composition'
 import {
   lengthOf,
-  layers,
+  layers, restoreSound,
   restore,
   empty,
   install,
@@ -303,6 +303,7 @@ function layerOp(op: string, id: string, json: string): string {
   if (op === 'paste') {
     if (!json) return ''
     const copy = { ...(JSON.parse(json) as Layer), id: crypto.randomUUID(), start: Number(id), link: undefined, sync: undefined, locked: false }
+    restoreSound(copy)
     if (!copy.gen && !layers.library.has(copy.assetId)) return ''
     const audio = !isVideoLane(layers, copy)
     const busy = layers.tracks.some((t) => !t.panel && (t.lane ?? 0) === (copy.lane ?? 0) && isVideoLane(layers, t) !== audio && t.start < layerEnd(copy) && layerEnd(t) > copy.start)

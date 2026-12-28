@@ -1,11 +1,15 @@
 // Caption and title drawing, shared by the live monitor and every export.
 import type { TextCue } from './project'
 import { animated, ease, text, value } from './look'
+import { hasLetters, LETTERS, partOf, pieces, SWINGS, turnOf, type Bit, type Piece } from './letters'
+import { hasMoves, moveAt } from './moves'
 
 const measure = document.createElement('canvas').getContext('2d')!
 interface Line {
   text: string
   width: number
+  /** Letters with their places, made when an animation needs them. */
+  pieces?: Piece[]
 }
 interface Layout {
   key: string
@@ -81,20 +85,24 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   const t = ms - c.startMs,
     left = c.endMs - ms
   const { lines, size, advance } = layout(c, width, height)
-  const anim = text(look, 'anim')
+  const comes = text(look, 'anim'),
+    leaves = text(look, 'animLeave') === 'none' ? '' : text(look, 'animLeave') || comes
   // Short cues still finish both halves of their animation.
   const half = (c.endMs - c.startMs) / 2
   const inMs = Math.min(half, value(look, 'animIn', 0)),
     outMs = Math.min(half, value(look, 'animOut', 0))
-  const enter = anim && inMs ? Math.min(1, t / inMs) : 1,
-    exit = anim && outMs ? Math.min(1, left / outMs) : 1
+  const enter = comes && inMs ? Math.min(1, t / inMs) : 1,
+    exit = leaves && outMs ? Math.min(1, left / outMs) : 1
+  const anim = exit < enter ? leaves : comes,
+    part = LETTERS[anim],
+    swing = SWINGS[text(look, 'animLoop')]
   const u = Math.max(0, Math.min(enter, exit))
   const soft = ease(u, 'out')
   let alpha = value(look, 'opacity', t) / 100,
     dx = 0,
     dy = 0,
     zoom = value(look, 'scale', t) / 100
-  if (anim && !['type', 'words', 'wave'].includes(anim)) alpha *= soft
+  if (anim && !part && !['type', 'words', 'wave'].includes(anim)) alpha *= soft
   if (anim === 'wave') alpha *= soft
   if (anim === 'pop') zoom *= enter < 1 ? 0.5 + 0.5 * ease(enter, 'overshoot') : 0.8 + 0.2 * soft
   if (anim === 'zoom') zoom *= 1.6 - 0.6 * soft
@@ -102,6 +110,12 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   if (anim === 'drop') dy = (1 - soft) * size * 1.2 * (exit < enter ? 1 : -1)
   if (anim === 'slide-left') dx = (1 - soft) * width * 0.18 * (exit < enter ? -1 : 1)
   if (anim === 'slide-right') dx = (1 - soft) * width * 0.18 * (exit < enter ? 1 : -1)
+  const pose = moveAt(look, t, c.endMs - c.startMs, (n) => value(look, n, t))
+  if (pose) {
+    alpha *= pose.alpha
+    dx += pose.x * width
+    dy += pose.y * height
+  }
   if (alpha <= 0 || zoom <= 0) return
   const align = c.alignment
   const max = Math.max(...lines.map((l) => l.width), 1)
@@ -112,8 +126,8 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   ctx.save()
   ctx.globalAlpha = Math.min(1, alpha)
   ctx.translate(x + centre + dx, y + dy)
-  ctx.rotate((value(look, 'rotation', t) * Math.PI) / 180)
-  ctx.scale(zoom, zoom)
+  ctx.rotate(((value(look, 'rotation', t) + (pose?.turn ?? 0)) * Math.PI) / 180)
+  ctx.scale(zoom * (pose?.w ?? 1), zoom * (pose?.h ?? 1))
   ctx.translate(-centre, 0)
   ctx.font = fontOf(c, size)
   spaced(ctx, (value(look, 'spacing', 0) * size) / 100)
@@ -166,6 +180,80 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
     ctx.fillText(part, px, py)
     if (glow || shadow || anim === 'blur') ctx.restore()
   }
+  // Pieces one by one: while they come or go, and always when they keep moving.
+  if (shown >= 1 && ((part && u < 1) || (swing && !['type', 'words', 'wave'].includes(anim)))) {
+    for (const l of lines) l.pieces ??= pieces(l.text, l.width, (s) => ctx.measureText(s).width)
+    const step = value(look, 'animStep', 0) / 100,
+      k = value(look, 'animAmt', 0) / 100,
+      round = t / Math.max(1, value(look, 'animLoopMs', 0)),
+      much = value(look, 'animLoopAmt', 0) / 100,
+      order = text(look, 'animOrder'),
+      unit = part?.unit ?? 'letter',
+      total = unit === 'line' ? lines.length : unit === 'word' ? lines.reduce((n, l) => n + (l.pieces!.length ? l.pieces!.at(-1)!.word + 1 : 0), 0) : lines.reduce((n, l) => n + l.pieces!.length, 0)
+    const place = (b: Partial<Bit>, x: number, y: number) => {
+      ctx.translate(x + (b.x ?? 0) * size, y + (b.y ?? 0) * size)
+      if (b.turn) ctx.rotate((b.turn * Math.PI) / 180)
+      ctx.scale(b.w ?? 1, b.h ?? 1)
+      ctx.translate(-x, -y)
+      ctx.globalAlpha *= Math.max(0, Math.min(1, b.alpha ?? 1))
+    }
+    // Outlines and shadows of all pieces lie under all letters.
+    const passes = outline || shadow || glow ? ['under', 'over'] : ['over']
+    for (const pass of passes) {
+      let letter = 0,
+        words = 0
+      lines.forEach((l, i) => {
+        const px = start(l),
+          py = first + i * advance
+        for (const p of l.pieces!) {
+          const n = unit === 'line' ? i : unit === 'word' ? words + p.word : letter,
+            turn = turnOf(n, total, order),
+            own = part && u < 1 ? part.at(partOf(u, exit < enter ? total - 1 - turn : turn, total, step), k, n, total, p.sign) : {},
+            also = swing ? swing.at(round, much, letter) : {}
+          letter++
+          if (own.alpha === 0) continue
+          ctx.save()
+          place(own, px + (unit === 'line' ? l.width / 2 : unit === 'word' ? p.wordX + p.wordW / 2 : p.x + p.w / 2), py)
+          place(also, px + p.x + p.w / 2, py)
+          const sign = own.sign ?? p.sign,
+            x = px + p.x + (own.sign ? (p.w - ctx.measureText(sign).width) / 2 : 0),
+            color = own.color ?? also.color,
+            blur = (own.blur ?? 0) * size
+          if (blur > 0.4) {
+            // Only the shadow of a letter far outside is seen: the one blur every canvas has.
+            if (pass === 'over') {
+              const m = ctx.getTransform(),
+                far = width * 4
+              ctx.setTransform(m.a, m.b, m.c, m.d, m.e - far, m.f)
+              ctx.shadowOffsetX = far
+              ctx.shadowBlur = blur
+              ctx.shadowColor = color ?? c.color
+              ctx.fillStyle = '#000'
+              ctx.fillText(sign, x, py)
+            }
+          } else if (pass === 'under') {
+            ctx.shadowColor = glow ? (color ?? c.color) : shadow ? '#000' : 'transparent'
+            ctx.shadowBlur = size * (glow ? glow * 1.2 : shadow * 0.45)
+            if (!glow) ctx.shadowOffsetY = shadow * size * 0.12
+            if (outline) {
+              ctx.lineWidth = outline
+              ctx.strokeStyle = text(look, 'outlineColor', '#000000')
+              ctx.strokeText(sign, x, py)
+            } else {
+              ctx.fillStyle = color ?? fill
+              ctx.fillText(sign, x, py)
+            }
+          } else {
+            ctx.fillStyle = color ?? fill
+            ctx.fillText(sign, x, py)
+          }
+          ctx.restore()
+        }
+        words += l.pieces!.length ? l.pieces!.at(-1)!.word + 1 : 0
+      })
+    }
+    return ctx.restore()
+  }
   lines.forEach((l, i) => {
     const px = start(l),
       py = first + i * advance
@@ -210,4 +298,4 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   })
   ctx.restore()
 }
-export const moves = (c: TextCue) => !!text(c.look, 'anim') || animated(c.look, 'x') || animated(c.look, 'reveal')
+export const moves = (c: TextCue) => hasLetters(c.look) || hasMoves(c.look) || animated(c.look, 'x') || animated(c.look, 'reveal')

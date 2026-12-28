@@ -27,6 +27,8 @@ export function view() {
   const k = Math.min(r.width / w, r.height / h) || 1
   return { left: r.left + (r.width - w * k) / 2, top: r.top + (r.height - h * k) / 2, k, w, h, x: (r.width - w * k) / 2, y: (r.height - h * k) / 2 }
 }
+/** An item that is turning around has a width below zero for half of the time. */
+const real = (b: Box) => ({ ...b, w: Math.abs(b.w), h: Math.abs(b.h) })
 export function boxOf(t: Target): Box | undefined {
   const seq = sequence(),
     ms = monitorTime()
@@ -36,14 +38,14 @@ export function boxOf(t: Target): Box | undefined {
     const c = t.clip
     if (ms < c.at || ms >= c.at + c.dur) return
     const frame = frameOf(c.id)
-    return frame && maths.clipBox(c, ms, frame, seq.width, seq.height)
+    return frame && real(maths.clipBox(c, ms, frame, seq.width, seq.height))
   }
   if (t instanceof LayerTarget) {
     const l = t.layer
     if (['adjust', 'camera', 'light'].includes(l.gen ?? '') || !drawOrder(layers, ms).includes(l)) return
     const frame = l.gen ? undefined : frameOf(l.id)
     if (!l.gen && !frame) return
-    const box = maths.layerBox(layers, l, ms, frame, seq.width, seq.height)
+    const box = real(maths.layerBox(layers, l, ms, frame, seq.width, seq.height))
     return l.gen === 'null' ? { ...box, h: Math.max(box.h, box.w * 0.3) } : box
   }
   if (t instanceof CueTarget) {

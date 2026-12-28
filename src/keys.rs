@@ -86,6 +86,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("copy-look", "Copy effects", &["Ctrl Shift C"]),
         cmd("paste-look", "Paste effects", &["Ctrl Shift V"], &["Ctrl Alt V", "Ctrl Shift V"]),
         plain("paste-look-all", "Paste effects on every clip"),
+        plain("save-preset", "Save as preset…"),
     ]),
     ("Timeline", &[
         cmd("snap", "Snapping on or off", &["N"], &["S"]),
@@ -185,7 +186,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 /// The menu bar. `-` draws a line.
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
-    ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "-", "palette", "keys"]),
+    ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "cutout", "fill"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "duck", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all"]),

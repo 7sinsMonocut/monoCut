@@ -1,7 +1,10 @@
 // One keyframeable property model shared by clips, layers and captions, and by
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
+import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
+import { moveProps, moveStrings } from './moves'
+import { sfxProps, sfxStrings } from './sfx'
 import { styleProps, styleStrings } from './stylize'
 import { VISUALS } from './visualize'
 
@@ -153,6 +156,7 @@ export const PROPS: Record<string, Prop> = {
   animIn: prop('anim', 'Animate in', 400, 0, 5000, 50, 'ms'),
   animOut: prop('anim', 'Animate out', 400, 0, 5000, 50, 'ms'),
   reveal: prop('anim', 'Words shown', 100, 0, 100, 1, '%'),
+  ...letterProps(),
   // Space. Lengths are percent of the frame height; a larger depth is farther away.
   z: prop('space', 'Depth', 0, -2000, 5000, 0.5, '%'),
   tilt: prop('space', 'Tilt', 0, -3600, 3600, 0.5, '°'),
@@ -181,6 +185,8 @@ export const PROPS: Record<string, Prop> = {
   sceneSoft: prop('scene', 'Softness', 20, 0, 100),
   sceneTurn: prop('scene', 'Direction', 0, -360, 360, 1, '°'),
   sceneSeed: prop('scene', 'Variation', 0, 0, 999, 1),
+  ...moveProps(),
+  ...sfxProps(),
   ...styleProps(),
   ...nodeProps(),
 }
@@ -228,6 +234,7 @@ export const ANIMS: [string, string][] = [
   ['words', 'Word by word'],
   ['wave', 'Wave (continuous)'],
   ['blur', 'Soft focus'],
+  ...Object.entries(LETTERS).map(([id, l]): [string, string] => [id, l.name]),
 ]
 export const SOLIDS: [string, string][] = [
   ['cube', 'Cube'], ['sphere', 'Sphere'], ['cylinder', 'Cylinder'], ['cone', 'Cone'], ['torus', 'Ring'], ['pyramid', 'Pyramid'],
@@ -291,6 +298,9 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   upper: oneOf('', '1'),
   anim: (v) => ANIMS.some((t) => t[0] === v),
   ...nodeStrings(),
+  ...moveStrings(),
+  ...sfxStrings(),
+  ...letterStrings(() => ANIMS),
   ...styleStrings(),
 }
 export const EASES: [Ease, string][] = [

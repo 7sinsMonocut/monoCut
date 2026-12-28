@@ -14,7 +14,9 @@ import { sourceAt, timeOf } from './warp'
 import { BACKDROPS, backdropNames } from './backdrop'
 import { facePanel } from './lips'
 import { stackPanel } from './stack'
+import { animPanel, animShape } from './animate'
 import { isSolid } from './space'
+import { sfxPanel } from './soundfx'
 import { channelPanel } from './mixer'
 import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
@@ -143,10 +145,12 @@ export const line = (...nodes: HTMLElement[]) => {
   return l
 }
 export type SectionPart = HTMLElement | false | undefined
+/** Sections that open by themselves as soon as they are in use. */
+const FORCED = new Set(['Animation', 'Letters and words', 'Move the whole text'])
 export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
-  d.open = open.has(name) || name === 'Added effects' || name === 'Background'
+  d.open = open.has(name) || name === 'Added effects' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
   d.ontoggle = () => {
     if (d.open) open.add(name)
     else open.delete(name)
@@ -492,6 +496,7 @@ function clipPanel(t: ClipTarget) {
   root!.append(easing())
   root!.append(beat())
   transform()
+  animPanel()
   space3d(t)
   if (t.clip.kind === 'video') ramps()
   section(
@@ -548,6 +553,7 @@ function layerPanel(t: LayerTarget) {
   if (!still) ramps()
   root!.append(easing())
   if (audio) {
+    sfxPanel(t)
     sound()
     fades()
     return
@@ -564,6 +570,7 @@ function layerPanel(t: LayerTarget) {
     root!.append(beat())
     transform()
     root!.lastElementChild!.querySelector('summary')!.after(width)
+    animPanel()
     if (!solid && t.layer.gen !== 'null') space3d(t)
   }
   if (solid) {
@@ -688,7 +695,7 @@ function cuePanel(t: CueTarget) {
       box('End', 'End seconds', () => cue().endMs / 1000, (v) => patch({ endMs: Math.max(cue().startMs + 50, Math.round(v * 1000)) })),
     ),
   )
-  section('Animation', ['anim', ...group('anim')], style('Style', 'anim', ANIMS), prop('animIn', 'In', [0, 2000]), prop('animOut', 'Out', [0, 2000]), prop('reveal'))
+  animPanel()
   root!.append(easing(), beat())
   transform()
   space3d(t)
@@ -717,8 +724,8 @@ function masterPanel() {
 /** Things that change which controls exist. Values alone never rebuild the panel. */
 function signature(t: Target) {
   const extra =
-    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look)] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t), t.text('fx')])
+    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look), !!t.look?.s?.sfx, t.layer.name] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look)])
 }
 /** Show how far each slider is along its track. */
 function fill() {
@@ -754,6 +761,12 @@ export function inspector() {
   const lock = el('small', '')
   syncs.push(() => (lock.textContent = target().locked ? 'Locked' : ''))
   title.append(lock)
+  if (!(t instanceof ChannelTarget)) {
+    const star = press('☆', () => emit('cmd', 'save-preset'), 'Save the look, animation or sound of this item as a preset')
+    star.setAttribute('aria-label', 'Save as preset')
+    star.className = 'icon star'
+    title.append(star)
+  }
   root.append(title)
   if (t instanceof ClipTarget) clipPanel(t)
   else if (t instanceof LayerTarget) layerPanel(t)
