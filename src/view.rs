@@ -176,7 +176,7 @@ impl App {
                     <path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/>
                 </svg><strong>{"monoCut"}</strong></button>
                 {self.menu_bar(ctx)}
-                <nav class="spaces" aria-label="Workspaces">{for SPACES.iter().map(|(name,label,_)| {
+                <nav class="spaces" aria-label="Workspaces">{for SPACES.iter().filter(|s|!crate::browser::hides(s.0)).map(|(name,label,_)| {
                     let on = if *name=="space-edit" {self.settings.workspace.is_empty()} else {self.settings.workspace==name[6..]};
                     html!{<button title={tip(&format!("{label} workspace"),name)} aria-pressed={on.to_string()} onclick={link.callback(move |_|Msg::Cmd(name))}>{*label}</button>}
                 })}</nav>
@@ -197,7 +197,7 @@ impl App {
                 </aside>
                 } else {
                 <aside class="shelf" key="shelf" aria-label="Library">
-                    <nav class="shelf-tabs">{for SHELVES.iter().map(|(name,glyph)| html!{
+                    <nav class="shelf-tabs">{for SHELVES.iter().filter(|(name,_)|!crate::browser::hides(&format!("tab:{name}"))).map(|(name,glyph)| html!{
                         <button aria-pressed={(self.shelf==*name).to_string()} onclick={link.callback(move |_|Msg::Shelf(name))}>{icon(glyph)}<span>{*name}</span></button>
                     })}</nav>
                     <header class="panel-title" key="title"><h2>{if self.shelf=="Media" {"Project media"} else {self.shelf}}</h2></header>
@@ -296,7 +296,7 @@ impl App {
         let allowed = |id: &str| match id {
             "agent" => self.settings.plugin_enabled("agent-control") && crate::plugins::find("agent-control").is_some_and(|p| p.compatible()),
             "pages" => self.settings.plugin_enabled("manga-recap") && crate::plugins::find("manga-recap").is_some_and(|p| p.compatible()),
-            _ => true,
+            _ => !crate::browser::hides(id),
         };
         let checked = |id: &str| match id {
             "snap" => Some(self.snap),
@@ -307,21 +307,25 @@ impl App {
         html! {
             <nav class="menu-bar" role="menubar" aria-label="Menus">
                 if self.bar.is_some() {<div class="menu-back" onpointerdown={link.callback(|_:PointerEvent|Msg::Bar(None))}/>}
-                {for crate::keys::MENUS.iter().map(|(name, list)| {
+                {for crate::keys::MENUS.iter().filter_map(|(name, list)| {
+                    let list = crate::keys::shown(list, |id| !allowed(id));
+                    if list.is_empty() {
+                        return None;
+                    }
                     let open = self.bar == Some(*name);
                     let other = self.bar.is_some() && !open;
-                    html!{<div class="menu-place" key={*name}>
+                    Some(html!{<div class="menu-place" key={*name}>
                         <button role="menuitem" aria-haspopup="menu" aria-expanded={open.to_string()} disabled={self.loading}
                             onclick={link.callback(move |_|Msg::Bar((!open).then_some(*name)))}
                             onpointerenter={link.batch_callback(move |e:PointerEvent|(other && e.pointer_type()=="mouse").then_some(Msg::Bar(Some(*name))))}>{*name}</button>
-                        if open {<div class="menu drop-menu" role="menu" aria-label={*name}>{for list.iter().filter(|id|allowed(id)).map(|id| {
+                        if open {<div class="menu drop-menu" role="menu" aria-label={*name}>{for list.iter().map(|id| {
                             let Some(c) = crate::keys::find(id) else { return html!{<hr/>} };
                             let mark = checked(id);
                             html!{<button role={if mark.is_some() {"menuitemcheckbox"} else {"menuitem"}} aria-checked={mark.map(|m|m.to_string())}
                                 onclick={link.batch_callback(move |_|vec![Msg::Bar(None),crate::app::message(c.id)])}>
                                 <span>{c.label}</span><kbd>{map.shown(c.id).into_iter().next().unwrap_or_default()}</kbd></button>}
                         })}</div>}
-                    </div>}
+                    </div>})
                 })}
             </nav>
         }
@@ -585,7 +589,7 @@ impl App {
                 {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
                 {low_power}
                 if s.eco {<p>{"Low power limits export to 854 px, 24 fps and 1 Mbps."}</p>} else {
-                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")],s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
+                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")].into_iter().filter(|(v,_)|v.parse::<u32>().is_ok_and(|v|v<=crate::browser::max_edge().max(s.edge))).collect(),s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
                 {select("Frame rate",vec![("24","24 fps"),("25","25 fps"),("30","30 fps"),("60","60 fps")],s.fps.to_string(),|s,v|s.fps=v.parse().unwrap_or(30))}
                 {select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps"),("50","50 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}
                 }

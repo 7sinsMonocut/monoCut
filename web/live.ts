@@ -4,6 +4,7 @@ import { extra } from './actions'
 import { emit, toast } from './bus'
 import { character, setMood as moodNow } from './characters'
 import { button, check, el, select } from './controls'
+import { camera, microphone } from './device'
 import { sheet } from './jobs'
 import { addFile, layerEnd, layers } from './layers'
 import { lay, sing } from './lips'
@@ -291,9 +292,8 @@ extra.perform = async () => {
   await sheet('Control the avatar live', (body, close) => {
     body.append(
       el('p', 'The timeline plays and the avatar follows you. Everything becomes keyframes, so you can do it again in parts: head first, gestures in a second take.'),
-      select('Control with', kept.source, Object.keys(SOURCES).map((id): [string, string] => [id, SOURCES[id]().name]), (v) => (kept.source = v)),
-      check('Record my voice as well', kept.voice, (v) => (kept.voice = v)),
-      el('small', 'With your voice the mouth is matched to it exactly after the take. Use headphones when the timeline has sound.'),
+      select('Control with', kept.source, Object.keys(SOURCES).filter((id) => id !== 'webcam' || camera).map((id): [string, string] => [id, SOURCES[id]().name]), (v) => (kept.source = v)),
+      ...(microphone ? [check('Record my voice as well', kept.voice, (v) => (kept.voice = v)), el('small', 'With your voice the mouth is matched to it exactly after the take. Use headphones when the timeline has sound.')] : []),
       button('Start', () => {
         close()
         perform().catch((e) => emit('error', String(e?.message ?? e)))

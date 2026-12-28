@@ -200,6 +200,20 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
 ];
 
+/// A menu without the commands in `hidden`, and without lines that separate nothing.
+pub fn shown(list: &[&'static str], hidden: impl Fn(&str) -> bool) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = vec![];
+    for id in list.iter().filter(|id| **id == "-" || !hidden(id)) {
+        if *id != "-" || out.last().is_some_and(|last| *last != "-") {
+            out.push(id);
+        }
+    }
+    if out.last() == Some(&"-") {
+        out.pop();
+    }
+    out
+}
+
 fn all() -> impl Iterator<Item = &'static Command> {
     COMMANDS.iter().flat_map(|(_, list)| list.iter())
 }
@@ -307,6 +321,15 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    #[test]
+    fn menus_leave_out_what_does_not_work_here() {
+        let list = ["a", "-", "b", "-", "c", "d", "-", "e"];
+        let without = |gone: &'static [&'static str]| shown(&list, |id| gone.contains(&id));
+        assert_eq!(without(&[]), list);
+        assert_eq!(without(&["b"]), ["a", "-", "c", "d", "-", "e"]);
+        assert_eq!(without(&["a", "e"]), ["b", "-", "c", "d"]);
+        assert!(without(&["a", "b", "c", "d", "e"]).is_empty());
+    }
     #[test]
     fn lists_agree() {
         let mut seen = BTreeSet::new();

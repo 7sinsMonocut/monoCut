@@ -3,6 +3,7 @@
 import { extra } from './actions'
 import { emit, toast } from './bus'
 import { button, el } from './controls'
+import { maxEdge, showEverything } from './device'
 import { sheet } from './jobs'
 import { connected, settingsFile } from './local'
 
@@ -29,6 +30,7 @@ export const SETTINGS: Setting[] = [
   { id: 'interface.workspace', group: 'Interface', label: 'Workspace', note: 'How the panels are arranged.', usual: '', editor: 'workspace', options: pairs([['', 'Editing'], ['color', 'Color'], ['effects', 'Effects'], ['audio', 'Audio'], ['text', 'Text'], ['review', 'Review']]) },
   { id: 'keyboard.set', group: 'Keyboard', label: 'Key set', note: 'The keys of Premiere Pro, or the ones of monoCut.', usual: '', editor: 'keys', options: pairs([['', 'monoCut'], ['premiere', 'Premiere Pro']]) },
   { id: 'keyboard.custom', group: 'Keyboard', label: 'Your own keys', note: 'Written as JSON: { "split": "S, Ctrl B" }. An empty text takes the keys away.', usual: {}, editor: 'own_keys' },
+  { id: 'interface.tools', group: 'Interface', label: 'Tools to show', note: 'Tools that cannot work on this device are left out of menus, tabs and search.', usual: 'fitting', options: pairs([['fitting', 'The ones that work here'], ['all', 'All of them']]) },
   { id: 'interface.lowPower', group: 'Interface', label: 'Low power', note: 'Smaller previews and exports for slow computers.', usual: false, editor: 'eco' },
   { id: 'project.frame', group: 'Projects', label: 'Frame shape', usual: 'source', editor: 'frame', options: pairs([['source', 'Same as first clip'], ['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square'], ['4:5', '4:5 portrait'], ['4:3', '4:3 classic'], ['21:9', '21:9 cinema']]) },
   { id: 'project.autosave', group: 'Projects', label: 'Autosave on this device', note: 'Clearing the site data of this browser removes autosaved projects. Save a .monocut file for anything you want to keep.', usual: true, editor: 'autosave' },
@@ -36,7 +38,7 @@ export const SETTINGS: Setting[] = [
   { id: 'playback.loop', group: 'Playback', label: 'Loop playback', usual: false, editor: 'repeat' },
   { id: 'playback.step', group: 'Playback', label: 'Arrow key step', usual: 1, editor: 'step', options: pairs([[1, '1 second'], [5, '5 seconds'], [10, '10 seconds']]) },
   { id: 'export.format', group: 'Export', label: 'Usual format', usual: 'webm', editor: 'format', options: pairs([['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF'], ['wav', 'WAV, sound only']]) },
-  { id: 'export.longEdge', group: 'Export', label: 'Usual size', usual: 1280, editor: 'edge', options: pairs([[854, '480p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']]) },
+  { id: 'export.longEdge', group: 'Export', label: 'Usual size', usual: 1280, editor: 'edge', options: () => ([[854, '480p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']] as [number, string][]).filter(([n]) => n <= Math.max(maxEdge(), Number(values['export.longEdge']) || 0)) },
   { id: 'export.framesPerSecond', group: 'Export', label: 'Usual frame rate', usual: 30, editor: 'fps', options: pairs([[24, '24'], [25, '25'], [30, '30'], [60, '60']]) },
   { id: 'export.megabits', group: 'Export', label: 'Usual quality', note: 'Megabits per second.', usual: 3, editor: 'mbps', options: pairs([1, 3, 6, 12, 24, 50].map((n) => [n, n + ' Mbit/s'])) },
   { id: 'performance.mode', group: 'Local models', label: 'How much of the computer to use', note: 'Automatic looks at your graphics card and memory.', usual: 'auto', tools: true, options: pairs([['auto', 'Automatic'], ['light', 'Light: small models and pictures'], ['balanced', 'Balanced'], ['full', 'Full power']]) },
@@ -126,6 +128,7 @@ export const onSettings = (fn: () => boolean | void) => {
 }
 /** Hand the values over to the editor. */
 function apply() {
+  showEverything(setting('interface.tools') === 'all')
   const out: Record<string, unknown> = {},
     plugins: Record<string, boolean> = {}
   for (const s of SETTINGS) {

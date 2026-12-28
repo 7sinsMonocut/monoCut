@@ -3,6 +3,7 @@ import { extra, type Context } from './actions'
 import { eachBlock } from './analyze'
 import { emit, toast } from './bus'
 import { button, check as tick, el, num, picker, select } from './controls'
+import { hides } from './device'
 import { Loudness } from './dsp'
 import { job, sheet } from './jobs'
 import { addFile, layers, openInput } from './layers'
@@ -263,7 +264,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
     })()),
     el('span', state.song ? `${state.song.name}, ${Math.floor(state.length / 60000)}:${String(Math.floor(state.length / 1000) % 60).padStart(2, '0')}` : 'MP3, WAV, FLAC, M4A or a video with sound'),
   )
-  if (!state.song) files.append(button('Make one with AI', () => (close(), extra.compose(c, new Map(), new Map()))))
+  if (!state.song && !hides('compose')) files.append(button('Make one with AI', () => (close(), extra.compose(c, new Map(), new Map()))))
   body.append(files)
   if (!state.song) return
   const art = el('div', '', 'line')

@@ -2,6 +2,7 @@
 import { addLayer } from './actions'
 import { emit, toast } from './bus'
 import { button, el, picker } from './controls'
+import { camera, hides } from './device'
 import { CAST, DOLL, drawDoll, PARTS, SHEET, TINTS } from './doll'
 import { liveCard } from './gallery'
 import { colored, flag, group, line, pickOne, press, prop, section, style } from './inspector'
@@ -221,16 +222,20 @@ export function avatarTab(root: HTMLElement) {
     grid(...castCards()),
     button('Surprise me', () => addDoll('My avatar', chance())),
     ...ownPresets(['design'], false),
-    heading('3D characters'),
-    picker('Add a VRM character', '.vrm', async ([f]) => {
-      if (f) await addCharacter(f)
-    }),
-    el('small', 'VRM is the open format for VTuber avatars. The free VRoid Studio makes one with sliders.', 'shelf-note'),
+    ...(hides('vrm')
+      ? []
+      : [
+          heading('3D characters'),
+          picker('Add a VRM character', '.vrm', async ([f]) => {
+            if (f) await addCharacter(f)
+          }),
+          el('small', 'VRM is the open format for VTuber avatars. The free VRoid Studio makes one with sliders.', 'shelf-note'),
+        ]),
     heading('Control it'),
-    button('Live, with mouse or webcam…', () => emit('cmd', 'perform')),
+    ...(hides('perform') ? [] : [button(camera ? 'Live, with mouse or webcam…' : 'Live, with the pointer…', () => emit('cmd', 'perform'))]),
     button('Act out the captions…', () => emit('cmd', 'act')),
     button('With a voice on the timeline…', () => emit('cmd', 'lips')),
-    button('Own window for streaming (OBS)…', () => emit('cmd', 'stream')),
+    ...(hides('stream') ? [] : [button('Own window for streaming (OBS)…', () => emit('cmd', 'stream'))]),
     heading('Moods', 'From the playhead on.'),
     grid(...moodCards()),
     heading('Gestures', 'Added at the playhead as keyframes.'),

@@ -1,5 +1,6 @@
 import { dress } from './characters'
 import { isModelFile } from './models'
+import { hides, light, maxEdge } from './device'
 import { sources, type Source } from './sources'
 import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFiles } from './monitor'
 import { action } from './actions'
@@ -648,10 +649,11 @@ export const media = {
       throw String(e)
     }
   },
-  apple: () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent),
-  economical: () =>
-    navigator.hardwareConcurrency <= 4 ||
-    ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4,
+  /** Devices that show and share MP4 best. */
+  apple: () => /iPhone|iPad|iPod|Macintosh|Android/.test(navigator.userAgent),
+  economical: () => light,
+  hides,
+  maxEdge,
   async render(json: string) {
     controller = new AbortController()
     try {

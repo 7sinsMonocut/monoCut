@@ -713,7 +713,7 @@ impl App {
                 let list: Vec<_> = crate::keys::COMMANDS
                     .iter()
                     .flat_map(|(_, list)| list.iter())
-                    .filter(|c| c.id != "palette")
+                    .filter(|c| c.id != "palette" && !browser::hides(c.id))
                     .map(|c| (c.id, c.label, map.shown(c.id).join("  ")))
                     .collect();
                 browser::action(name, &json!({ "commands": list }).to_string());

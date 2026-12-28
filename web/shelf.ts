@@ -3,6 +3,7 @@ import { addLayer, extra } from './actions'
 import { bin, fitting } from './bin'
 import { emit, toast } from './bus'
 import { askFiles, browse, button, el, picker } from './controls'
+import { hides, why } from './device'
 import { shelfTab } from './extensions'
 import { shelf3d } from './shelf3d'
 import { luts, parseCube } from './fx'
@@ -22,6 +23,7 @@ import { addFile, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
+import { change, onSettings } from './settings'
 import { sources } from './sources'
 import { sourceAt, spanOf, warpOf } from './warp'
 import { monitorTime, sequence } from './monitor'
@@ -316,7 +318,7 @@ function audio() {
     heading('Sound', 'Added at the playhead on a free audio track.'),
     button('Import music or sound', async () => sounds(await browse('audio/*,video/*', true))),
     ...(fitting('video/*').length ? [button('Use the sound of a project video…', async () => sounds(await askFiles('Use the sound of…', 'video/*')))] : []),
-    button('Record a voice-over', () => emit('cmd', 'record')),
+    ...(hides('record') ? [] : [button('Record a voice-over', () => emit('cmd', 'record'))]),
   )
   for (const [id, item] of list) {
     const line = el('div', '', 'sound-row'),
@@ -344,7 +346,7 @@ function audio() {
   }
   root!.append(
     heading('Make it sit right'),
-    button('Separate voice and instruments', () => emit('cmd', 'stems')),
+    ...(hides('stems') ? [] : [button('Separate voice and instruments', () => emit('cmd', 'stems'))]),
     button('Lower music under speech', () => emit('cmd', 'duck')),
     button('Mark the beats', () => emit('cmd', 'beats')),
     button('Match loudness', () => emit('cmd', 'loudness')),
@@ -378,15 +380,25 @@ function tools() {
     ['check-file', 'Check a finished file', 'Loudness, silence, black and frozen pictures.'],
     ['studio', 'Studio', 'Local speech tools, recipes and caption styles.'],
   ]
+  const gone = list.filter(([name]) => hides(name))
   root!.append(
-    ...list.map(([name, label, note]) => {
+    ...list.filter((l) => !gone.includes(l)).map(([name, label, note]) => {
       const b = el('button', '', 'tool-row')
       b.append(el('b', label), el('small', note))
       b.onclick = () => emit('cmd', name)
       return b
     }),
   )
+  if (!gone.length) return
+  const more = el('details', '', 'elsewhere')
+  more.append(el('summary', `${gone.length} more ${gone.length === 1 ? 'tool' : 'tools'} on other devices`))
+  for (const reason of new Set(gone.map(([name]) => why(name)))) more.append(el('p', reason + ': ' + gone.filter(([name]) => why(name) === reason).map(([, label]) => label).join(', ') + '.'))
+  more.append(button('Show everything', () => void change('interface.tools', 'all')))
+  root!.append(more)
 }
+onSettings(() => {
+  if (shown.startsWith('Tools') || shown.startsWith('Avatar')) shelf(shown.startsWith('Tools') ? 'Tools' : 'Avatar', true)
+})
 const TABS: Record<string, () => void> = { Text: texts, Shapes: shapes, '3D': () => shelf3d(root!, { card, grid, heading }), Avatar: () => avatarTab(root!), Backgrounds: backgrounds, Effects: effects, Animations: () => animations(root!), Transitions: transitions, Audio: audio, Tools: tools, Extensions: () => shelfTab(root!) }
 export function shelf(tab: string, force = false) {
   bin()

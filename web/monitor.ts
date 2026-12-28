@@ -371,12 +371,26 @@ async function hear() {
   heard = made
   draw()
 }
+/** Preview sizes to fall back to while playing. A paused picture is always sharp. */
+const STEPS = [1, 0.7, 0.5, 0.35]
+let step = 0,
+  late = 0,
+  frame = 16
+/** Lower the size when frames keep coming late, and stay there: going up and down would flicker. */
+function pace(dt: number) {
+  frame += (dt - frame) * 0.1
+  late = frame > 48 ? late + dt : 0
+  if (late < 1200 || step === STEPS.length - 1) return
+  step++
+  late = 0
+  frame = 16
+}
 function compose() {
   const canvas = monitorCanvas()
   if (!canvas) return
   const box = canvas.parentElement!
   const fit = Math.min(box.clientWidth / seq.width, box.clientHeight / seq.height) * Math.min(2, devicePixelRatio)
-  const k = Math.min(1, Math.max(0.05, fit), (eco ? 640 : 1440) / Math.max(seq.width, seq.height))
+  const k = Math.min(1, Math.max(0.05, fit), ((eco ? 640 : 1440) * (playing ? STEPS[step] : 1)) / Math.max(seq.width, seq.height))
   const w = Math.max(2, Math.round(seq.width * k)),
     h = Math.max(2, Math.round(seq.height * k))
   if (canvas.width !== w || canvas.height !== h) {
@@ -441,6 +455,7 @@ function tick(now: number) {
   const dt = Math.min(250, now - last)
   last = now
   const ready = follow(now, false)
+  if (ready) pace(dt)
   if (ready || speed < 0) {
     stalledSince = 0
     position += dt * speed
@@ -491,7 +506,8 @@ export async function play(at: number, rate: number, repeat: boolean) {
   starting = undefined
   if (!playing) return
   last = performance.now()
-  stalledSince = 0
+  stalledSince = late = 0
+  frame = 16
   follow(last, true)
   loopId = requestAnimationFrame(tick)
 }
@@ -525,6 +541,7 @@ export function resetMonitor() {
   seq = EMPTY
   position = 0
   range = null
+  step = 0
 }
 let sampler: Renderer | undefined
 let sample: HTMLCanvasElement | undefined

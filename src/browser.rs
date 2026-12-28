@@ -106,6 +106,12 @@ extern "C" {
     pub fn release_source(url: &str, thumb: &str);
     #[wasm_bindgen(js_namespace = media)]
     pub fn economical() -> bool;
+    /// Commands, and tabs as `tab:Name`, that cannot work on this device.
+    #[wasm_bindgen(js_namespace = media)]
+    pub fn hides(id: &str) -> bool;
+    /// The longest side of an export that is worth offering here.
+    #[wasm_bindgen(js_namespace = media, js_name = maxEdge)]
+    pub fn max_edge() -> u32;
     #[wasm_bindgen(js_namespace = media)]
     pub fn apple() -> bool;
     #[wasm_bindgen(js_namespace = media)]

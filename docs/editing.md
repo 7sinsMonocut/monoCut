@@ -209,6 +209,12 @@ Add titles from the **Text** tab. **Captions** in the header edits all of them a
 
 Open **Settings** from the header or the start page. Type to search, and use **Reset** to go back to the usual value. **Edit as JSON** shows the same settings as text, where comments are allowed. With Local Tools the text is the file `.monocut/settings.json` in your home folder, so you can copy it to another computer. Without them it stays in this browser.
 
+## Phones, tablets and small computers
+
+monoCut leaves out what cannot work on the device: tools that need a local model when Local Tools is not running, voice recording and webcam control in the Android app, 3D and other heavy work on phones with little memory, and export sizes that are too large for it. **Tools → more tools on other devices** lists what is missing and why. **Settings → Tools to show** brings everything back.
+
+While playing, the preview becomes smaller when the device cannot keep up. It is sharp again when you pause, and exports are not affected.
+
 ## Projects
 
 Work is saved on this device while you edit. **Save** writes a portable `.monocut` file with the media inside, for a backup or another device. Clearing the browser's site data removes the copy on the device but not saved files.
