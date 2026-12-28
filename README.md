@@ -43,6 +43,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **3D** — Objects, 3D text and 3D files, lights and shadows, a camera with lens, focus and ready-made moves, and a free view with move, turn and size handles.
 - **Motion** — Keyframes with seven kinds of easing on every numeric setting, 19 transitions, animated titles.
 - **Sound** — A mixer with buses, meters and loudness, a graphic equalizer, compressor, gate, de-esser, room, echo and tape, volume and pan curves, fades, pitch-safe speed, ducking under speech, −14 LUFS matching, beat markers, silence removal, voice-over recording.
+- **Lip sync** — A drawn mouth or a set of pictures speaks with any voice, blinks and breathes. No model needed.
 - **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)

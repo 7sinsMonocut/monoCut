@@ -129,6 +129,16 @@ The **Audio** workspace (**Alt 4**) adds a mixer with a strip for each track wit
 
 What you hear in the preview is what the export contains.
 
+## Lip sync
+
+**Clip → Lip sync** lets a drawn mouth or a picture speak with a voice from the timeline. It listens to the sound itself, so it works in any language, needs no model and nothing leaves your computer.
+
+- **A drawn mouth** — Without a selected picture, a mouth layer is added. With one, the mouth follows that picture. Drag it into place and choose **Skin under it** to cover the old mouth. There are four styles.
+- **Changing pictures** — Select the picture layer of a character and choose **By changing between pictures**. Give it pictures with other mouths and closed eyes, all the same size. Files named `a`, `i`, `u`, `e`, `o`, `talk` or `blink` go to the right place. Two pictures are enough for a start.
+- **Alive between words** — In the **Talking** settings, **Blink by itself**, **Hop while talking** and **Breathing** move the character without keyframes.
+
+The result is keyframes for **Mouth open** and **Round or spread**, which you can change like any others. Doing it again for another line of the voice leaves the rest alone. Separate the voice from music first.
+
 ## Captions
 
 Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.

@@ -8,6 +8,7 @@ import { luts, parseCube } from './fx'
 import { bounds } from './inspector'
 import { drawPoints } from './gizmo'
 import { addFile, layers, type Layer } from './layers'
+import { MOUTH, mouthArt } from './lips'
 import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
 import { sourceAt, spanOf, warpOf } from './warp'
@@ -178,6 +179,9 @@ function shapes() {
       visualize(c.getContext('2d')!, d, 0, id)
       ctx.drawImage(c, 0, 0)
     }, () => addLayer({ gen: 'sound', name, width: 100, look: { s: { sound: id }, v: { ratio: (sequence().height / sequence().width) * 100 } } }, 0, Math.max(5000, sequence().total))))),
+    heading('Faces', 'A mouth that speaks with a voice. A picture can speak as well: select it and choose Lip sync.'),
+    grid(card('Mouth', mouthArt, () => addLayer({ ...structuredClone(MOUTH), name: 'Mouth' }, at()), 'Follows a voice with Lip sync')),
+    button('Lip sync…', () => emit('cmd', 'lips')),
     heading('Special layers'),
     grid(
       card('Adjustment', (ctx, w, h) => {
@@ -423,6 +427,7 @@ function audio() {
 function tools() {
   const list: [string, string, string][] = [
     ['song', 'Music video', 'Song, lyrics and cover art become a finished lyric video.'],
+    ['lips', 'Lip sync', 'Let a picture or a drawn mouth speak with a voice.'],
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
     ['images', 'Make a picture', 'From your words, or change a picture or frame you have.'],
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],

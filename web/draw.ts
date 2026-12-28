@@ -1,5 +1,6 @@
 // Frame composition. The live monitor and the exporter both call Renderer.render,
 // so what is on screen is what gets encoded.
+import { drawMouth, idle, poseOf } from './face'
 import { Effects } from './fx'
 import {
   captionsVisible, isVisible, layerEnd, layers as live, neutralColor, primaryVisible, seen, type Layer, type Layers,
@@ -387,6 +388,15 @@ export class Renderer {
       h: w * ratio,
       rotation: value(t.look, 'rotation', at),
     }
+    const alive = idle(t, at, ms)
+    if (alive) {
+      // The feet stay where they are.
+      const r = (alive.turn * Math.PI) / 180
+      box.cy -= alive.up * box.h + ((alive.tall - 1) * box.h) / 2
+      box.cx += Math.sin(r) * box.h * 0.5
+      box.h *= alive.tall
+      box.rotation += alive.turn
+    }
     // Follow the parent chain. A broken or circular link simply stops.
     const seen = new Set([t.id])
     let up = text(t.look, 'parent')
@@ -396,12 +406,19 @@ export class Renderer {
       if (!p) break
       const pt = layerTime(p, ms),
         k = value(p.look, 'scale', pt) / 100,
-        turn = value(p.look, 'rotation', pt),
+        alive = idle(p, pt, ms),
+        turn = value(p.look, 'rotation', pt) + (alive?.turn ?? 0),
         r = (turn * Math.PI) / 180
       const dx = (box.cx - W / 2) * k,
         dy = (box.cy - H / 2) * k
       box.cx = (value(p.look, 'x', pt, p.x) / 100) * W + dx * Math.cos(r) - dy * Math.sin(r)
       box.cy = (value(p.look, 'y', pt, p.y) / 100) * H + dx * Math.sin(r) + dy * Math.cos(r)
+      if (alive) {
+        const own = data.library.get(p.assetId)?.image,
+          tall = ((W * p.width * k) / 100) * (p.gen ? value(p.look, 'ratio', pt) / 100 : own ? own.height / own.width : 9 / 16)
+        box.cy -= alive.up * tall + ((alive.tall - 1) * tall) / 2
+        box.cx += Math.sin((alive.turn * Math.PI) / 180) * tall * 0.5
+      }
       box.w *= k
       box.h *= k
       box.rotation += turn
@@ -446,7 +463,7 @@ export class Renderer {
         },
       }
     }
-    const frame = t.gen ? undefined : frames(t.id, at)
+    const frame = t.gen ? undefined : (poseOf(data, t, at, ms) ?? frames(t.id, at))
     if (!t.gen && !frame) return
     // Parents act through the place, so the size comes from the layer alone.
     const w = (W * t.width * value(t.look, 'scale', at)) / 1e4,
@@ -522,6 +539,11 @@ export class Renderer {
     ].filter((i) => i !== undefined)
   }
   private drawn(t: Layer, box: Box, at: number, ms: number, H: number): Frame {
+    if (t.gen === 'mouth') {
+      const face = this.scratch('mouth', box.w, box.h)
+      drawMouth(face, face.canvas.width, face.canvas.height, t.look, at, H)
+      return { image: face.canvas, w: face.canvas.width, h: face.canvas.height }
+    }
     if (t.gen !== 'sound') return this.shape(t.gen!, t.look, box.w, box.h, at, H)
     const made = this.scratch('sound', box.w, box.h)
     visualize(made, this.heard, ms, text(t.look, 'sound', 'spectrum'), { color: text(t.look, 'fill'), back: text(t.look, 'fill2') }, this.paused ? undefined : t)
@@ -552,7 +574,7 @@ export class Renderer {
       this.paint(ctx, { image: copy.canvas, w: W, h: H }, look, at, { cx: W / 2, cy: H / 2, w: W, h: H, rotation: 0 }, alpha, true)
       return
     }
-    const frame = t.gen ? undefined : frames(t.id, at)
+    const frame = t.gen ? undefined : (poseOf(data, t, at, ms) ?? frames(t.id, at))
     if (!t.gen && !frame) return
     const box = this.layerBox(data, t, ms, frame, W, H)
     if (!t.gen) {

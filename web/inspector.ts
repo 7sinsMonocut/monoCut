@@ -1,6 +1,7 @@
 // The right-hand panel: everything about the selected item, applied live.
 import { emit } from './bus'
 import { el, hot } from './controls'
+import { hasPoses } from './face'
 import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
@@ -10,6 +11,7 @@ import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type 
 import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
 import { sourceAt, timeOf } from './warp'
+import { facePanel } from './lips'
 import { isSolid } from './space'
 import { channelPanel } from './mixer'
 import { monitorCanvas, sequence } from './monitor'
@@ -23,7 +25,7 @@ let shown = ''
 let syncs: (() => void)[] = []
 /** Keep a control up to date with the selected item. */
 export const sync = (fn: () => void) => syncs.push(fn)
-const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place","Channel","Equalizer","Dynamics"]'))
+const open = new Set<string>(JSON.parse(localStorage.getItem('monocut.sections') || '["Position and size","Text","Time","Sound","Whole video","Shape","3D","Turn in 3D","Object","Material","Camera","Focus","Light","Place","Channel","Equalizer","Dynamics","Mouth"]'))
 const busy = (node: Element) => document.activeElement === node
 
 /** Slider, number and keyframe button for one animatable property. */
@@ -138,7 +140,8 @@ export const line = (...nodes: HTMLElement[]) => {
   l.append(...nodes)
   return l
 }
-export function section(name: string, names: string[], ...nodes: (HTMLElement | false | undefined)[]) {
+export type SectionPart = HTMLElement | false | undefined
+export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
   d.open = open.has(name)
@@ -563,6 +566,7 @@ function layerPanel(t: LayerTarget) {
     solidPanel(t)
     return fades()
   }
+  facePanel(t)
   if (t.layer.gen === 'sound')
     section(
       'Sound picture', [],
@@ -570,7 +574,7 @@ function layerPanel(t: LayerTarget) {
       colored('Color', 'fill', '', 'Style color'), colored('Body color', 'fill2', '', 'Style color'),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound'].includes(t.layer.gen)) {
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],
@@ -693,7 +697,7 @@ function masterPanel() {
 /** Things that change which controls exist. Values alone never rebuild the panel. */
 function signature(t: Target) {
   const extra =
-    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
+    t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look)] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
   return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, extra, luts.size, shape3d(t)])
 }
 /** Show how far each slider is along its track. */

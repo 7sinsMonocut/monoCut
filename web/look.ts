@@ -135,6 +135,12 @@ export const PROPS: Record<string, Prop> = {
   deess: prop('dynamics', 'De-esser', 0, 0, 100),
   stereo: prop('audio', 'Stereo width', 100, 0, 200, 1, '%'),
   transMs: prop('transition', 'Transition length', 600, 100, 5000, 50, 'ms'),
+  mouthOpen: prop('face', 'Mouth open', 0, 0, 100),
+  mouthWide: prop('face', 'Rounded or spread', 0, -100, 100),
+  blink: prop('face', 'Eyes closed', 0, 0, 100),
+  smile: prop('face', 'Smile', 25, -100, 100),
+  hop: prop('face', 'Hop while talking', 0, 0, 100),
+  breath: prop('face', 'Breathing and swaying', 0, 0, 100),
   spacing: prop('type', 'Letter spacing', 0, -20, 100, 0.5),
   leading: prop('type', 'Line height', 124, 60, 300, 1, '%'),
   outlineW: prop('type', 'Outline width', 14, 0, 60, 1),
@@ -249,6 +255,11 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   /** Picture or video of its own whose white parts stay visible. */
   cut: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   cutInvert: oneOf('', '1'),
+  /** Pictures that take turns with the mouth and the eyes. */
+  ...Object.fromEntries(['poseA', 'poseI', 'poseU', 'poseE', 'poseO', 'poseB', 'poseBA'].map((n) => [n, (v: string) => /^[-a-z0-9]{0,80}$/i.test(v)])),
+  /** Blinks by itself. */
+  lively: oneOf('', '1'),
+  mouth: oneOf('', 'bold', 'flat', 'lips'),
   sound: (v) => v !== 'off' && VISUALS.includes(v),
   trans: (v) => TRANSITIONS.some((t) => t[0] === v),
   outlineColor: color,
