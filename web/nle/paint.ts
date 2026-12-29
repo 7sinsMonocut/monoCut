@@ -59,13 +59,20 @@ export class Paint {
     this.c[`${id}.${part}`] = traced(f)
     return true
   }
+  /** The same for each color channel on its own. */
+  tones(parts: Partial<Record<'m' | 'r' | 'g' | 'b', (v: number) => number>>, name = ''): boolean {
+    const own = Object.entries(parts).filter(([, f]) => [0, 0.2, 0.4, 0.6, 0.8, 1].some((x) => Math.abs(f(x) - x) > 0.003)), id = own.length ? this.node(name) : ''
+    if (id === undefined) return false
+    for (const [part, f] of own) this.c[`${id}.${part}`] = traced(f)
+    return true
+  }
   private near(name: string) {
     const p = PROPS[name]
     // What is moved over the frame is seen to the pixel.
     return NEAR[name] ?? Math.max(p.step / 2, Math.min(0.2, (p.max - p.min) / 4000))
   }
-  /** `move` gives the time of the item for a time of the source project, `frame` is the length of one frame. */
-  look(move: (ms: number) => number = (ms) => ms, frame = 34): Look {
+  /** `frame` is the length of one frame. */
+  look(frame = 34): Look {
     const look: Look = {}
     for (const [name, v] of this.n) {
       const p = PROPS[name]
@@ -74,7 +81,7 @@ export class Paint {
         if (x !== p.def) (look.v ??= {})[name] = x
         continue
       }
-      const keys = keysOf(v, this.near(name), frame, move).map((k): Key => ({ ...k, v: Math.round(clamp(name, k.v) * 1e4) / 1e4 }))
+      const keys = keysOf(v, this.near(name), frame).map((k): Key => ({ ...k, v: Math.round(clamp(name, k.v) * 1e4) / 1e4 }))
       if (keys.every((k) => k.v === keys[0].v)) {
         if (keys[0].v !== p.def) (look.v ??= {})[name] = keys[0].v
       } else (look.k ??= {})[name] = keys.slice(0, 20000)
@@ -106,9 +113,9 @@ export function traced(f: (v: number) => number): Line {
   return xs.map((x) => [Math.round(x * 1e4) / 1e4, Math.round(g(x) * 1e4) / 1e4])
 }
 /** Moving outlines and values that are not settings of a look. */
-export function movement(v: Num, near: number, frame: number, move: (ms: number) => number, lo: number, hi: number): number | Key[] {
+export function movement(v: Num, near: number, frame: number, lo: number, hi: number): number | Key[] {
   const fit = (x: number) => Math.round(Math.max(lo, Math.min(hi, x)) * 1e3) / 1e3
-  return typeof v === 'number' ? fit(v) : keysOf(v, near, frame, move).map((k) => ({ ...k, v: fit(k.v) }))
+  return typeof v === 'number' ? fit(v) : keysOf(v, near, frame).map((k) => ({ ...k, v: fit(k.v) }))
 }
 export const still = (v: Num) => at(v, v instanceof Curve ? v.times[0] : 0)
 export const knownEase = (e: string) => EASES.some((x) => x[0] === e)

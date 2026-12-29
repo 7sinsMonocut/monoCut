@@ -2,13 +2,14 @@
 // becomes the main track, everything above it layers, sequences inside of sequences nests. It keeps
 // account of what is the same, what is only close and what is left out.
 import type { Layer } from '../layers'
-import { BLENDS, type Key, type Look } from '../look'
+import { BLENDS, interpolate, type Key, type Look } from '../look'
 import type { Nest } from '../nest'
-import type { Outline, OutlineAt } from '../outlines'
+import { lineAt, type Outline, type OutlineAt } from '../outlines'
 import type { Project, ProjectAsset, ProjectClip, TextCue } from '../project'
 import { spanOf } from '../warp'
+import { around as covered, remade } from '../drawing'
 import { BLEND, transition, translate, type How } from './fxmap'
-import { at, Curve, join, map, retime, type Foreign, type Join, type Line, type Mask, type Num, type Piece, type Shape, type Timeline, type Words } from './model'
+import { around, at, clocked, Curve, facing, frozenAt, grid, isPair, join, map, retime, stand, times3, turning, upright, type Foreign, type Join, type Line, type Mask, type Moment, type Num, type Piece, type Raw, type Shape, type Timeline, type Words } from './model'
 import { movement, Paint, still } from './paint'
 
 /** A file of the person that belongs to a source of the project. */
@@ -45,16 +46,27 @@ const uid = () => crypto.randomUUID()
 const down = (ms: number) => Math.max(0, Math.floor(ms + 0.002)), up = (ms: number) => Math.max(0, Math.ceil(ms - 0.002))
 const stamp = (ms: number) => { const s = Math.floor(ms / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0') }
 
-/** The same item with every movement on another clock or with other values. */
-function recast<T>(v: T, num: (n: Curve) => Num, time: (t: number) => number): T {
-  if (v instanceof Curve) return num(v) as T
-  if (!v || typeof v !== 'object' || v instanceof Uint8Array) return v
-  if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' && 'line' in x && 't' in x ? { ...x, t: time(x.t) } : recast(x, num, time))) as T
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'remap' ? x : recast(x, num, time)])) as T
+const later = (p: Piece, by: number): Piece => (by ? clocked(p, (t) => t - by, (t) => t + by) : p)
+const frozen = (p: Piece, ms: number): Piece => frozenAt(p, ms)
+const turned = (p: Piece, end: number): Piece => clocked(p, (t) => end - t, (t) => end - t)
+
+/** An item whose movements count from its start, on the clock of the source in one stretch. A stretch that runs backwards plays a file of its own. */
+function playing(p: Piece, r: Run, since: number): Piece {
+  if (r.way === 'back') return clocked(p, (t) => (t - since) * r.speed, (t) => since + t / r.speed)
+  if (!r.ramp || !p.remap) return clocked(p, (t) => r.from + (t - since) * r.speed, (t) => since + (t - r.from) / (r.speed || 1))
+  const c = p.remap, end = since + r.end - r.start
+  return clocked(p, (t) => (t < since ? r.from + (t - since) * r.speed : t > end ? r.to + (t - end) * r.speed : c.at(t)), (s) => {
+    if (s <= r.from) return since + (s - r.from) / r.speed
+    if (s >= r.to) return end + (s - r.to) / r.speed
+    let lo = since, hi = end
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2
+      if (c.at(mid) < s) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  })
 }
-const later = (p: Piece, by: number): Piece => (by ? recast(p, (n) => retime(n, (t) => t - by, (t) => t + by) as Curve, (t) => t - by) : p)
-const frozen = (p: Piece, ms: number): Piece => recast(p, (n) => at(n, ms), (t) => t)
-const turned = (p: Piece, end: number): Piece => recast(p, (n) => new Curve(n.times.map((t) => end - t).reverse(), (t) => n.at(end - t)), (t) => end - t)
 
 /** A stretch of an item that plays in one way. */
 interface Run { start: number; end: number; from: number; to: number; speed: number; ramp?: Key[]; way: 'on' | 'still' | 'back' }
@@ -160,18 +172,13 @@ class Builder {
           return [((cx + px + mx - x) * k) / w, ((cy + py + my - y) * k) / h, (a[0] * k) / w, (a[1] * k) / h, (b[0] * k) / w, (b[1] * k) / h].map((v) => Math.round(Math.max(-20000, Math.min(20000, v * 100))  * 1e3) / 1e3)
         })
       }
-      const lines: OutlineAt[] = []
-      for (const s of steps) {
-        const t = Math.max(0, Math.round(s.t)), one: OutlineAt = { t, p: numbers(s.line), ...('hold' in s && s.hold ? { e: 'hold' as const } : {}) }
-        if (lines.length && t <= lines[lines.length - 1].t) lines[lines.length - 1] = one
-        else lines.push(one)
-      }
+      const lines = grid<{ t: number; line: Line; hold?: boolean }>(steps).map((s): OutlineAt => ({ t: s.t, p: numbers(s.line), ...(s.hold && { e: 'hold' as const }) }))
       const o: Outline = { lines }
       if (m.name) o.name = m.name.slice(0, 80)
       if (m.mode !== 'add') o.mode = m.mode === 'subtract' ? 'sub' : m.mode === 'intersect' ? 'int' : 'dif'
       if (m.invert) o.invert = true
       const part = (v: Num) => map(v, (n) => (n * k * 100) / h), put = (name: 'feather' | 'grow' | 'alpha', v: Num, lo: number, hi: number, def: number) => {
-        const made = movement(v, 0.05, this.frame, (t) => t, lo, hi)
+        const made = movement(v, 0.05, this.frame, lo, hi)
         if (made !== def) o[name] = made
       }
       put('feather', part(m.feather), 0, 1000, 0)
@@ -206,8 +213,9 @@ class Builder {
     if (piece.space) {
       p.s.space = '1'
       if (a.z !== undefined) p.set('z', map(a.z, (v) => (v / H) * 100))
-      if (a.tilt !== undefined) p.set('tilt', map(a.tilt, (v) => -v))
-      if (a.spin !== undefined) p.set('turn', a.spin)
+      if (a.tilt !== undefined) p.set('tilt', a.tilt)
+      if (a.spin !== undefined) p.set('turn', map(a.spin, (v) => -v))
+      if (piece.lit) p.s.lit = '1'
     }
   }
   private blend(p: Paint, name: string, piece: Piece) {
@@ -230,22 +238,24 @@ class Builder {
   private async source(p: Piece, r: Run, main: boolean): Promise<{ id: string; kind: string; from: number; to: number; length: number; piece: Piece; speed: number; ramp?: Key[]; sound: boolean } | undefined> {
     const id = p.what.kind === 'media' ? p.what.id : '', m = this.f.media.get(id)
     let found = this.kit.found(id)
+    // Movements that run on the time since the start are put on the clock of what this stretch plays.
+    const since = r.start - p.start, mine = p.own ? playing(p, r, since) : undefined
     const span = r.end - r.start, picture = async (file: File, piece: Piece) => ({ id: this.asset(file, main ? 'image' : 'overlay', main ? 5000 : STILL), kind: 'image', from: 0, to: Math.min(STILL, span), length: STILL, piece, speed: 1, sound: false })
     if (!found || found.kind === 'audio') {
       const size = this.sizeOf(p), name = m?.name ?? p.name
       let card = this.cards.get(id)
       if (!card) this.cards.set(id, (card = this.kit.card('Missing ' + name.replace(/\.[^.]*$/, '') + '.png', size.w, size.h, ['Missing', name])))
       this.say('left', 'Files', name, 'a card stands in its place')
-      return picture(await card, later(p, r.from))
+      return picture(await card, p.own ? later(p, since) : later(p, r.from))
     }
-    if (found.kind === 'image') return picture(found.file, r.way === 'still' ? frozen(p, r.from) : later(p, r.from))
+    if (found.kind === 'image') return picture(found.file, p.own ? later(p, since) : r.way === 'still' ? frozen(p, r.from) : later(p, r.from))
     if (r.way === 'still') {
       const file = await this.kit.still(found, r.from)
-      if (file) return picture(file, frozen(p, r.from))
+      if (file) return picture(file, p.own ? later(p, since) : frozen(p, r.from))
       this.say('close', 'Speed', 'Frozen picture', 'plays very slowly instead')
-      return { id: this.asset(found.file, main ? 'video' : 'overlay', main ? found.plays : found.seen), kind: 'video', from: r.from, to: r.from + span / 10, length: main ? found.plays : found.seen, piece: frozen(p, r.from), speed: 0.1, sound: false }
+      return { id: this.asset(found.file, main ? 'video' : 'overlay', main ? found.plays : found.seen), kind: 'video', from: r.from, to: r.from + span / 10, length: main ? found.plays : found.seen, piece: p.own ? clocked(p, (t) => r.from + (t - since) / 10, (t) => since + (t - r.from) * 10) : frozen(p, r.from), speed: 0.1, sound: false }
     }
-    let { from, to } = r, piece = p
+    let { from, to } = r, piece = mine ?? p
     if (r.way === 'back') {
       const key = [id, Math.round(from), Math.round(to)].join()
       let made = this.backs.get(key)
@@ -253,11 +263,14 @@ class Builder {
       const other = await made
       if (other) {
         found = other
-        piece = turned(p, to)
+        if (!mine) piece = turned(p, to)
         to -= from
         from = 0
         this.say('same', 'Speed', 'Played backwards')
-      } else this.say('left', 'Speed', 'Played backwards', 'it plays forwards', p.name)
+      } else {
+        if (mine) piece = clocked(p, (t) => from + (t - since) * r.speed, (t) => since + (t - from) / r.speed)
+        this.say('left', 'Speed', 'Played backwards', 'it plays forwards', p.name)
+      }
     }
     const length = main ? Math.min(found.plays, found.seen + 100) : found.seen
     return { id: this.asset(found.file, main ? 'video' : 'overlay', main ? found.plays : length), kind: 'video', from, to, length, piece, speed: r.speed, ramp: r.ramp, sound: found.heard > 0 }
@@ -275,7 +288,7 @@ class Builder {
     this.effects(p, piece, effects)
     this.masks(p, [...piece.masks, ...(own ?? [])], size)
     if (!main) this.blend(p, piece.blend, piece)
-    return { look: p.look(undefined, this.frame), width }
+    return { look: p.look(this.frame), width }
   }
 
   private base(p: Piece, r: { start: number; end: number }, fields: Partial<Layer>): Layer {
@@ -329,14 +342,28 @@ class Builder {
       this.effects(paint, p, effects)
       this.masks(paint, [...p.masks, ...(own ?? [])], { w: W, h: H })
       this.blend(paint, p.blend, p)
-      const { x, y, ax, ay, sx, sy, turn } = p.place
-      if ([sx, sy].some((v) => v instanceof Curve || Math.abs(v - 100) > 0.5) || [turn].some((v) => v !== 0) || Math.abs(still(x) - still(ax)) > 1 || Math.abs(still(y) - still(ay)) > 1) this.say('close', 'Items', p.name, 'an adjustment layer that is moved or resized covers the whole frame here')
-      return [this.base(p, r, { gen: 'adjust', look: paint.look(undefined, this.frame) })]
+      const { x, y, ax, ay, sx, sy, turn } = p.place, all = [x, y, ax, ay, sx, sy, turn], own1 = what.w ?? W, own2 = what.h ?? H, corners = (v: number[]) => {
+        const r = (v[6] * Math.PI) / 180, spot = (px: number, py: number) => [v[0] + (((px - v[2]) * v[4]) / 100) * Math.cos(r) - (((py - v[3]) * v[5]) / 100) * Math.sin(r), v[1] + (((px - v[2]) * v[4]) / 100) * Math.sin(r) + (((py - v[3]) * v[5]) / 100) * Math.cos(r)]
+        return [spot(0, 0), spot(own1, 0), spot(own1, own2), spot(0, own2)]
+      }
+      // It rules the area where its own picture would lie. One that is not the whole frame gets that area as a mask.
+      const whole = (c: number[][]) => [[0, 0], [W, 0], [W, H], [0, H]].every(([px, py]) => c.every(([ax, ay], i) => { const [bx, by] = c[(i + 1) % 4]; return (bx - ax) * (py - ay) - (by - ay) * (px - ax) >= -0.6 * Math.hypot(bx - ax, by - ay) }))
+      const times = [...new Set(all.flatMap((n) => (n instanceof Curve ? n.times : [])))].sort((a, b) => a - b), moments: { t: number; v: number[][] }[] = []
+      if (!times.length) moments.push({ t: 0, v: corners(all.map((n) => at(n))) })
+      else for (let i = 0; i < times.length; i++) for (let k = 0; k < (i < times.length - 1 ? 12 : 1); k++) {
+        const t = times[i] + (((times[i + 1] ?? times[i]) - times[i]) * k) / 12
+        moments.push({ t, v: corners(all.map((n) => at(n, t))) })
+      }
+      if (!moments.every((m) => whole(m.v)) && paint.m.length < 64) {
+        const mode = paint.m.length ? ('int' as const) : undefined
+        paint.m.push({ name: 'Its area', ...(mode && { mode }), lines: grid(moments).map((m): OutlineAt => ({ t: m.t, p: m.v.flatMap(([px, py]) => [Math.max(-20000, Math.min(20000, (px / W) * 100)), Math.max(-20000, Math.min(20000, (py / H) * 100)), 0, 0, 0, 0]).map((v) => Math.round(v * 1e3) / 1e3) })) })
+      }
+      return [this.base(p, r, { gen: 'adjust', look: paint.look(this.frame) })]
     }
     if (what.kind === 'null') {
       const paint = new Paint(size.w, size.h, H)
       this.stand(paint, p, size, 1)
-      return [this.base(p, r, { gen: 'null', width: 10, look: paint.look(undefined, this.frame) })]
+      return [this.base(p, r, { gen: 'null', width: 10, look: paint.look(this.frame) })]
     }
     if (what.kind === 'text') return [await this.text(p, what.words, r, effects, own)]
     if (what.kind === 'shape') return this.shapes(p, what.parts, r, effects, own)
@@ -349,18 +376,118 @@ class Builder {
     if (what.kind === 'line') {
       const nest = await this.nest(what.id)
       if (!nest) return this.say('left', 'Items', p.name, 'the sequence inside is empty'), []
-      const { look, width } = this.lookOf(p, false, effects, own), all: Layer[] = []
-      look.s = { ...look.s, nest }
+      const all: Layer[] = [], ready = p.own ? undefined : this.lookOf(p, false, effects, own)
       for (const run of runs(p)) {
-        if (run.way !== 'on') this.say('close', 'Speed', p.name, 'a sequence that stands still or runs backwards plays forwards')
-        if (run.ramp) this.say('close', 'Speed', p.name, 'a ramp on a sequence became one even speed')
-        const speed = Math.max(0.1, Math.min(16, run.ramp ? (run.to - run.from) / (run.end - run.start) : run.speed)), late = Math.max(0, -run.from / speed), start = down(run.start + late), end = down(run.end), from = Math.min(STILL - 2, up(run.from + late * speed))
-        if (end > start) all.push(this.base(p, { start, end }, { gen: 'nest', width, from, to: Math.max(from + 1, Math.min(STILL, Math.round(from + (end - start) * speed))), ...(speed !== 1 && { speed }), look }))
+        let { from, to } = run, speed = run.speed, inside = nest
+        const since = run.start - p.start, mine = p.own ? playing(p, run, since) : p
+        let { look, width } = ready ?? this.lookOf(mine, false, effects, own)
+        if (run.way === 'still') {
+          // The sequence as it is at that moment, for as long as it is needed.
+          inside = this.changed(nest, 'at ' + Math.round(run.from), (l) => held(l, Math.round(run.from)))
+          ;({ look, width } = this.lookOf(p.own ? later(p, since) : frozen(p, run.from), false, effects, own))
+          ;(from = 0), (to = run.end - run.start), (speed = 1)
+        } else if (run.way === 'back') {
+          const length = this.nests[nest].length, back = this.changed(nest, 'back', (l) => mirrored(l, length))
+          if (this.nests[nest].tracks.some((l) => !l.gen)) this.say('close', 'Speed', p.name, 'played backwards, the films inside of it still play forwards')
+          inside = back
+          ;(from = Math.max(0, length - run.to)), (to = length - run.from)
+          ;({ look, width } = this.lookOf(p.own ? clocked(p, (t) => from + (t - since) * speed, (t) => since + (t - from) / speed) : clocked(p, (t) => length - t, (t) => length - t), false, effects, own))
+        } else if (run.ramp) this.say('close', 'Speed', p.name, 'a ramp on a sequence became one even speed')
+        if (run.ramp) speed = (to - from) / (run.end - run.start)
+        speed = Math.max(0.1, Math.min(16, speed))
+        const late = Math.max(0, -from / speed), start = down(run.start + late), end = down(run.end), a = Math.min(STILL - 2, up(from + late * speed))
+        if (end > start) all.push(this.base(p, { start, end }, { gen: 'nest', width, from: a, to: Math.max(a + 1, Math.min(STILL, Math.round(a + (end - start) * speed))), ...(speed !== 1 && { speed }), look: { ...look, s: { ...look.s, nest: inside } } }))
       }
       return all
     }
-    this.say('left', 'Items', p.name, what.kind === 'camera' ? 'camera' : what.kind === 'light' ? 'light' : '')
+    if (what.kind === 'drawing') return this.drawing(p, what.list, r, effects, own)
+    if (what.kind === 'camera') return this.camera(p, what, r)
+    if (what.kind === 'light') return this.light(p, what, r)
     return []
+  }
+  /** A nest again with other times inside. */
+  private changed(nest: string, how: string, each: (l: Layer) => Layer | undefined): string {
+    const key = nest + ' ' + how, known = this.nestIds.get(key)
+    if (known) return known
+    const id = uid(), from = this.nests[nest]
+    this.nestIds.set(key, id)
+    // Layers that follow others or point at them need the new names.
+    const names = new Map<string, string>(), tracks = from.tracks.flatMap((l) => {
+      const made = each(l)
+      if (!made) return []
+      const own = uid()
+      names.set(l.id, own)
+      return [{ ...made, id: own }]
+    })
+    for (const l of tracks) for (const n of ['parent', 'aim']) if (l.look?.s?.[n]) l.look = { ...l.look, s: { ...l.look.s, [n]: names.get(l.look.s[n]) ?? '' } }
+    this.nests[id] = { ...from, tracks }
+    return id
+  }
+
+  private drawing(p: Piece, list: Raw[], r: { start: number; end: number }, effects: Piece['effects'], own?: Mask[]): Layer[] {
+    const { W, H } = this, near = this.frame, steps = remade(list, (v, lo, hi) => movement(v, 0.05, near, lo, hi), (c) => (typeof c === 'string' ? c : eased(grid(c)).map(({ v, ...k }) => ({ ...k, c: v }))), rows, rows)
+    const box = covered(steps, 0, r.end - r.start)
+    if (!box) return this.say('left', 'Items', p.name, 'a shape without a line or a color'), []
+    const fine = box.map((v, i) => (i < 2 ? Math.floor(v) : Math.ceil(v) + 1)) as [number, number, number, number], [x, y, w, h] = fine
+    const share = (w / W) * 100, width = Math.max(1, Math.min(400, share)), paint = new Paint(w, h, H), a = p.place
+    this.stand(paint, { ...p, place: { ...a, ax: map(a.ax, (v) => v - x), ay: map(a.ay, (v) => v - y) } }, { w, h, k: 1, wide: 1 }, share / width)
+    paint.zoom = Math.abs(still(a.sy)) / 100
+    this.effects(paint, p, centred(effects, W / w, H / h, (-x - w / 2) / w, (-y - h / 2) / h))
+    this.masks(paint, [...p.masks, ...(own ?? [])], { w, h, x, y })
+    this.blend(paint, p.blend, p)
+    const look = paint.look(near)
+    look.v = { ...look.v, ratio: Math.max(0.1, Math.min(1000, (h / w) * 100)) }
+    look.d = { box: fine, list: steps }
+    this.say('same', 'Items', 'Shape layer')
+    return [this.base(p, r, { gen: 'drawing', width, look })]
+  }
+  /** What a camera or a light looks at, put into three turns in the plane of the frame. */
+  private aimed(p: Piece, poi: { x: Num; y: Num; z: Num } | undefined): Num[] {
+    const a = p.place, own = [a.tilt ?? 0, a.spin ?? 0, a.turn]
+    if (!poi) return own
+    return turning([a.x, a.y, a.z ?? 0, poi.x, poi.y, poi.z, ...own], (v) => {
+      const look = facing(v[3] - v[0], v[4] - v[1], v[5] - v[2])
+      return upright([look, around(1, v[7]), around(0, v[6]), around(2, v[8])].reduce(times3))
+    })
+  }
+  private camera(p: Piece, what: Extract<Piece['what'], { kind: 'camera' }>, r: { start: number; end: number }): Layer[] {
+    const { W, H } = this, paint = new Paint(W, H, H), a = p.place, [tilt, spin, turn] = this.aimed(p, what.poi), all = [a.x, a.y, a.z ?? 0, tilt, spin, what.zoom]
+    // Its place is the spot on the picture plane that it looks at. From there it stands back as far as its lens needs.
+    const spot = (k: 0 | 1 | 2) => join(all, (x, y, z, t, s, far) => {
+      const m = times3(around(1, s), around(0, t))
+      return [x, y, z][k] + m[k * 3 + 2] * far
+    })
+    paint.set('x', map(spot(0), (v) => (v / W) * 100))
+    paint.set('y', map(spot(1), (v) => (v / H) * 100))
+    paint.set('z', map(spot(2), (v) => (v / H) * 100))
+    paint.set('tilt', tilt)
+    paint.set('turn', map(spin, (v) => -v))
+    paint.set('rotation', turn)
+    paint.set('lens', map(what.zoom, (v) => (36 * v) / (H * Math.max(1, W / H))))
+    if (what.aperture !== undefined && what.focus !== undefined) {
+      paint.set('focus', join([what.focus, what.zoom], (f, far) => (f / far) * 100))
+      paint.set('aperture', join([what.aperture, what.focus], (n, f) => (n / (2 * Math.max(1, f)) / 0.12) * 100))
+    }
+    this.say('same', 'Items', 'Camera')
+    return [this.base(p, r, { gen: 'camera', width: 10, look: paint.look(this.frame) })]
+  }
+  private light(p: Piece, what: Extract<Piece['what'], { kind: 'light' }>, r: { start: number; end: number }): Layer[] {
+    const { W, H } = this, paint = new Paint(W, H, H), a = p.place, [tilt, spin, turn] = this.aimed(p, what.poi)
+    paint.set('x', map(a.x, (v) => (v / W) * 100))
+    paint.set('y', map(a.y, (v) => (v / H) * 100))
+    paint.set('z', map(a.z ?? 0, (v) => (v / H) * 100))
+    paint.set('power', what.power)
+    // The turn of a lamp that shines everywhere still turns what hangs on it.
+    paint.set('tilt', tilt)
+    paint.set('turn', map(spin, (v) => -v))
+    paint.set('rotation', turn)
+    if (what.lamp === 'spot') {
+      if (what.cone !== undefined) paint.set('cone', what.cone)
+      if (what.soft !== undefined) paint.set('soft', what.soft)
+    }
+    Object.assign(paint.s, { lamp: what.lamp, fill: what.color, ...(what.even && what.lamp !== 'sun' && what.lamp !== 'all' && { even: '1' }), ...(!what.shadow && { shadow: 'off' }) })
+    this.say('close', 'Items', 'Light', 'monoCut’s own light with the same place, color and strength')
+    return [this.base(p, r, { gen: 'light', width: 10, look: paint.look(this.frame) })]
   }
 
   private async nest(id: string): Promise<string | undefined> {
@@ -402,12 +529,12 @@ class Builder {
     const left = w.room ? (w.align === 'left' ? 0 : w.align === 'right' ? box.w - w.room[0] : (box.w - w.room[0]) / 2) : w.align === 'left' ? 0 : w.align === 'right' ? box.w : box.w / 2, top = w.room ? 0 : box.advance / 2 + box.base
     const paint = new Paint(box.w, box.h, H), a = p.place
     this.stand(paint, p, { w: box.w, h: box.h, k: 1, wide: 1 }, 1, { x: map(a.ax, (n) => ((left + n) / box.w) * 100), y: map(a.ay, (n) => ((top + n) / box.h) * 100) })
-    this.effects(paint, p, effects)
+    this.effects(paint, p, p.inner ? centred(effects, W / box.w, H / box.h, left / box.w - 0.5, top / box.h - 0.5) : effects)
     const sx = still(a.sx) / 100 || 1, sy = still(a.sy) / 100 || 1
-    // Masks of a graphic count from the corner of the frame.
-    this.masks(paint, [...p.masks, ...(own ?? [])].map((m) => m), { w: box.w * sx, h: box.h * sy, x: still(a.x) - sx * (left + still(a.ax)), y: still(a.y) - sy * (top + still(a.ay)) })
+    // Masks of a graphic count from the corner of the frame, those of a layer from its own zero point.
+    this.masks(paint, [...p.masks, ...(own ?? [])], p.inner ? { w: box.w, h: box.h, x: -left, y: -top } : { w: box.w * sx, h: box.h * sy, x: still(a.x) - sx * (left + still(a.ax)), y: still(a.y) - sy * (top + still(a.ay)) })
     this.blend(paint, p.blend, p)
-    const look = paint.look(undefined, this.frame)
+    const look = paint.look(this.frame)
     look.v = { ...look.v, ...v }
     look.s = { ...look.s, ...s }
     this.say('same', 'Items', 'Text')
@@ -446,7 +573,7 @@ class Builder {
       paint.set('scaleX', join([paint.get('scaleX'), s.w], (a, b) => (a * b) / box.w))
       paint.set('scaleY', join([paint.get('scaleY'), s.h], (a, b) => (a * b) / box.h))
     }
-    const look = paint.look(undefined, this.frame)
+    const look = paint.look(this.frame)
     if (s.kind === 'path') {
       look.p = drawn(s.line, 512).map(([x, y]) => [Math.round(((x - box.x) / box.w) * 1e5) / 1e3, Math.round(((y - box.y) / box.h) * 1e5) / 1e3])
       if (s.line.closed) look.s = { ...look.s, closed: '1' }
@@ -492,7 +619,10 @@ class Builder {
     // Items that follow others name them by their new number.
     for (const p of pieces) {
       const own = ids.get(p.id), up = p.parent && ids.get(p.parent), layer = own && out.find((o) => o.layer.id === own)?.layer
-      if (layer && up) layer.look = { ...layer.look, s: { ...layer.look?.s, parent: up } }
+      if (!layer || !up) continue
+      layer.look = { ...layer.look, s: { ...layer.look?.s, parent: up } }
+      const over = out.find((o) => o.layer.id === up)?.layer.look, uneven = !!(over?.k?.scaleX || over?.k?.scaleY) || Math.abs(over?.v?.scaleX ?? 100) !== Math.abs(over?.v?.scaleY ?? 100)
+      if (uneven && !p.space && (layer.look.k?.rotation || (layer.look.v?.rotation ?? 0) % 90)) this.say('close', 'Items', p.name, 'it is slanted by the uneven size of the item it follows. Here it keeps its corners')
     }
     return out
   }
@@ -667,7 +797,7 @@ class Builder {
       if (own) for (const [n, v] of Object.entries(own[1])) p.set(n, v)
       this.say(own ? 'close' : 'left', 'Sound effects', e.name || e.match, own ? 'monoCut’s own effect of that kind, with its usual settings' : '', s.name)
     }
-    const made = p.look(undefined, this.frame)
+    const made = p.look(this.frame)
     if (made.v) look.v = { ...look.v, ...made.v }
     if (made.k) look.k = { ...look.k, ...made.k }
     if (made.s) look.s = { ...look.s, ...made.s }
@@ -747,6 +877,11 @@ class Builder {
     this.H = line.height
     this.frame = 1000 / line.fps
     this.all = line.pieces.length + line.sounds.length + [...this.f.lines.values()].reduce((n, l) => n + (l === line ? 0 : l.pieces.length), 0) + 1
+    if (line.back) {
+      // The color behind everything is a layer of its own at the bottom.
+      const back: Piece = { id: 'back', name: 'Background', what: { kind: 'solid', color: line.back, w: line.width, h: line.height }, track: -1, start: 0, end: line.length, from: 0, speed: 1, place: stand(line.width, line.height), blend: 'normal', effects: [], masks: [], gain: 1, pan: 0, loud: false, hidden: false }
+      if (!this.onMain(line).length) line.pieces = [back, ...line.pieces.filter((p) => p.id !== 'back')]
+    }
     const main = this.onMain(line), sounds = this.heard(line), quiet = new Map<Piece, Piece>()
     // Sound that belongs to its picture stays with it.
     for (const [i, p] of main.entries()) {
@@ -793,7 +928,34 @@ const SOUNDS: [RegExp, Record<string, number>][] = [
   [/de-?ess/i, { deess: 50 }], [/de-?noise|noise (gate|reduction)|gate/i, { gate: 35 }], [/compress|dynamic|limiter|multiband|loudness|maximi/i, { compress: 45 }], [/^bass/i, { bass: 4 }], [/^treble/i, { treble: 4 }],
   [/distort|tube|analog|warm/i, { warm: 45 }], [/vinyl|guitar/i, { warm: 40, crackle: 25 }], [/chorus|flang|wobble/i, { wobble: 35 }],
 ]
-const filled = (l: Look) => !!(l.v || l.k || l.s || l.c || l.p || l.m)
+const filled = (l: Look) => !!(l.v || l.k || l.s || l.c || l.p || l.m || l.d)
+const eased = <T>(list: Moment<T>[]) => list.map(({ hold, ...m }) => ({ ...m, ...(hold && { e: 'hold' as const }) }))
+const rows = (list: Moment<number[]>[]) => eased(grid(list)).map(({ v, ...k }) => ({ ...k, p: v.map((x) => Math.round(x * 1e3) / 1e3) }))
+/** Places in effects of layers without a size of their own count on the whole frame. Here they are put on the item: `x` and `y` say where the middle of the frame lies in it. */
+const centred = (list: Piece['effects'], kx: number, ky: number, x: number, y: number) =>
+  list.map((e) => ({ ...e, p: Object.fromEntries(Object.entries(e.p).map(([n, v]) => [n, isPair(v) ? { x: map(v.x, (s) => 0.5 + x + (s - 0.5) * kx), y: map(v.y, (s) => 0.5 + y + (s - 0.5) * ky) } : v])) }))
+/** A layer as it is at one moment, for as long as one likes. Nothing when it is not there then. */
+function held(l: Layer, ms: number): Layer | undefined {
+  const span = spanOf(l)
+  if (ms < l.start || ms >= l.start + span) return l.gen === 'null' ? { ...l, start: 0, from: 0, to: STILL, speed: 1 } : undefined
+  const at = l.from + (ms - l.start) * (l.speed ?? 1), look = l.look && stopped(l.look, at)
+  if (l.gen) return { ...l, start: 0, from: 0, to: STILL, speed: 1, ...(look && { look }) }
+  // A film goes on as slowly as it can.
+  return { ...l, start: 0, from: Math.round(at), speed: 0.1, muted: true, ...(look && { look }) }
+}
+function stopped(look: Look, at: number): Look {
+  const v = { ...look.v }
+  for (const [n, k] of Object.entries(look.k ?? {})) v[n] = interpolate(k, at)
+  return { ...look, v, k: undefined, ...(look.d && { d: { ...look.d, list: remade(look.d.list, (x) => (typeof x === 'number' ? x : interpolate(x, at)), (c) => c, (p) => [{ t: 0, p: lineAt(p, at) }], (g) => [{ t: 0, p: lineAt(g, at) }]) } }), ...(look.m && { m: look.m.map((o) => ({ ...o, lines: [{ t: 0, p: lineAt(o.lines, at) }] })) }) }
+}
+/** A layer of a nest that runs backwards. */
+function mirrored(l: Layer, length: number): Layer {
+  const span = spanOf(l), start = Math.max(0, Math.round(length - l.start - span)), turn = l.from + l.to, flip = <K extends { t: number; e?: string }>(keys: K[]): K[] =>
+    keys.map((k, i) => ({ ...k, t: Math.max(0, turn - k.t), e: ({ in: 'out', out: 'in' } as Record<string, string>)[keys[i - 1]?.e ?? ''] ?? keys[i - 1]?.e })).reverse().filter((k, i, all) => !i || k.t > all[i - 1].t) as K[]
+  if (!l.gen || !l.look) return { ...l, start }
+  const { look } = l
+  return { ...l, start, look: { ...look, ...(look.k && { k: Object.fromEntries(Object.entries(look.k).map(([n, k]) => [n, flip(k)])) }), ...(look.m && { m: look.m.map((o) => ({ ...o, lines: flip(o.lines) })) }), ...(look.d && { d: { ...look.d, list: remade(look.d.list, (x) => (typeof x === 'number' ? x : flip(x)), (c) => (typeof c === 'string' ? c : flip(c)), flip, flip) } }) } }
+}
 /** Effects of the copies were counted with the item itself. Only the one with the mask is new. */
 function merged(before: Map<string, Row>, after: Map<string, Row>, own: { name: string; match: string } | undefined) {
   const out = new Map<string, Row>()

@@ -21,6 +21,8 @@ import { hear as listen, quiet, soundCards } from './soundfx'
 import { EFFECTS, stackOf } from './stylize'
 import { HITS, hitLayers, WORLDS, worldLook } from './hits'
 import { drawPoints } from './gizmo'
+import { draw, moves } from './drawing'
+import { DRAWINGS } from './drawings'
 import { isPicture } from './draw'
 import { addFile, freeLane, layerEnd, layers, type Layer } from './layers'
 import { MOUTH, mouthArt } from './lips'
@@ -100,6 +102,13 @@ const SHAPES: [string, Partial<Layer>][] = [
   ['Frame', { gen: 'rect', width: 92, look: { s: { fill: '' }, v: { strokeW: 5, ratio: 52 } } }],
   ['Gradient', { gen: 'rect', width: 100, look: { s: { fill: '#2b2b33', fill2: '#000000' }, v: { ratio: 56.25 } } }],
 ]
+let sampled: HTMLCanvasElement | undefined
+function sampleSheet(w: number, h: number) {
+  sampled ??= el('canvas')
+  sampled.width = Math.max(1, Math.round(w))
+  sampled.height = Math.max(1, Math.round(h))
+  return sampled.getContext('2d')!
+}
 async function drawShape() {
   const start = at()
   const made = await drawPoints('Click points on the preview. Click the first point or press Enter to finish.')
@@ -146,6 +155,11 @@ function shapes() {
     heading('Shapes', 'Added at the playhead on a free overlay track.'),
     grid(...SHAPES.map(([name, f]) => card(name, (ctx, w, h) => sample(ctx, w, h, f.gen!, f.look), () => addLayer({ ...structuredClone(f), name }, at())))),
     button('Draw a shape', drawShape),
+    heading('Drawings', 'Lines and colors that move. Every part can be changed under Drawing.'),
+    grid(...DRAWINGS.map(([name, about, d, width]) => liveCard(name, about, (ctx, s) => {
+      const own = draw(sampleSheet, d, moves(d.list) ? ((s * 1000) % 1900) : 0, (150 * d.box[2]) / Math.max(d.box[2], d.box[3] * 1.6), (150 * d.box[3]) / Math.max(d.box[2], d.box[3] * 1.6)), { width: w, height: h } = ctx.canvas, k = Math.min((w - 16) / own.w, (h - 12) / own.h)
+      ctx.drawImage(own.image, (w - own.w * k) / 2, (h - own.h * k) / 2, own.w * k, own.h * k)
+    }, () => addLayer({ gen: 'drawing', name, width, look: { d: structuredClone(d), v: { ratio: (d.box[3] / d.box[2]) * 100 } } }, at())))),
     heading('Sound pictures', 'Drawn from the sound of the whole video. Place, color and stack them like any other layer.'),
     grid(...visualNames().map(([id, name]) => card(name, (ctx, w, h) => {
       // A steady test tone mix, so every style shows its own shape.

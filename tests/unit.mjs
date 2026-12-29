@@ -335,6 +335,61 @@ const Y = await import('../web/lyrics.ts')
   for (const match of ['ADBE Pro Levels2', 'ADBE Drop Shadow', 'ADBE Geometry2', 'ADBE Corner Pin', 'ADBE Lumetri', 'ADBE Linear Wipe', 'ADBE Tile', 'ADBE Channel Mixer', 'ADBE Ultra Key'])
     for (const v of [{}, 0, 3, -1e9, NaN, '#ff0000', { x: 0.5, y: 2 }, new Uint8Array(2080), line]) use(match, Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 1, v])))
 }
+{
+  // Expressions of After Effects are read by an interpreter of our own. It knows a few things and nothing else.
+  const F = await load('./web/nle/formula.ts'), known = new Map(Object.entries({ time: 2.5, value: [100, 50] }))
+  const worth = (source, left = 200000) => F.worth(F.formula(source)((name) => known.get(name) ?? F.COMMON.get(name), { left }))
+  for (const [source, want] of [
+    ['time * 36', 90], ['value + [10, 5]', [110, 55]], ['value * 2', [200, 100]], ['x = 5; y = x * 2\nx + y', 15], ['time > 3 ? 1 : time > 2 ? 2 : 3', 2], ['if (time > 2) 10; else 20', 10],
+    ['var s = 0; for (var i = 0; i < 10; i++) { if (i == 3) continue; if (i > 5) break; s += i }; s', 12], ['f = function (n) { return n <= 1 ? 1 : n * f(n - 1) }; f(5)', 120], ['const g = (a, b = 2) => a ** b; g(3)', 9],
+    ['`t=${time * 2}!`', 't=5!'], ['[1, 2, 3].map(x => x * 2)', [2, 4, 6]], ['var [x, y] = value; y', 50], ['switch (2) { case 1: r = "a"; break; case 2: r = "b"; break; default: r = "c" } r', 'b'], ['x = 3\ny = 4\nx * y', 12], ['"abc".toUpperCase().split("").join("-")', 'A-B-C'], ['2 ** 3 ** 2', 512],
+  ]) assert.deepEqual(worth(source), want, source)
+  // Nothing of the page can be reached, and nothing runs forever.
+  for (const source of ['window', 'document.cookie', 'fetch("x")', 'globalThis', 'eval("1")', '[].constructor', '"".constructor("return 1")()', '(function () {}).constructor("return 1")()', '[].map.call', 'value.__proto__.x = 1', 'while (true) {}', 'r = function () { return r() }; r()', 'x = "a"; while (true) x += x', 'a = [1]; while (true) a = a.concat(a)', '((((', 'x = ', '"open'])
+    assert.throws(() => worth(source), undefined, source)
+  assert.equal({}.x, undefined)
+
+  // A project of After Effects as numbers: what an expression reads, what follows what, and what is told.
+  const { afterEffects } = await import('./made.mjs'), A = await load('./web/nle/aep.ts'), at = (n, t) => (typeof n === 'number' ? n : n.at(t)), move = (...more) => ['ADBE Transform Group', more]
+  const solid = (id, name, props, more) => ({ id, name, source: 2, out: 4, props, ...more }), slider = (n) => ['ADBE Effect Parade', [['ADBE Slider Control', { effect: 'ADBE Slider Control', name: 'Reach', p: { 1: n }, names: { 1: 'Slider' } }]]]
+  const read = (layers) => A.readAfterEffects(new Uint8Array(afterEffects([{ id: 2, solid: 'Box', color: '#ff0000', w: 100, h: 100 }, { id: 9, comp: 'Main', w: 1000, h: 500, fps: 25, seconds: 4, layers }])), 'x.aep')
+  const pieces = (layers) => {
+    const all = read(layers).lines.get('9').pieces
+    return (name) => all.find((p) => p.name === name)
+  }
+  const get = pieces([
+    solid(1, 'Lead', [slider([25]), move(['ADBE Position', { keys: [[0, [100, 100, 0]], [2, [300, 100, 0]]] }])]),
+    solid(2, 'Late', [move(['ADBE Position', { v: [0, 0, 0], script: 'thisComp.layer("Lead").transform.position.valueAtTime(time - 0.5) + [0, thisComp.layer(1).effect("Reach")("Slider")]' }])]),
+    solid(3, 'Loop', [move(['ADBE Opacity', { keys: [[0, 0], [1, 1]], script: 'loopOut("pingpong")' }], ['ADBE Rotate Z', { v: 0, script: 'linear(time, 1, 2, 0, 90)' }])]),
+    solid(4, 'Broken', [move(['ADBE Rotate Z', { v: 7, script: 'thisComp.layer("Nobody").transform.rotation' }])]),
+    solid(5, 'Slow', [move(['ADBE Rotate Z', { keys: [[0, 0], [1, 100]] }])], { start: 1, stretch: 2 }),
+  ])
+  // An expression is worked out once for every frame, so a bend may lie up to a frame beside its place.
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 2.1, `${what}: ${a} instead of ${b}`)
+  for (const [t, x] of [[0, 100], [500, 100], [1500, 200], [3500, 300]]) near(at(get('Late').place.x, t), x, `half a second behind at ${t}`), near(at(get('Late').place.y, t), 125, 'and as far below as the slider says')
+  for (const [t, a] of [[500, 50], [1000, 100], [1500, 50], [2000, 0], [2500, 50]]) near(at(get('Loop').place.alpha, t), a, `there and back at ${t}`)
+  for (const [t, a] of [[500, 0], [1500, 45], [3000, 90]]) near(at(get('Loop').place.turn, t), a, `a range at ${t}`)
+  assert.equal(at(get('Broken').place.turn, 500), 7)
+  assert.match(get('Broken').notes.join(), /expression did not come over.*Nobody/)
+  assert.equal(get('Late').notes, undefined)
+  // Its keys lie on its own clock: they begin a second late and take twice as long.
+  for (const [t, a] of [[1000, 0], [2000, 50], [3000, 100]]) near(at(get('Slow').place.turn, t - get('Slow').start), a, `stretched at ${t}`)
+  // Whatever stands in the file, it ends with a project or with a reason.
+  const good = afterEffects([{ id: 2, solid: 'Box', color: '#ff0000', w: 100, h: 100 }, { id: 9, comp: 'Main', w: 1000, h: 500, fps: 25, seconds: 4, layers: [solid(1, 'Lead', [slider([25]), move(['ADBE Position', { keys: [[0, [100, 100, 0]], [2, [300, 100, 0]]] }])]), { id: 2, name: 'Words', kind: 'text', out: 4, props: [['ADBE Text Properties', [['ADBE Text Document', { words: 'Hi', font: 'Arial', size: 40 }]]]] }] }])
+  let seed = 7, fine = 0
+  const some = (n) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), (seed >> 8) % n)
+  for (let i = 0; i < 400; i++) {
+    const b = new Uint8Array(good)
+    for (let k = 0; k <= i % 6; k++) b[12 + some(b.length - 12)] = some(256)
+    try {
+      A.readAfterEffects(i % 5 ? b : b.subarray(0, 12 + some(b.length - 12)), 'x.aep')
+      fine++
+    } catch (e) {
+      assert.ok(e instanceof Error && !(e instanceof RangeError && /call stack/.test(e.message)), String(e))
+    }
+  }
+  assert.ok(fine > 200, fine + ' of 400 damaged files can still be read')
+}
 console.log('Lyric clean-up, timing files and alignment')
 
 // Several encoders share a long export, but only where the processor and the memory allow it.

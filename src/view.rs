@@ -75,7 +75,7 @@ const MOUSE: &[(&str, &str)] = &[
 ];
 
 /// Files that "Open" takes: our own, and projects of other editors.
-const PROJECTS: &str = ".monocut,application/vnd.monocut.project+zip,.prproj";
+const PROJECTS: &str = ".monocut,application/vnd.monocut.project+zip,.prproj,.aep";
 
 impl App {
     pub fn project_home(&self, ctx: &Context<Self>) -> Html {
@@ -111,9 +111,9 @@ impl App {
                     </section>
                     <section class="home-card">
                         <div class="home-card-icon">{icon("media")}</div>
-                        <div><h2>{"Open a project"}</h2><p>{"Open a .monocut file with its media and timeline, or a project of Premiere Pro."}</p></div>
+                        <div><h2>{"Open a project"}</h2><p>{"Open a .monocut file with its media and timeline, or a project of Premiere Pro or After Effects."}</p></div>
                         <button class="subtle home-button" disabled={self.loading} onclick={open.clone()}>{if self.loading {"Opening project…"}else{"Browse projects"}}</button>
-                        <small class="home-format">{".monocut or .prproj"}</small>
+                        <small class="home-format">{".monocut, .prproj or .aep"}</small>
                         
                     </section>
                 </div>

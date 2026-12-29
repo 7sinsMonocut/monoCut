@@ -43,7 +43,7 @@ export interface Layer {
   link?: string
   sync?: boolean
 }
-export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene', 'doll', 'text', 'nest']
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene', 'doll', 'text', 'nest', 'drawing']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
 export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed' | 'look'>) => spanOf(t)
@@ -408,7 +408,7 @@ export function restoreSound(t: Layer) {
 }
 export const NAMES: Record<string, string> = {
   rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
-  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent', solid: '3D object', camera: 'Camera', light: 'Light', mouth: 'Mouth', scene: 'Background', doll: 'Character', text: 'Text', nest: 'Nest',
+  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent', solid: '3D object', camera: 'Camera', light: 'Light', mouth: 'Mouth', scene: 'Background', doll: 'Character', text: 'Text', nest: 'Nest', drawing: 'Drawing',
 }
 /** What a layer is called: its own name, its words, its nest or its file. */
 export const layerName = (t: Layer) =>

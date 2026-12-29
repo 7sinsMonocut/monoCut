@@ -54,7 +54,9 @@ const RULES: [RegExp, Maker][] = [
   [/^Impact_Blur_FX/, (r, p) => blur(p, r.num(3))],
   [/^ADBE Box Blur2|^ADBE Box Blur/, (r, p) => (blur(p, map(r.num(1), (v) => (v * Math.sqrt(Math.max(1, r.now(2, 1)) / 3)) / 0.3), r.now(3, 1)), close())],
   [/^ADBE Camera Lens Blur|^ADBE Lens Blur|^CC Lens Blur/, (r, p) => (blur(p, map(r.num(1), (v) => v * 1.6)), close('soft instead of lens-shaped'))],
-  [/^ADBE Smart Blur|^ADBE Bilateral|^ADBE Compound Blur|^ADBE Channel Blur/, (r, p) => (blur(p, map(r.num(1), (v) => v * 0.5)), close('blurs everything alike'))],
+  [/^ADBE Compound Blur/, (r, p) => (blur(p, map(r.num(2, 20), (v) => v * 0.5)), close('blurs everything alike'))],
+  [/^ADBE Channel Blur/, (r, p) => (blur(p, join([r.num(1), r.num(2), r.num(3)], (a, b, c) => (a + b + c) / 3)), close('blurs all colors alike'))],
+  [/^ADBE Smart Blur|^ADBE Bilateral/, (r, p) => (blur(p, map(r.num(1), (v) => v * 0.5)), close('blurs everything alike'))],
   [/^ADBE Motion Blur/, (r, p) => once(p.effect('motion', { reach: p.tall(map(r.num(2), (v) => v * 2)), way: map(r.num(1), (v) => v - 90) }), SAME)],
   [/^ADBE Radial Blur/, (r, p) => {
     const m = r.place(2)
@@ -83,18 +85,44 @@ const RULES: [RegExp, Maker][] = [
     p.set(n + '.contrast', map(c, (v) => 100 + v))
     return close()
   }],
-  [/^ADBE (Easy Levels|Levels|Pro Levels)/, (r, p) => {
+  [/^ADBE Pro Levels/, (r, p) => {
+    const curve = (id: number) => {
+      const [k, w, g, a, b] = [r.now(id), r.now(id + 1, 1), r.now(id + 2, 1), r.now(id + 3), r.now(id + 4, 1)]
+      return (x: number) => a + (b - a) * Math.max(0, Math.min(1, (x - k) / (w - k || 0.01))) ** (1 / Math.max(0.05, g))
+    }
+    const moving = r.moves(4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29)
+    return once(p.tones({ m: curve(4), r: curve(11), g: curve(18), b: curve(25) }, 'Levels'), moving ? close('as it is at the beginning') : SAME)
+  }],
+  [/^ADBE (Easy )?Levels/, (r, p) => {
     const big = [3, 4, 6, 7].some((id) => Math.abs(r.now(id)) > 2)
     const part = r.now(1, 1), top = big ? 255 : 1
     const v = { black: share(r.num(3, 0), big), white: share(r.num(4, top), big), middle_: r.num(5, 1), low: share(r.num(6, 0), big), high: share(r.num(7, top), big) }
     if (part >= 5) return left('levels of the transparency')
-    if (!r.moves(3, 4, 5, 6, 7) && part <= 1) {
+    if (!r.moves(3, 4, 5, 6, 7)) {
       const [k, w, g, a, b] = [v.black, v.white, v.middle_, v.low, v.high].map((n) => at(n)), wide = (w - k || 0.01) / 100
-      return once(p.tone((x) => (a + (b - a) * Math.max(0, Math.min(1, (x - k / 100) / wide)) ** (1 / Math.max(0.05, g))) / 100, 'Levels'), SAME)
+      return once(p.tones({ [(['m', 'r', 'g', 'b'] as const)[part - 1] ?? 'm']: (x: number) => (a + (b - a) * Math.max(0, Math.min(1, (x - k / 100) / wide)) ** (1 / Math.max(0.05, g))) / 100 }, 'Levels'), SAME)
     }
     return once(p.effect('levels', { ...v, part: Math.max(0, part - 1) }), SAME)
   }],
+  [/^ADBE CurvesCustom/, (_, p, e) => {
+    const b = e.p[1]
+    if (!(b instanceof Uint8Array) || b.length < 1284) return SAME
+    // The program keeps the finished curves as tables, one after the other.
+    const table = (k: number) => (x: number) => {
+      const i = Math.max(0, Math.min(254.999, x * 255)), n = Math.floor(i), at0 = b[4 + k * 256 + n], at1 = b[5 + k * 256 + n]
+      return (at0 + (at1 - at0) * (i - n)) / 255
+    }
+    const said = once(p.tones({ m: table(0), r: table(1), g: table(2), b: table(3) }, 'Curves'), SAME)
+    return said.how === 'same' && [0.2, 0.5, 0.8].some((x) => Math.abs(table(4)(x) - x) > 0.01) ? close('without its curve for the transparency') : said
+  }],
+  [/^ADBE Gamma_Pedestal_Gain/, (r, p) => {
+    const f = (id: number) => (x: number) => x ** (1 / Math.max(0.05, r.now(id, 1))) * r.now(id + 2, 1) + r.now(id + 1)
+    return once(p.tones({ r: f(2), g: f(5), b: f(8) }, 'Gamma, pedestal, gain'), r.moves(2, 3, 4, 5, 6, 7, 8, 9, 10) ? close('as it is at the beginning') : SAME)
+  }],
   [/^ADBE Exposure2?/, (r, p) => {
+    const f = (id: number) => (x: number) => Math.max(0, x ** 2.2 * 2 ** r.now(id) + r.now(id + 1)) ** (1 / 2.2 / Math.max(0.05, r.now(id + 2, 1)))
+    if (r.now(1, 1) === 2) return once(p.tones({ r: f(8), g: f(13), b: f(18) }, 'Exposure'), r.moves(8, 9, 10, 13, 14, 15, 18, 19, 20) ? close('as it is at the beginning') : SAME)
+    if (!r.moves(3, 4, 5)) return once(p.tones({ m: f(3) }, 'Exposure'), SAME)
     const n = p.node('Exposure')
     if (!n) return left('more color steps than monoCut has')
     p.set(n + '.exposure', map(r.num(3), (v) => v / 2.2))
@@ -105,16 +133,20 @@ const RULES: [RegExp, Maker][] = [
   [/^ADBE HUE SATURATION|^ADBE Hue\/Saturation/i, (r, p) => {
     const n = p.node('Hue and saturation')
     if (!n) return left('more color steps than monoCut has')
-    if (r.now(6)) {
-      const h = r.now(7), s = r.now(8, 25) / 100, tint = (l: number) => hex([0, 8, 4].map((k) => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min((k + h / 30) % 12 - 3, 9 - ((k + h / 30) % 12), 1))))
+    const bright = (id: number) => {
+      const l = r.now(id) / 100
+      if (l) p.tone((x) => (l > 0 ? x + (1 - x) * l : x * (1 + l)), 'Lightness')
+    }
+    if (r.now(7)) {
+      const h = (((r.now(8) % 360) + 360) % 360) / 30, s = r.now(9, 25) / 100, tint = (l: number) => hex([0, 8, 4].map((k) => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min((k + h) % 12 - 3, 9 - ((k + h) % 12), 1))))
       p.set(n + '.saturation', 0)
+      bright(10)
       return once(p.effect('tones', { mix: 100 }, { dark: '#000000', mid: tint(0.5), light: '#ffffff' }), close())
     }
-    p.set(n + '.hue', map(r.num(3), (v) => ((((v + 180) % 360) + 360) % 360) - 180))
-    p.set(n + '.saturation', map(r.num(4), (v) => (v < 0 ? 100 + v : 100 + v * 2)))
-    const l = r.now(5) / 100
-    if (l) p.tone((x) => (l > 0 ? x + (1 - x) * l : x * (1 + l)), 'Lightness')
-    return r.moves(3) ? close() : SAME
+    p.set(n + '.hue', map(r.num(4), (v) => ((((v + 180) % 360) + 360) % 360) - 180))
+    p.set(n + '.saturation', map(r.num(5), (v) => (v < 0 ? 100 + v : 100 + v * 2)))
+    bright(6)
+    return r.moves(4, 6) || r.now(2, 1) > 1 ? close('its settings for single colors are missing') : SAME
   }],
   [/^ADBE Color Balance \(HLS\)/, (r, p) => {
     const n = p.node('Hue, lightness, saturation')
@@ -124,10 +156,16 @@ const RULES: [RegExp, Maker][] = [
     p.set(n + '.saturation', map(r.num(3), (v) => 100 + v))
     return close()
   }],
-  [/^ADBE Color Balance/, (r, p) => {
+  [/^ADBE Color Balance 2/, (r, p) => {
     const n = p.node('Color balance')
     if (!n) return left('more color steps than monoCut has')
     ;['low', 'middle', 'high'].forEach((part, i) => ['r', 'g', 'b'].forEach((c, k) => p.set(`${n}.${part}.${c}`, map(r.num(1 + i * 3 + k), (v) => v * 0.6))))
+    return close()
+  }],
+  [/^ADBE Color Balance/, (r, p) => {
+    const n = p.node('Color balance')
+    if (!n) return left('more color steps than monoCut has')
+    ;['r', 'g', 'b'].forEach((c, k) => p.set(`${n}.middle.${c}`, map(r.num(1 + k), (v) => v * 0.6)))
     return close()
   }],
   [/^ADBE Vibrance/, (r, p) => {
@@ -137,23 +175,46 @@ const RULES: [RegExp, Maker][] = [
     p.set(n + '.saturation', map(r.num(2), (v) => 100 + v))
     return close()
   }],
-  [/^ADBE Photo Filter/, (r, p) => {
-    const c = lum(r.color(2, '#ec8a00')), d = r.now(3, 25) / 100, most = Math.max(...c, 0.01), mix = c.map((v) => 100 * (1 - d + (d * v) / most))
+  [/^ADBE Photo ?Filter/, (r, p) => {
+    const ready = ['#ec8a00', '#fa9600', '#ebb113', '#006dff', '#005dff', '#00b5ff', '#ea1a1a', '#f38417', '#f9e31c', '#19c919', '#1dcbea', '#1d35ea', '#9b1dea', '#e318e3', '#ac7a33', '#ff0000', '#0022cd', '#008c00', '#ffd500', '#00c2b1']
+    const c = lum(ready[r.now(1, 1) - 1] ?? r.color(2, '#ec8a00')), d = r.now(3, 25) / 100, own = c.map((v) => 1 - d + d * v), light = r.now(4, 1) > 0 ? 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2] : 1, mix = own.map((v) => Math.min(200, (100 * v) / light))
     return once(p.effect('mixer', { rr: mix[0], gg: mix[1], bb: mix[2] }), close())
   }],
   [/^ADBE Tint/, (r, p) => once(p.effect('duotone', { mix: r.num(3, 100), level: 50 }, { dark: r.color(1, '#000000'), light: r.color(2, '#ffffff') }), SAME)],
-  [/^ADBE Tritone|^CC Toner/, (r, p) => once(p.effect('tones', { mix: map(r.num(4, 0), (v) => 100 - v) }, { light: r.color(1, '#ffffff'), mid: r.color(2, '#7f643f'), dark: r.color(3, '#000000') }), SAME)],
-  [/^ADBE Black ?& ?White/, (_, p) => {
-    const n = p.node('Black and white')
-    if (n) p.set(n + '.saturation', 0)
-    return n ? close() : left('more color steps than monoCut has')
+  [/^CC Toner/, (r, p) => {
+    const c = r.colors()
+    return once(p.effect('tones', { mix: map(r.num(7, 0), (v) => 100 - v) }, { light: c[0] ?? '#ffffff', mid: c[2] ?? '#7f6446', dark: c[4] ?? '#000000' }), close())
+  }],
+  [/^ADBE Tritone/, (r, p) => once(p.effect('tones', { mix: map(r.num(4, 0), (v) => 100 - v) }, { light: r.color(1, '#ffffff'), mid: r.color(2, '#7f6446'), dark: r.color(3, '#000000') }), SAME)],
+  [/^ADBE Black ?& ?White/, (r, p) => {
+    // Six weights become the three that come nearest to them, with white staying white.
+    const six = [r.num(1, 40), r.num(2, 60), r.num(3, 40), r.num(4, 60), r.num(5, 20), r.num(6, 80)]
+    const share = (k: number) => join(six, (R, Y, G, C, B, M) => {
+      const all = [R + Y + M + 400, G + Y + C + 400, B + C + M + 400]
+      return all[k] / 2 - (5 / 34) * (all[0] + all[1] + all[2])
+    })
+    const said = once(p.effect('mixer', Object.fromEntries(['r', 'g', 'b'].flatMap((to) => ['r', 'g', 'b'].map((from, k) => [to + from, share(k)])))), close())
+    if (r.now(7)) p.effect('tones', { mix: 100 }, { dark: '#000000', mid: hex(lum(r.color(8, '#e1d3b3')).map((v) => v * 0.55)), light: '#ffffff' })
+    return said
   }],
   [/^ADBE Fill/, (r, p) => {
-    const c = r.color(3, '#ff0000')
-    return once(p.effect('duotone', { mix: map(r.num(7, 1), (v) => (v <= 1 ? v * 100 : v)) }, { dark: c, light: c }), SAME)
+    const c = r.color(2, '#ff0000')
+    return once(p.effect('duotone', { mix: map(r.num(5, 1), (v) => v * 100) }, { dark: c, light: c }), r.now(6) ? close('it fills all of it') : SAME)
   }],
+  [/^ADBE PSL Solid Fill/, (r, p) => once(p.effect('duotone', { mix: 100 }, { dark: r.color(1, '#0000ff'), light: r.color(1, '#0000ff') }), SAME)],
+  [/^ADBE Shift Channels/, (r, p) => {
+    const from = [r.now(2, 2), r.now(3, 3), r.now(4, 4)], rows: Record<number, number[]> = { 1: [0, 0, 0, 100], 2: [100, 0, 0, 0], 3: [0, 100, 0, 0], 4: [0, 0, 100, 0], 5: [21.3, 71.5, 7.2, 0], 7: [21.3, 71.5, 7.2, 0], 9: [0, 0, 0, 100], 10: [0, 0, 0, 0] }
+    if (from.some((k) => !rows[k])) return left('takes a color from the hue or saturation')
+    return once(p.effect('mixer', Object.fromEntries(from.flatMap((k, i) => ['r', 'g', 'b', 'k'].map((n, j) => ['rgb'[i] + n, rows[k][j]])))), r.now(1, 1) === 1 ? SAME : close('without its new transparency'))
+  }],
+  [/^ADBE Set Channels/, (r, p, e) => {
+    const from = [r.now(2, 1), r.now(4, 2), r.now(6, 3)], other = [1, 3, 5].some((id) => e.p[id] !== undefined && e.p[id] !== 0 && e.p[id] !== e.p[0])
+    if (other) return left('takes its colors from another layer')
+    return once(p.effect('mixer', Object.fromEntries(from.flatMap((k, i) => ['r', 'g', 'b', 'k'].map((n, j) => ['rgb'[i] + n, k === j + 1 || (n === 'k' && k > 8 && k < 10) ? 100 : 0])))), from.every((k) => k <= 3) && r.now(8, 4) === 4 ? SAME : close())
+  }],
+  [/^ADBE Leave Color/, (r, p) => once(p.effect('stay', { power: r.num(1), near: r.num(3, 15), soft: r.num(4) }, { ink: r.color(2, '#ff0000') }), close())],
   [/^ADBE Invert/, (r, p) => (r.now(1, 1) > 1 ? left('turns only one channel around') : once(p.effect('negative', { mix: map(r.num(2, 0), (v) => 100 - v) }), SAME))],
-  [/^ADBE Channel Mixer/, (r, p) => {
+  [/^ADBE Channel Mixer/i, (r, p) => {
     const parts = ['rr', 'rg', 'rb', 'rk', 'gr', 'gg', 'gb', 'gk', 'br', 'bg', 'bb', 'bk'], one = r.now(13) > 0
     return once(p.effect('mixer', Object.fromEntries(parts.map((n, i) => [n, r.num(1 + (one ? i % 4 : i), i % 5 === 0 ? 100 : 0)]))), SAME)
   }],
@@ -170,26 +231,95 @@ const RULES: [RegExp, Maker][] = [
   [/^ADBE Lumetri/, lumetri],
   // --- Style
   [/^ADBE Posterize$/, (r, p) => once(p.effect('poster', { levels: r.num(1, 7) }), SAME)],
-  [/^ADBE Threshold/, (r, p) => once(p.effect('ink', { level: map(r.num(1, 128), (v) => v / 2.55), soft: 0, lines: 0 }, { ink: '#000000', paper_: '#ffffff' }), SAME)],
+  [/^ADBE Threshold/, (r, p, e) => once(p.effect('ink', { level: map(r.num(1, /2/.test(e.match) ? 0.5 : 127.5), (v) => (/2/.test(e.match) ? v * 100 : v / 2.55)), soft: 0, lines: 0 }, { ink: '#000000', paper_: '#ffffff' }), SAME)],
   [/^ADBE Mosaic/, (r, p) => once(p.effect('mosaic', { across: r.num(1, 10), down: r.num(2, 10) }), SAME)],
+  [/^ADBE Noise (Alpha|HLS)/, (r, p, e) => {
+    const alpha = /Alpha/.test(e.match), one = !/2$/.test(e.match)
+    if (alpha) return once(p.effect('burn', { gone: map(r.num(2), (v) => (one ? v * 100 : v) * 0.5), width: 0, grain: 2 }), close('its own pattern'))
+    p.plus('grain', map(r.num(3), (v) => Math.min(100, (one ? v * 100 : v) * 1.4)))
+    return close('only in the brightness')
+  }],
   [/^ADBE Noise/, (r, p) => (p.plus('grain', map(r.num(1), (v) => Math.min(100, v * 1.4))), close())],
+  [/^ADBE (PS )?Median|^ADBE Dust/, (r, p) => once(p.effect('paint', { grain: p.tall(map(r.num(1), (v) => v * 0.6)) }), close())],
+  [/^ADBE Brush Strokes|^ADBE Cartoonify/, (r, p, e) => once(p.effect('paint', { grain: p.tall(/Brush/.test(e.match) ? r.num(2, 2) : map(r.num(2, 8), (v) => v * 0.4)) }), close())],
+  [/^ADBE Scatter/, (r, p) => once(p.effect('scatter', { power: p.tall(map(r.num(1), (v) => v * 0.5)), way: r.now(2, 1) - 1, move: r.now(3) }), SAME)],
   [/^ADBE Add Grain|^VISINF Grain/, (_, p) => (p.plus('grain', 18), close())],
-  [/^ADBE Find Edges/, (r, p) => once(r.now(1) ? p.effect('neon', { power: 160, keep: 0, own: 100 }) : p.effect('pencil', { hatch: 0, own: 60 }, { ink: '#101010', paper_: '#ffffff' }), close())],
+  [/^ADBE Find Edges/, (r, p) => {
+    const keep = map(r.num(2), (v) => v * 100)
+    return once(r.now(1) ? p.effect('neon', { power: 160, keep, own: 100 }) : p.effect('pencil', { hatch: 0, own: 60 }, { ink: '#101010', paper_: '#ffffff' }), close())
+  }],
   [/^ADBE (Color )?Emboss/, (r, p, e) => once(p.effect('emboss', { way: r.num(1, 45), power: map(r.num(3, 100), (v) => Math.min(200, v)), keep: /Color/.test(e.match) ? 100 : 0 }), close())],
   [/^ADBE Glo2|^ADBE Glow/, (r, p) => {
-    const reach = p.tall(map(r.num(3, 10), (v) => v * 0.9)), power = map(r.num(4, 1), (v) => Math.min(200, v * 75))
+    const reach = p.tall(map(r.num(3, 10), (v) => v * 0.9)), above = r.num(2, 153)
+    // The brighter it has to be, the less of the picture glows.
+    const power = join([r.num(4, 1), above], (v, t) => Math.min(200, v * 75 * Math.max(0.15, 1.6 - t / 255)))
     return once(p.effect('dream', { power, reach, haze: 0 }, { ink: r.now(7, 1) === 2 ? r.color(12) : '#ffffff' }), close())
   }],
+  [/^ADBE PSL Outer Glow/, (r, p) => once(p.effect('aura', { reach: p.tall(r.num(2, 5)), power: map(r.num(3), (v) => 100 + v) }, { ink: r.color(1, '#fafabe') }), close())],
+  [/^ADBE PSL Inner Glow/, (r, p) => once(p.effect('inner', { far: 0, soft: p.tall(r.num(2, 5)), power: map(r.num(3), (v) => 100 + v), light: 1, heart: r.now(4, 2) === 1 ? 1 : 0 }, { ink: r.color(1, '#fafabe') }), close())],
+  [/^ADBE PSL (Drop|Inner) Shadow/, (r, p, e) => once(p.effect(/Drop/.test(e.match) ? 'shade' : 'inner', { power: map(r.num(5), (v) => Math.min(100, 75 + v * 0.05)), way: map(r.num(2, 120), (v) => 180 - v), far: p.tall(r.num(3, 5)), soft: p.tall(r.num(4, 5)) }, { ink: r.color(1, '#000000') }), close())],
+  [/^ADBE PSL Bevel|^ADBE Bevel Alpha/, (r, p, e) => {
+    const old = /Bevel Alpha/.test(e.match)
+    return once(p.effect('bevel', old ? { width: p.tall(r.num(1, 2)), way: map(r.num(2, -60), (v) => v - 90), power: map(r.num(4, 0.4), (v) => v * 150), deep: map(r.num(4, 0.4), (v) => v * 150) } : { width: p.tall(r.num(4, 5)), way: map(r.num(2, 120), (v) => -v), power: map(r.num(3, 5), (v) => v * 12), deep: map(r.num(3, 5), (v) => v * 12) }, { ink: r.color(old ? 3 : 1, '#ffffff') }), close())
+  }],
   [/^ADBE Alpha Glow|^ADBE Outer Glow/, (r, p) => once(p.effect('aura', { reach: p.tall(map(r.num(1, 25), (v) => v * 0.6)), power: 120 }, { ink: r.colors()[0] ?? '#ffffff' }), close())],
-  [/^ADBE Drop Shadow/, (r, p) => once(p.effect('shade', { power: map(r.num(2, 50), (v) => (v > 100 ? v / 2.55 : v)), way: map(r.num(3, 135), (v) => v - 90), far: p.tall(r.num(4, 5)), soft: p.tall(map(r.num(5), (v) => v * 0.75)) }, { ink: r.color(1, '#000000') }), SAME)],
-  [/^ADBE Radial Shadow/, (r, p) => once(p.effect('shade', { power: map(r.num(2, 50), (v) => (v > 100 ? v / 2.55 : v)), far: p.tall(r.num(4, 5)), soft: p.tall(r.num(5)) }, { ink: r.color(1, '#000000') }), close())],
-  [/^ADBE Lens Flare/, (r, p) => once(p.effect('spark', { ...r.place(1, 25, 25), power: r.num(2, 100), flick: 0 }, { ink: '#ffb070' }), close())],
+  [/^ADBE Drop Shadow/, (r, p) => once(p.effect('shade', { power: map(r.num(2, 127.5), (v) => v / 2.55), way: map(r.num(3, 135), (v) => v - 90), far: p.tall(r.num(4, 5)), soft: p.tall(map(r.num(5), (v) => v * 0.75)) }, { ink: r.color(1, '#000000') }), r.now(6) ? close('the picture itself is seen as well') : SAME)],
+  [/^ADBE Radial Shadow/, (r, p) => {
+    // The light stands somewhere, so the shadow falls away from there.
+    const m = r.place(3, 25, 25), far = r.num(4, 10)
+    return once(p.effect('shade', { power: map(r.num(2, 0.5), (v) => v * 100), way: join([m.x, m.y], (x, y) => (Math.atan2((50 - y) * p.h, (50 - x) * p.w) * 180) / Math.PI), far: p.tall(join([far, m.x, m.y], (v, x, y) => (v / 100) * Math.hypot(((50 - x) / 100) * p.w, ((50 - y) / 100) * p.h))), soft: p.tall(r.num(5)) }, { ink: r.color(1, '#000000') }), close())
+  }],
+  [/^ADBE Lens Flare/, (r, p) => once(p.effect('spark', { ...r.place(1, 40, 40), power: r.num(2, 100), flick: 0 }, { ink: '#ffb070' }), close())],
   [/^ADBE Ramp/, (r, p) => {
     const a = r.place(1, 50, 0), b = r.place(3, 50, 100)
-    return once(p.effect('gradient', { x: a.x, y: a.y, x2: b.x, y2: b.y, ring: r.now(5, 1) > 1 ? 1 : 0, mix: map(r.num(7, 0), (v) => 100 - v) }, { ink: r.color(2, '#000000'), other: r.color(4, '#ffffff') }), SAME)
+    return once(p.effect('gradient', { x: a.x, y: a.y, x2: b.x, y2: b.y, ring: r.now(5, 1) > 1 ? 1 : 0, mix: map(r.num(7, 0), (v) => 100 - v * 100) }, { ink: r.color(2, '#000000'), other: r.color(4, '#ffffff') }), SAME)
   }],
-  [/^ADBE 4ColorGradient/, (r, p) => once(p.effect('gradient', { x: 0, y: 0, x2: 100, y2: 100, mix: map(r.num(11, 100), (v) => v) }, { ink: r.color(2, '#ffff00'), other: r.color(8, '#0000ff') }), close('two of its four colors'))],
-  [/^ADBE Fractal Noise|^ADBE Cell Pattern/, (r, p) => once(p.effect('mist', { power: 100, grain: map(r.num(12, 100), (v) => Math.max(5, Math.min(300, v * 0.6))) }, { ink: '#ffffff' }), close('its own pattern'))],
+  [/^ADBE 4ColorGradient/, (r, p) => {
+    const a = r.place(1, 10, 10), b = r.place(7, 90, 90)
+    return once(p.effect('gradient', { x: a.x, y: a.y, x2: b.x, y2: b.y, mix: r.num(13, 100) }, { ink: r.color(2, '#ffff00'), other: r.color(8, '#0000ff') }), close('two of its four colors'))
+  }],
+  [/^ADBE Fractal Noise/, (r, p) => {
+    const same = r.now(9, 1) > 0, size = r.num(10, 100), kind = r.now(1, 1), blend = r.now(30, 2)
+    const v = { mix: r.num(29, 100), grain: p.tall(same ? size : 100), wide: same ? 100 : r.num(11, 100), tall: same ? 100 : r.num(12, 100), turn: r.num(8), high: map(r.num(4, 100), (n) => n * (r.now(3) ? -1 : 1)), level: r.num(5), change: r.num(23), fine: map(r.num(15, 6), (n) => Math.min(10, n)), rest: r.num(17, 70), fold: kind === 2 || kind === 3 ? 1 : kind === 4 || kind === 5 ? 2 : 0, x: r.place(13).x, y: r.place(13).y, over: [3, 4, 5].includes(blend) ? 1 : 0 }
+    const turned = r.now(3) > 0
+    if (turned) v.high = map(v.high, Math.abs)
+    return once(p.effect('clouds', v, turned ? { ink: '#ffffff', other: '#000000' } : {}), close('its own pattern of the same size, contrast and movement'))
+  }],
+  [/^ADBE Cell Pattern/, (r, p) => once(p.effect('clouds', { mix: 100, grain: p.tall(r.num(6, 60)), high: r.num(3, 100), change: r.num(13), fine: 1.5, fold: 1 }), close('its own pattern'))],
+  [/^ADBE Grid/, (r, p) => {
+    const own = r.now(2, 1), a = r.place(1), c = r.place(3, 60, 60), wide = own === 1 ? join([a.x, c.x], (x, y) => (Math.abs(y - x) / 100) * p.w) : r.num(4, 32), tall = own === 1 ? join([a.y, c.y], (x, y) => (Math.abs(y - x) / 100) * p.h) : own === 2 ? r.num(4, 32) : r.num(5, 24)
+    return once(p.effect('grid', { mix: r.num(13, 100), wide: p.tall(wide), tall: p.tall(tall), line: p.tall(r.num(6, 5)), soft: p.tall(r.num(8)), keep: r.now(14, 1) === 1 ? 0 : 100, x: join([a.x, wide], (x, w) => x - (w / p.w) * 50), y: join([a.y, tall], (y, h) => y - (h / p.h) * 50) }, { ink: r.color(12, '#ffffff') }), close())
+  }],
+  [/^ADBE Checkerboard/, (r, p) => {
+    const own = r.now(2, 2), a = r.place(1), c = r.place(3, 58, 58), wide = own === 1 ? join([a.x, c.x], (x, y) => (Math.abs(y - x) / 100) * p.w) : r.num(4, 16), tall = own === 1 ? join([a.y, c.y], (x, y) => (Math.abs(y - x) / 100) * p.h) : own === 2 ? r.num(4, 16) : r.num(5, 8)
+    return once(p.effect('grid', { mix: r.num(11, 100), check: 1, wide: p.tall(wide), tall: p.tall(tall), soft: p.tall(r.num(7)), keep: r.now(12, 1) === 1 ? 0 : 100, x: a.x, y: a.y }, { ink: r.color(10, '#ffffff') }), close())
+  }],
+  [/^ADBE Solid Composite/, () => left('fills what is empty in the picture')],
+  // --- Styles of layers. Their light comes from an angle, and shadows fall away from it.
+  [/^style dropShadow/, (r, p) => once(p.effect('shade', { power: r.num('opacity', 75), way: map(r.num('localLightingAngle', 120), (v) => 180 - v), far: p.tall(r.num('distance', 5)), soft: p.tall(map(r.num('blur', 5), (v) => v * 0.8)) }, { ink: r.color('color', '#000000') }), r.now('chokeMatte') > 20 || r.now('noise') > 5 ? close('without its spread and noise') : SAME)],
+  [/^style innerShadow/, (r, p) => once(p.effect('inner', { power: r.num('opacity', 75), way: map(r.num('localLightingAngle', 120), (v) => 180 - v), far: p.tall(r.num('distance', 5)), soft: p.tall(map(r.num('blur', 5), (v) => v * 0.8)) }, { ink: r.color('color', '#000000') }), SAME)],
+  [/^style outerGlow/, (r, p) => once(p.effect('aura', { reach: p.tall(map(r.num('blur', 5), (v) => v * 0.9)), power: map(r.num('opacity', 75), (v) => v * 1.6) }, { ink: r.color('from', r.color('color', '#ffffbe')) }), close())],
+  [/^style innerGlow/, (r, p) => once(p.effect('inner', { far: 0, soft: p.tall(map(r.num('blur', 5), (v) => v * 0.9)), power: map(r.num('opacity', 75), (v) => v * 1.4), light: 1, heart: r.now('innerGlowSource', 2) === 1 ? 1 : 0 }, { ink: r.color('from', r.color('color', '#ffffbe')) }), close())],
+  [/^style bevelEmboss/, (r, p) => {
+    const down = r.now('bevelDirection', 1) === 2, strong = map(r.num('strengthRatio', 100), (v) => Math.min(3, v / 100))
+    return once(p.effect('bevel', { width: p.tall(r.num('blur', 5)), way: map(r.num('localLightingAngle', 120), (v) => (down ? 180 - v : -v)), power: join([r.num('highlightOpacity', 75), strong], (a, b) => a * b), deep: join([r.num('shadowOpacity', 75), strong], (a, b) => a * b) }, { ink: r.color('highlightColor', '#ffffff'), other: r.color('shadowColor', '#000000') }), close())
+  }],
+  [/^style solidFill/, (r, p) => once(p.effect('duotone', { mix: r.num('opacity', 100) }, { dark: r.color('color', '#ff0000'), light: r.color('color', '#ff0000') }), r.now('mode2', 2) <= 2 ? SAME : close('laid over it without its way of mixing'))],
+  [/^style gradientFill/, (r, p) => {
+    const round = r.now('type', 1) === 2, back = r.now('reverse') > 0, colors = [r.color('from', '#000000'), r.color('to', '#ffffff')], size = r.num('scale', 100), way = r.num('angle', 90)
+    if (back) colors.reverse()
+    const end = (side: number, k: 'x' | 'y') => join([way, size], (a, z) => {
+      const w = (a * Math.PI) / 180, long = (Math.abs(Math.cos(w)) * p.w + Math.abs(Math.sin(w)) * p.h) / 2
+      return 50 + (((side * long * z) / 100) * (k === 'x' ? Math.cos(w) : -Math.sin(w)) * 100) / (k === 'x' ? p.w : p.h)
+    })
+    return once(p.effect('gradient', { mix: r.num('opacity', 100), x: round ? 50 : end(-1, 'x'), y: round ? 50 : end(-1, 'y'), x2: end(1, 'x'), y2: end(1, 'y'), ring: round ? 1 : 0 }, { ink: colors[0], other: colors[1] }), r.now('many', 2) > 2 || r.now('type', 1) > 2 || r.now('mode2', 2) > 2 ? close('its first and last color') : SAME)
+  }],
+  [/^style frameFX/, (r, p) => {
+    const kind = r.now('style', 1), size = r.num('size', 3)
+    if (kind === 2) return once(p.effect('inner', { far: 0, soft: p.tall(map(size, (v) => v * 0.9)), power: map(r.num('opacity', 100), (v) => v * 4) }, { ink: r.color('color', '#ff0000') }), close('soft on its inner side'))
+    return once(p.effect('outline', { width: p.tall(map(size, (v) => (kind === 3 ? v / 2 : v))), soft: 0 }, { ink: r.color('color', '#ff0000') }), kind === 1 && r.now('opacity', 100) > 98 ? SAME : close())
+  }],
+  [/^style /, () => left()],
   // --- Distort
   [/^ADBE Geometry/, (r, p) => {
     const same = r.now(11, 1) > 0, tall = r.num(3, 100)
@@ -202,6 +332,7 @@ const RULES: [RegExp, Maker][] = [
   }],
   [/^ADBE Offset/, (r, p) => {
     const m = r.place(1)
+    if (r.now(2) > 0.99) return SAME
     return inside(p, r, { anchor: { x: 50, y: 50 }, place: m, wide: 100, tall: 100, turn: 0, alpha: 100, edge: 2 })
   }],
   [/^ADBE Replicate|^CC RepeTile/, (r, p) => once(p.effect('tiles', { many: r.num(1, 2) }), close())],
@@ -220,10 +351,14 @@ const RULES: [RegExp, Maker][] = [
   [/^ADBE Twirl/, (r, p) => once(p.effect('swirl', { turn: r.num(1), reach: map(r.num(2, 30), (v) => v * 1.4), ...r.place(3) }), close())],
   [/^ADBE Bulge/, (r, p) => once(p.effect('bulge', { power: map(r.num(4, 1), (v) => v * 45), reach: p.tall(r.num(1, 50)), ...r.place(3) }), close())],
   [/^ADBE Spherize|^CC Sphere/, (r, p) => once(p.effect('bulge', { power: 80, reach: p.tall(r.num(1, 100)), ...r.place(2) }), close())],
-  [/^ADBE Optics Compensation|^ADBE Lens Distortion|^ADBE Rolling/, (r, p) => once(p.effect('bulge', { power: map(r.num(1), (v) => (r.now(2) ? 1 : -1) * Math.min(100, Math.abs(v) * 0.8)), reach: 130 }), close())],
+  [/^ADBE Optics Compensation|^ADBE Lens Distortion|^ADBE Rolling/, (r, p) => once(p.effect('bulge', { power: map(r.num(1), (v) => (r.now(2) ? 1 : -1) * Math.min(100, Math.abs(v) * 0.8)), reach: 130, ...r.place(4) }), close())],
   [/^ADBE Wave Warp/, (r, p) => once(p.effect('waves', { high: p.tall(r.num(2, 10)), wide: p.tall(r.num(3, 40)), way: map(r.num(4, 90), (v) => v - 90), flow: r.num(5, 1), phase: r.num(7), shape: [0, 0, 1, 2, 3][r.now(1, 1)] ?? 0 }), close())],
-  [/^ADBE Ripple/, (r, p) => once(p.effect('ripple', { ...r.place(2), power: 40 }), close())],
-  [/^ADBE Turbulent Displace|^ADBE Displacement|^CC Ripple Pulse/, (r, p) => once(p.effect('melt', { power: r.num(2, 50), grain: p.tall(r.num(3, 100)), fine: r.num(5, 1), change: r.num(6) }), close('its own turbulence'))],
+  [/^ADBE Ripple/, (r, p) => once(p.effect('ripple', { ...r.place(2), power: r.now(1) > 0 ? map(r.num(6, 20), (v) => Math.min(100, v)) : 0, width: p.tall(map(r.num(5, 20), (v) => v * 1.5)), speed: map(r.num(4, 1), (v) => Math.min(400, Math.abs(v) * 100)) }), close())],
+  [/^ADBE Magnify/, (r, p) => once(p.effect('bulge', { power: map(r.num(3, 150), (v) => Math.min(100, (v - 100) * 0.8)), reach: p.tall(map(r.num(2, 100), (v) => v * 1.2)), ...r.place(1) }), close())],
+  [/^ADBE Displacement Map/, (r, p) => once(p.effect('melt', { power: join([r.num(3, 5), r.num(5, 5)], (a, b) => Math.min(400, Math.max(Math.abs(a), Math.abs(b)) * 2)), grain: 20 }), close('its own turbulence instead of the other layer'))],
+  [/^ADBE Roughen Edges/, (r, p) => once(p.effect('rough', { deep: p.tall(r.num(2, 8)), grain: p.tall(map(r.num(5, 100), (v) => v * 0.45)), sharp: map(r.num(3, 1), (v) => Math.min(100, v * 60)), change: r.num(9), fine: map(r.num(8, 2), (v) => Math.min(6, v + 1)), stain: [2, 5, 7].includes(r.now(1, 1)) ? 80 : 0 }, { ink: r.color(10, '#993300') }), close())],
+  [/^ADBE Polar Coordinates/, (r, p) => once(p.effect('polar', { power: map(r.num(1), (v) => v * 100), back: r.now(2, 2) === 2 ? 1 : 0 }), SAME)],
+  [/^ADBE Turbulent Displace|^CC Ripple Pulse/, (r, p) => once(p.effect('melt', { power: r.num(2, 50), grain: p.tall(r.num(3, 100)), fine: r.num(5, 1), change: r.num(6) }), close('its own turbulence'))],
   [/^ADBE Corner Pin/, (r, p) => {
     const [a, b, c, d] = [r.place(1, 0, 0), r.place(2, 100, 0), r.place(3, 0, 100), r.place(4, 100, 100)]
     return once(p.effect('pinned', { ax: a.x, ay: a.y, bx: b.x, by: b.y, cx: c.x, cy: c.y, dx: d.x, dy: d.y }), [a, b, c, d].some((q) => at(q.x) < 0 || at(q.x) > 100 || at(q.y) < 0 || at(q.y) > 100) ? close('corners outside of the item are cut off') : SAME)
@@ -236,25 +371,49 @@ const RULES: [RegExp, Maker][] = [
     p.plus('z', map(r.num(3), (v) => v))
     return close()
   }],
-  [/^ADBE Polar Coordinates|^ADBE Mesh Warp|^ADBE BEZMESH|^ADBE Liquify|^ADBE Puppet|^ADBE FreePin/, () => left()],
+  [/^ADBE Mesh Warp|^ADBE MESH|^ADBE BEZMESH|^ADBE Liquify|^ADBE Puppet|^ADBE FreePin/, () => left()],
   // --- Appearing
   [/^ADBE Linear Wipe/, (r, p) => once(p.effect('wipe', { shown: map(r.num(1), (v) => 100 - v), way: map(r.num(2, 90), (v) => v + 90), soft: map(r.num(3), (v) => Math.min(100, (v / p.w) * 100)) }), SAME)],
   [/^ADBE Radial Wipe/, (r, p) => once(p.effect('clock', { shown: map(r.num(1), (v) => 100 - v), way: r.num(2), ...r.place(3), back: r.now(4, 1) === 1 ? 1 : 0, soft: map(r.num(5), (v) => Math.min(100, v / 5)) }), SAME)],
   [/^ADBE Venetian Blinds/, (r, p) => once(p.effect('slats', { shown: map(r.num(1), (v) => 100 - v), way: map(r.num(2), (v) => v), many: Math.max(1, Math.min(80, p.w / Math.max(1, r.now(3, 20)))), after: 0 }), SAME)],
-  [/^ADBE Block Dissolve|^ADBE Gradient Wipe/, (r, p) => once(p.effect('burn', { gone: r.num(1), width: 0, grain: 12 }), close())],
+  [/^ADBE Block Dissolve/, (r, p) => once(p.effect('burn', { gone: r.num(1), width: 0, grain: 12 }), close())],
+  [/^ADBE Gradient Wipe/, (r, p) => once(p.effect('burn', { gone: map(r.num(1), (v) => v * 100), width: 0, grain: 60 }), close('its own pattern instead of the other layer'))],
+  [/^ADBE Strobe/, (r, p) => once(p.effect('flash', { power: map(r.num(2), (v) => 100 - v), rate: map(r.num(4, 1), (v) => 60 / Math.max(0.05, v)), fade: map(r.num(3, 0.5), (v) => Math.max(1, Math.min(100, (v / Math.max(0.05, r.now(4, 1))) * 100))) }, { ink: r.color(1) }), close())],
   // --- Seeing through
-  [/^ADBE Ultra Key|^Keylight|^ADBE (Linear )?Color Key|^ADBE Chroma|^ADBE Blue Screen|^ADBE Color Range|^ADBE Difference Matte/, (r, p) => {
+  [/^ADBE Ultra Key|^Keylight|^ADBE (Linear )?Color Key|^ADBE Chroma|^ADBE Blue Screen|^ADBE Color (Range|Difference)|^ADBE Difference Matte/, (r, p, e) => {
     if (p.adjust) return left('keys an adjustment layer')
-    p.s.keyColor = r.colors()[0] ?? '#00b140'
+    if (/Difference Matte/.test(e.match)) return left('compares it with another layer')
+    if (/Color Key$/.test(e.match) && e.p[4] !== undefined) (p.set('keyTol', map(r.num(2), (v) => Math.min(100, v / 1.8))), p.set('keySoft', 4), p.set('keySpill', 0))
+    else if (/Linear Color Key/.test(e.match)) (p.set('keyTol', map(r.num(5), (v) => Math.min(100, v * 1.2))), p.set('keySoft', r.num(6, 10)), p.set('keySpill', 0))
+    p.s.keyColor = (/Linear Color Key2/.test(e.match) ? r.color(3, '#0000ff') : r.colors()[0]) ?? '#00b140'
     return close('check its tolerance')
   }],
-  [/^ADBE Luma Key|^ADBE Extract/, (r, p, e) => {
-    const extract = /Extract/.test(e.match)
-    return once(p.effect('luma', extract ? { from: map(r.num(1), (v) => v / 2.55), to: map(r.num(3, 32), (v) => Math.min(100, v / 2.55 + 5)) } : { from: map(r.num(2, 0), (v) => v), to: map(r.num(1, 60), (v) => Math.max(1, v)) }), close())
+  [/^ADBE Extract/, (r, p) => {
+    const [low, high, a, b] = [r.num(3), r.num(4, 255), r.num(5), r.num(6)].map((v) => map(v, (n) => n / 2.55)), top = r.now(4, 255) >= 254.5, other = r.now(7) > 0
+    if (!top && r.now(3) > 0.5) return once(p.effect('luma', { from: join([low, a], (x, y) => Math.max(0, x - y)), to: map(low, (v) => Math.max(1, v)), other: other ? 1 : 0 }), close('without its upper end'))
+    return once(p.effect('luma', top ? { from: join([low, a], (x, y) => Math.max(0, x - y)), to: map(low, (v) => Math.max(0.5, v)), other: other ? 1 : 0 } : { from: high, to: join([high, b], (x, y) => Math.min(100, x + Math.max(0.5, y))), other: other ? 0 : 1 }), close())
   }],
-  [/^ADBE Simple Choker|^ADBE Matte Choker|^ADBE Remove Color/, () => left('monoCut tightens edges only on its own cut-outs')],
+  [/^ADBE Luma Key/, (r, p, e) => {
+    if (e.p[5] === undefined && e.p[4] === undefined) return once(p.effect('luma', { from: r.num(2, 0), to: map(r.num(1, 60), (v) => Math.max(1, v)) }), close())
+    const kind = r.now(1, 2), edge = map(r.num(2), (v) => v / 2.55)
+    if (kind > 2) return left('keys one brightness in the middle')
+    return once(p.effect('luma', { from: map(edge, (v) => Math.max(0, v - 2)), to: map(edge, (v) => Math.min(100, v + 2)), other: kind === 1 ? 1 : 0 }), close())
+  }],
+  [/^ADBE Unmult/, (_, p) => once(p.effect('luma', { from: 0, to: 60 }), close())],
+  [/^ADBE Simple Choker/, (r, p) => once(p.effect('choke', { move: p.tall(map(r.num(2), (v) => -v)) }), SAME)],
+  [/^ADBE Matte Choker/, (r, p) => once(p.effect('choke', { move: p.tall(join([r.num(1, 4), r.num(2, 75)], (a, b) => (-a * b) / 200)), soft: p.tall(map(r.num(1, 4), (v) => v * 0.4)) }), close())],
+  [/^ADBE Spill|^ADBE KeyCleaner|^ADBE Remove Color/, () => left('part of the keying, which monoCut does with “Remove a color”')],
+  [/^ADBE Set Matte/, () => left('takes its shape from another layer. A layer above can do that here: “Cut out the layer below”')],
   // --- Not needed here
-  [/^ADBE Slider Control|^ADBE (Checkbox|Color|Point|Point3D|Angle|Layer|Dropdown) Control/, () => SAME],
+  [/^Pseudo\/|^ADBE Slider Control|^ADBE (Checkbox|Color|Point|Point3D|Angle|Layer|Dropdown) Control/, () => SAME],
+  [/^ADBE CM Wiggle/, (r, p, e) => {
+    const all = /rama/.test(e.match), speed = map(r.num(1, 1), (v) => Math.min(400, v * 40)), turn = all ? r.num(4, 30) : /Rotation/.test(e.match) ? r.num(2, 30) : 0, power = all ? r.num(3, 25) : /Position/.test(e.match) ? r.num(2, 50) : 0
+    return once(p.effect('shaking', { power: p.tall(map(power, (v) => Math.min(100, v * 6))), speed, turn: map(turn, (v) => Math.min(100, v * 2)) }), close('it shakes in its own way'))
+  }],
+  [/^ADBE Apply Color LUT/, () => left('a color table, which you can add as a file under Color')],
+  [/^ADBE Paint/, () => left('strokes drawn by hand')],
+  [/^ADBE Auto(Color|Contrast|Levels)|^ADBE Equalize/, () => left('measures the picture itself')],
+  [/^ADBE (Echo|Posterize Time|Timewarp|OFMotionBlur|Time Displacement)|^CC (Force Motion|Wide Time)/, () => left('mixes other moments of the clip')],
   [/^ADBE SubspaceStabilizer|Warp Stabilizer|^ADBE Rolling Shutter/, () => left('it was calculated for the clip in the other program')],
 ]
 /** What a plug-in or an effect nobody knows does, judged by its name. */

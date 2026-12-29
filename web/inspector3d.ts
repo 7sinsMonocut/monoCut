@@ -92,12 +92,13 @@ const follow = (t: Target) => section('Layering', ['parent'], pickOne('Follow la
 export function lightPanel(t: LayerTarget) {
   const kind = t.text('lamp', 'point')
   section(
-    'Light', ['lamp', 'fill', 'power', 'cone', 'shadow'],
-    style('Kind', 'lamp', [['point', 'Lamp'], ['spot', 'Spotlight'], ['sun', 'Sun']], 'point'),
-    colored('Color', 'fill', '#ffffff'), prop('power', 'Brightness', [0, 400]), kind === 'spot' && prop('cone', 'Cone', [5, 120]),
-    tick('Shadows', () => target().text('shadow') !== 'off', (v) => target().setText('shadow', v ? '' : 'off')),
+    'Light', ['lamp', 'fill', 'power', 'cone', 'soft', 'even', 'shadow'],
+    style('Kind', 'lamp', [['point', 'Lamp'], ['spot', 'Spotlight'], ['sun', 'Sun'], ['all', 'From everywhere']], 'point'),
+    colored('Color', 'fill', '#ffffff'), prop('power', 'Brightness', [0, 400]), kind === 'spot' && prop('cone', 'Cone', [5, 120]), kind === 'spot' && prop('soft'),
+    (kind === 'spot' || kind === 'point') && flag('Just as bright far away', 'even'),
+    kind !== 'all' && tick('Shadows', () => target().text('shadow') !== 'off', (v) => target().setText('shadow', v ? '' : 'off')),
   )
-  section(
+  if (kind !== 'all') section(
     'Place', ['aim', ...group('space')],
     prop('x', 'Across', [-100, 200]), prop('y', 'Down', [-200, 200]), prop('z', 'Depth', [-400, 400]),
     ...(kind === 'point' ? [] : [aim(t, 'Point at'), ...(t.text('aim') ? [] : angles())]),

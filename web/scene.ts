@@ -48,6 +48,10 @@ export interface Lamp {
   cone: number
   color: string
   shadow: boolean
+  /** As bright far away as it is near. */
+  even: boolean
+  /** How soft the edge of a cone is, 0 to 1. */
+  soft: number
 }
 interface Kept {
   key: string
@@ -288,7 +292,8 @@ export class Space {
   }
   private light(list: Lamp[]) {
     for (const o of this.usual) o.visible = !list.length
-    this.scene.environmentIntensity = list.length ? 0.35 : 0.6
+    // Next to lamps that do not fade there is no light from the room either.
+    this.scene.environmentIntensity = !list.length ? 0.6 : list.some((l) => l.even || l.kind === 'all') ? 0 : 0.35
     const ids = new Set(list.map((l) => l.id))
     for (const [id, l] of this.lamps)
       if (!ids.has(id) || list.find((x) => x.id === id)!.kind !== l.kind) {
@@ -299,13 +304,13 @@ export class Space {
     for (const l of list) {
       let have = this.lamps.get(l.id)
       if (!have) {
-        const light = l.kind === 'sun' ? new DirectionalLight() : l.kind === 'spot' ? new SpotLight() : new PointLight()
-        this.shade(light)
+        const light = l.kind === 'all' ? new AmbientLight() : l.kind === 'sun' ? new DirectionalLight() : l.kind === 'spot' ? new SpotLight() : new PointLight()
+        if (!(light instanceof AmbientLight)) this.shade(light)
         this.lamps.set(l.id, (have = { light, kind: l.kind }))
       }
       const { light } = have
       light.color.set(l.color)
-      light.castShadow = l.shadow
+      light.castShadow = l.shadow && l.kind !== 'all'
       light.position.setFromMatrixPosition(l.place)
       const ahead = new Vector3(0, 0, -1).applyQuaternion(new Quaternion().setFromRotationMatrix(l.place))
       if (light instanceof DirectionalLight || light instanceof SpotLight) {
@@ -313,11 +318,14 @@ export class Space {
         this.scene.add(light.target)
       }
       // At 100 % a lamp one frame height away lights a white wall fully.
-      if (light instanceof DirectionalLight) light.intensity = l.power * Math.PI
-      else (light as PointLight).intensity = l.power * Math.PI * 1e4
+      if (light instanceof DirectionalLight || light instanceof AmbientLight) light.intensity = l.power * Math.PI
+      else {
+        ;(light as PointLight).decay = l.even ? 0 : 2
+        light.intensity = l.power * Math.PI * (l.even ? 1 : 1e4)
+      }
       if (light instanceof SpotLight) {
         light.angle = Math.min(1.5, (l.cone * Math.PI) / 360)
-        light.penumbra = 0.5
+        light.penumbra = l.soft
       }
       this.scene.add(light)
     }

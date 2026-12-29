@@ -20,6 +20,7 @@ import { only, stackAt, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
+import { draw as drawLines, moves } from './drawing'
 import { drawText } from './text'
 import { drawWords, wordsSize } from './words'
 import { DEEP, within } from './nest'
@@ -51,6 +52,12 @@ export interface Frame {
   h: number
   /** Empty room on the left and on the top of what the item is, as shares of the picture. The other sides have the same. */
   room?: [number, number]
+}
+const fresh = (w: number, h: number) => {
+  const c = canvas()
+  c.width = Math.max(1, Math.round(w))
+  c.height = Math.max(1, Math.round(h))
+  return c.getContext('2d')!
 }
 export type Frames = (id: string, sourceMs: number) => Frame | undefined
 type Ctx = CanvasRenderingContext2D
@@ -210,6 +217,7 @@ export class Renderer {
     return ctx
   }
   private made = new Map<string, HTMLCanvasElement | null>()
+  private still = new Map<object, { w: number; h: number; frame: Frame }>()
   private ids = new WeakMap<object, number>()
   private nextId = 0
   private effect(image: Frame['image'], w: number, h: number, px: Pixels) {
@@ -510,11 +518,15 @@ export class Renderer {
         box.cy -= alive.up * tall + ((alive.tall - 1) * tall) / 2
         box.cx += Math.sin((alive.turn * Math.PI) / 180) * tall * 0.5
       }
-      // Lying on its side, it is stretched the other way. In between there is no exact answer without slanting.
-      const side = Math.abs(Math.sin((box.rotation * Math.PI) / 180)) > 0.7072
-      box.w *= side ? ky : kx
-      box.h *= side ? kx : ky
-      box.rotation = turn + (kx * ky < 0 ? -box.rotation : box.rotation)
+      // A mirrored parent turns it the other way. An uneven stretch slants what lies across it, and the nearest box stands in for that.
+      const r2 = ((box.rotation * Math.PI) / 180) * (kx * ky < 0 ? -1 : 1),
+        c = Math.cos(r2),
+        s = Math.sin(r2),
+        ax = Math.abs(kx),
+        ay = Math.abs(ky)
+      box.w *= Math.hypot(ax * c, ay * s) * (kx < 0 ? -1 : 1)
+      box.h *= Math.hypot(ax * s, ay * c) * (ky < 0 ? -1 : 1)
+      box.rotation = turn + ((r2 + (ax === ay ? 0 : (Math.atan2(ay * s, ax * c) + Math.atan2(ax * s, ay * c)) / 2 - Math.atan2(s, c))) * 180) / Math.PI
       up = text(p.look, 'parent')
     }
     return box
@@ -658,6 +670,21 @@ export class Renderer {
         k = Math.min(6, Math.max(0.02, box.w / own.w, box.h / own.h), 8000 / Math.max(own.w, own.h)),
         made = drawWords((w, h) => this.scratch('text', w, h), t, at, ms, W, H, k)
       return { image: made.image, w: (made.w * box.w) / (own.w * k), h: (made.h * box.h) / (own.h * k), room: [made.pad / made.w, made.pad / made.h] }
+    }
+    if (t.gen === 'drawing') {
+      const d = t.look?.d
+      if (!d) return this.shape('rect', { s: { fill: '' } }, box.w, box.h, at, H)
+      const k = Math.min(1, 4096 / Math.max(box.w, box.h)), w = Math.max(1, Math.round(box.w * k)), h = Math.max(1, Math.round(box.h * k))
+      // One that stands still is drawn once for as long as it keeps its size.
+      const own = this.still.get(d.list)
+      if (own && own.w === w && own.h === h) return { ...own.frame, w: (own.frame.w * box.w) / w, h: (own.frame.h * box.h) / h }
+      const rests = !moves(d.list) && w * h < 4e6, frame = drawLines((w, h) => (rests ? fresh(w, h) : this.scratch('drawing', w, h)), d, at, w, h)
+      if (rests) {
+        this.still.delete(d.list)
+        this.still.set(d.list, { w, h, frame })
+        while (this.still.size > 24) this.still.delete(this.still.keys().next().value!)
+      }
+      return { ...frame, w: (frame.w * box.w) / w, h: (frame.h * box.h) / h }
     }
     if (t.gen === 'nest') {
       const nest = data.nests?.[text(t.look, 'nest')],
@@ -882,7 +909,7 @@ export const lampsOf = (data: Layers, ms: number, ratio: number): Lamp[] =>
     const get = reader(t.look, layerTime(t, ms))
     return {
       id: t.id, kind: text(t.look, 'lamp', 'point'), place: aimed(data, t, placeOf(data, t, ms, ratio), ms, ratio), power: ((get('power') / 100) * get('opacity', t.opacity * 100)) / 100, cone: get('cone'),
-      color: text(t.look, 'fill', '#ffffff') || '#ffffff', shadow: text(t.look, 'shadow') !== 'off',
+      color: text(t.look, 'fill', '#ffffff') || '#ffffff', shadow: text(t.look, 'shadow') !== 'off', even: text(t.look, 'even') === '1', soft: get('soft') / 100,
     }
   })
 /** A light that points at something turns with it. */

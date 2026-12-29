@@ -38,9 +38,9 @@ Press **Ctrl K** to find any command by typing part of its name.
 ## What it does
 
 - **Timeline** — Unlimited video, title and sound tracks, ripple and roll trims, slip, markers, in and out marks, snapping, copy and paste of clips or only their effects, full undo.
-- **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, several masks with curved lines, track mattes, layers inside a layer, adjustment layers, motion parents, shapes and drawn paths.
+- **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, several masks with curved lines, track mattes, layers inside a layer, adjustment layers, motion parents, shapes and drawn paths. Drawings with groups, gradients, dashes, lines that draw themselves and repeats.
 - **Pictures by AI, on your computer** — Make pictures and cut-out objects from words, remove things from a shot, put something there, extend a picture past its edges, take a character off its background.
-- **Effects and backgrounds** — 75 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
+- **Effects and backgrounds** — 84 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
 - **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter, and over 30 text styles.
 - **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
 - **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project.
@@ -55,12 +55,12 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
 - **Another world** — Take a character out of its shot and put it in a new place, in the same light and colors. [How it works](docs/editing.md#another-world)
 - **Beat edit** — A song and some clips become a fast edit on the beat, in which every shot leads into the next. [How it works](docs/editing.md#beat-edit)
-- **Projects of Premiere Pro** — Open a `.prproj` with its cuts, keyframes, effects, colors, masks, transitions, titles and sound. monoCut rebuilds them with its own effects and lists what is only close and what is missing. [How it works](docs/editing.md#projects-of-other-editors)
+- **Projects of Premiere Pro and After Effects** — Open a `.prproj` or `.aep` with its cuts, keyframes, effects, colors, masks, titles, shape layers, cameras, parents and expressions. monoCut rebuilds them with its own effects and lists what is only close and what is missing. [How it works](docs/editing.md#projects-of-other-editors)
 - **Export** — MP4, WebM, GIF, WAV and PNG stills, plus a check of the finished file for loudness, silence, black and frozen pictures.
 
 ### Start and manage projects
 
-monoCut opens in the **Project Manager**. Enter a name and choose **Create project**, or choose **Browse projects** to open a portable `.monocut` file or a project of Premiere Pro. Your work is also kept on this device as you edit, so a closed tab or a crash does not lose it. From the editor, **Projects** returns to the manager, and **Continue current edit** returns without clearing the edit in memory.
+monoCut opens in the **Project Manager**. Enter a name and choose **Create project**, or choose **Browse projects** to open a portable `.monocut` file or a project of Premiere Pro or After Effects. Your work is also kept on this device as you edit, so a closed tab or a crash does not lose it. From the editor, **Projects** returns to the manager, and **Continue current edit** returns without clearing the edit in memory.
 
 Choose **Save** to package the timeline and imported media into one portable `.monocut` file. **Open** restores that project. Starting a new project asks before clearing an edit that already has content. Project contents stay on the device while saving and opening. Keep the archive to reopen the edit or share it with someone else.
 

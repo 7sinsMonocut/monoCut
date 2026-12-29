@@ -11,6 +11,9 @@ const vec3 LUMA = vec3(.2126,.7152,.0722);
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),f.x),f.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for(int i=0;i<5;i++){ s += noise(p)*a; p = mat2(1.6,1.2,-1.2,1.6)*p+7.1; a *= .5; } return s; }
+float drift(vec2 p, float z){ float i = floor(z), f = fract(z); f = f*f*(3.-2.*f); return mix(noise(p+vec2(i*37.1,i*17.3)),noise(p+vec2(i*37.1+37.1,i*17.3+17.3)),f); }
+float folded(vec2 p, float z, float fine, float rest, float fold){ float s = 0., k = 0., a = 1.; for(int i=0;i<10;i++){ float w = clamp(fine-float(i),0.,1.)*a; if(w <= 0.) break; float n = drift(p+float(i)*19.7,z+float(i)*.37); if(fold > .5) n = fold > 1.5 ? 1.-abs(n*2.-1.) : abs(n*2.-1.); s += n*w; k += w; p *= 1.7857; a *= rest; } return s/max(k,.001); }
+float clouded(vec2 p, float z, float fine, float rest){ return folded(p,z,fine,rest,0.); }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c,s,-s,c); }
 `
 /** Row 0 of every texture is the top of the picture, so \`at\` runs down from the top left. */

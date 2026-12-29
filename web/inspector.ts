@@ -7,6 +7,8 @@ import { hasPoses } from './face'
 import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
+import type { Step } from './drawing'
+import { drawingPanel } from './drawings'
 import { masksPanel } from './masks'
 import { cameraPanel, lightPanel, shape3d, solidPanel, space3d } from './inspector3d'
 import { layerName, layers, layerSpan, ownLane, seen, type Layer, type Layers } from './layers'
@@ -615,6 +617,7 @@ function layerPanel(t: LayerTarget) {
       prop('ratio', 'Height ratio', [1, 300]),
     )
   if (t.layer.gen === 'doll') avatarPanel(t)
+  if (t.layer.gen === 'drawing') drawingPanel()
   if (t.layer.gen === 'scene')
     section(
       'Background', group('scene'),
@@ -630,7 +633,7 @@ function layerPanel(t: LayerTarget) {
       prop('sceneMany', 'Amount'), prop('sceneSize', 'Size', [20, 400]), prop('sceneSpeed', 'Speed', [-300, 300]), prop('sceneSoft', 'Softness'), prop('sceneTurn', 'Direction', [-180, 180]), prop('sceneSeed', 'Variation', [0, 99]),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll', 'text', 'nest'].includes(t.layer.gen)) {
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll', 'text', 'nest', 'drawing'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],
@@ -779,11 +782,12 @@ function masterPanel() {
   )
   color(true)
 }
+const steps = (list: Step[]): unknown[] => list.map((s) => (s.is === 'group' ? [s.name, steps(s.list)] : s.is + (s.name ?? '')))
 /** Things that change which controls exist. Values alone never rebuild the panel. */
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look), !!t.look?.s?.sfx, t.layer.name] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look), t.look?.m?.map((o) => [o.name, o.lines.length])])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look), t.look?.m?.map((o) => [o.name, o.lines.length]), t.look?.d && steps(t.look.d.list)])
 }
 /** Show how far each slider is along its track. */
 function fill() {

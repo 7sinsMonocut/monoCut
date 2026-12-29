@@ -39,6 +39,8 @@
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |
 | `web/extensions.ts` | Extensions tab. The catalogue itself is `companion/extensions.py` and one JSON file per model |
 | `web/cutout.ts`, `web/images.ts`, `web/stems.ts` | Windows for background removal, pictures and separated sound. The models run in `companion` modules with the same names |
+| `web/drawing.ts`, `web/drawings.ts` | Drawings: a list of lines, colors and steps (`Step`), read from top to bottom. The first file draws, the second is the panel and the ready-made ones |
+| `web/nle/` | Projects of other editors. `prproj.ts` and `aep.ts` read a file into the plain description in `model.ts`, `build.ts` turns that into a timeline, `fxmap.ts` says which of our effects stands for which of theirs. `rifx.ts` and `cos.ts` know the file format of After Effects, `vectors.ts` its shape layers. `formula.ts` is the interpreter for expressions, with a fixed list of what they may use, and `express.ts` what they see of the project. Project files come from strangers: never run anything in them, and never trust a size or a number |
 | `web/stylize.ts`, `web/shade.ts`, `web/stack.ts` | Stacked effects. One entry in `EFFECTS` is a name, its settings and a few lines of shader; sliders, keyframes, checks and the library card follow from it. `shade.ts` runs them, `stack.ts` is the panel |
 | `web/moves.ts`, `web/letters.ts`, `web/animate.ts` | Animations. One entry in `ENTER` or `LOOP` moves a whole item, one in `LETTERS` or `SWINGS` moves pieces of text. `animate.ts` is the tab and the panel |
 | `web/titles.ts` | Text styles, one entry each in `STYLES`. The card draws the real thing |

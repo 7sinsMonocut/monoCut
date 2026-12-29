@@ -11,10 +11,11 @@ import { baseline, textSize } from '../text'
 import { build, type Built, type Found, type Kit, type Row } from './build'
 import { match, needed } from './find'
 import type { Foreign } from './model'
+import { readAfterEffects } from './aep'
 import { readPremiere } from './prproj'
 
 /** Project files of other editors, by their ending. */
-export const FOREIGN = ['.prproj']
+export const FOREIGN = ['.prproj', '.aep']
 export const isForeign = (name: string) => FOREIGN.some((end) => name.toLowerCase().endsWith(end))
 const MOST = 1024 * 1024 * 1024
 
@@ -35,7 +36,7 @@ async function unpacked(file: File): Promise<string> {
 }
 export async function readForeign(file: File): Promise<Foreign> {
   if (file.size > MOST) throw Error('This project file is too large to read here.')
-  return readPremiere(await unpacked(file), file.name)
+  return /\.aep$/i.test(file.name) ? readAfterEffects(new Uint8Array(await file.arrayBuffer()), file.name) : readPremiere(await unpacked(file), file.name)
 }
 
 const lengthOf = async (track: { computeDuration(): Promise<number>; getFirstTimestamp(): Promise<number> }) => Math.round(((await track.computeDuration()) - (await track.getFirstTimestamp())) * 1000)

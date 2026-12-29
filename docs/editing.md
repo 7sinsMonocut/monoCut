@@ -72,7 +72,7 @@ Open the **3D** workspace (**Alt 7**) or the **3D** tab of the library.
 - **3D files.** Import GLB, OBJ or STL files like any other media. Animations inside a GLB file play along. A `.gltf` file has to contain its own data.
 - **Pictures, clips, shapes and text.** Switch on **Stand in 3D** to give them depth and let them turn. At depth 0 nothing changes until you move something. **Spread the layers in depth** puts everything at the playhead one behind the other and keeps the front view as it is, ready for a camera move.
 - **Camera.** Add a camera move such as push in, swing around, dolly zoom or pull focus. Each one adds keyframes you can edit. A camera has distance, lens, background blur, focus, hand-held shake and haze, and can keep looking at a layer. Without a camera layer, 3D items are seen from the front. A camera only affects what stands in 3D.
-- **Lights.** Lamp, spotlight and sun, with color, brightness and shadows. **Shadow floor** is invisible and only catches shadows. Pictures take part once **Take light and shadow** is on.
+- **Lights.** Lamp, spotlight, sun and light from everywhere, with color, brightness and shadows. **Just as bright far away** keeps a lamp from getting weaker with distance, and a spotlight can have a soft edge. **Shadow floor** is invisible and only catches shadows. Pictures take part once **Take light and shadow** is on.
 
 In the 3D workspace, pull the arrows to move along one direction, or switch to **Turn** or **Size**. **Free view** lets you look around without moving the camera: drag beside the objects or with the middle mouse button, hold Shift with the middle button to slide, and use the wheel to come closer. It shows only what stands in 3D. **Camera here** puts the camera where you are looking from.
 
@@ -102,7 +102,7 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds 75 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 84 effects with live previews: outlines, shadows, glow and rim light around a cut-out, raised, rough, tighter or wider edges, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
@@ -124,6 +124,16 @@ What you make appears under **Made by you**, with its own sliders and keyframes.
 - **Keep moving** goes on all the time: float, sway, heartbeat, hop, tremble, turn. It adds to keyframes instead of replacing them. Put one on a **Motion parent**, and everything that follows it moves along.
 - **Letters** brings text in by letter, word or line, and **Living letters** keeps it moving: wave, hand drawn, bad lamp, rainbow. *Stagger* sets how much of a pause lies between two letters, *Order* where it begins. Letters that join, as in Arabic or Bengali, move word by word.
 - **With keyframes** writes normal keyframes you can change one by one.
+
+### Drawings
+
+**Shapes → Drawings** has eight moving drawings, such as rays, rings and a box that draws itself. A drawing is a list of lines, colors and steps. Under **Drawing** on the right you change every one of them, add more, put them in order and group them.
+
+- **Lines** are rectangles, ellipses, stars, polygons and paths.
+- **Colors** fill them or draw along them: one color or a gradient, with dashes, ends and corners as you like.
+- **Steps** change what stands above them: **Trim** draws a line bit by bit, **Repeat** makes copies in a row or a circle, and others round corners, join areas, move the edge in or out, or make it wavy.
+
+The diamond beside a number sets a keyframe.
 
 ### Text styles
 
@@ -262,15 +272,23 @@ Work is saved on this device while you edit. **Save** writes a portable `.monocu
 
 ### Projects of other editors
 
-**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`).
+**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`) and After Effects (`.aep`).
 
-1. Choose the project file. If it has several sequences, choose one. Sequences inside of it come along.
+1. Choose the project file. If it has several sequences or compositions, choose one. Those inside of it come along.
 2. A project only remembers where its media was. Show monoCut the files or the folder, and it finds them by their names. A file of the same name with another ending counts too, so a clip that browsers cannot play, such as ProRes, can be converted to MP4 first.
 3. **What came over** lists what is the same, what is only close and what is left out. **Save this list** keeps it.
 
-Cuts, speed, movement, masks, blend modes, transitions, titles, captions, markers, volume and nested sequences become ordinary clips, layers and keyframes that you can go on editing. Effects are rebuilt with monoCut's own ones, not run from the other program. A plug-in that is not known gets monoCut's nearest effect of that kind when its name tells what it does. The curves of Lumetri Color come over, its color wheels and the second color selection do not yet. A clip whose file is missing becomes a card with its name.
+Cuts, speed, movement, masks, blend modes, transitions, titles, captions, markers, volume and nested sequences become ordinary clips, layers and keyframes that you can go on editing. Effects are rebuilt with monoCut's own ones, not run from the other program. A plug-in that is not known gets monoCut's nearest effect of that kind when its name tells what it does. A clip whose file is missing becomes a card with its name.
 
-This part is new. It was made by studying files, without the other program at hand, so compare the result with your original.
+**From Premiere Pro:** the curves of Lumetri Color come over, its color wheels and the second color selection do not yet.
+
+**From After Effects:** every composition becomes a timeline and every layer an item on a track of its own. Text, shape layers, solids, null objects, adjustment layers, masks, track mattes, layer styles, time stretch and time remapping, cameras, lights, parents and layers in space come over with their keyframes.
+
+- Expressions are worked out while the project opens and become keyframes, one for each frame where that is needed. monoCut reads them with a small interpreter of its own, which knows the usual words such as `time`, `wiggle`, `loopOut`, `linear`, `valueAtTime`, `effect` and `thisComp.layer`. Code in a project never runs as a program. Where an expression uses something else, the keyframes below it are used and the list says so. `wiggle` shakes with the same speed and size, but goes its own way.
+- Not yet: animators of text, waves in a line and lines that get thinner, 3D models, and effects that work with earlier or later pictures, such as Echo.
+- A layer that follows a parent of uneven width and height and is turned as well is slanted there. Here it keeps its corners.
+
+This part is new. It was made by studying files, without the other programs at hand, so compare the result with your original.
 
 ## Export
 

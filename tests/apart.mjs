@@ -155,7 +155,7 @@ try {
     await world.locator('.card').first().waitFor()
     assert.ok((await world.locator('.card').count()) > 10, 'places to choose from')
     await t.pick(() => world.getByRole('button', { name: 'Use a picture…' }).click(), t.image('place', '0xd06010'))
-    assert.equal(await world.locator('.card[aria-pressed=true]').innerText(), 'place')
+    await world.locator('.card[aria-pressed=true]', { hasText: /^place$/ }).waitFor()
     const say = (label, v) => world.locator('label', { hasText: label }).locator('select').selectOption(v)
     await say('Colors', '')
     await say('In the air', '')

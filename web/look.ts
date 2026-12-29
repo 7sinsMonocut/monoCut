@@ -1,6 +1,7 @@
 // One keyframeable property model shared by clips, layers and captions, and by
 // preview and export. A look is sparse: anything absent uses the default here.
 // Key times are source milliseconds, so trimming or splitting never shifts them.
+import { goodDrawing, type Drawing } from './drawing'
 import { dollProps, dollStrings } from './doll'
 import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
@@ -26,6 +27,8 @@ export interface Look {
   p?: [number, number][]
   /** Masks of curved lines, from the first to the last. */
   m?: Outline[]
+  /** The lines and colors of a drawing. */
+  d?: Drawing
 }
 export interface Prop {
   label: string
@@ -196,6 +199,7 @@ export const PROPS: Record<string, Prop> = {
   haze: prop('camera', 'Haze', 0, 0, 100, 0.5),
   power: prop('lamp', 'Brightness', 100, 0, 1000, 1, '%'),
   cone: prop('lamp', 'Cone', 45, 1, 170, 1, '°'),
+  soft: prop('lamp', 'Soft edge', 50, 0, 100, 1, '%'),
   sceneSpeed: prop('scene', 'Speed', 100, -500, 500, 1, '%'),
   sceneSize: prop('scene', 'Size', 100, 10, 1000, 1, '%'),
   sceneMany: prop('scene', 'Amount', 50, 0, 100),
@@ -333,7 +337,8 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   face: (v) => v.length <= 120,
   finish: oneOf('', 'toon', 'wire', 'flat'),
   tex: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
-  lamp: oneOf('sun', 'point', 'spot'),
+  lamp: oneOf('sun', 'point', 'spot', 'all'),
+  even: oneOf('', '1'),
   shadow: oneOf('', 'off'),
   aim: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   weight: oneOf('300', '400', '500', '600', '700', '800', '900'),
@@ -445,6 +450,7 @@ export function tidy(look: Look): Look | undefined {
   if (c.length) out.c = Object.fromEntries(c)
   if (look.p?.length) out.p = look.p
   if (look.m?.length) out.m = look.m
+  if (look.d) out.d = look.d
   return Object.keys(out).length ? out : undefined
 }
 export function validateLook(look: unknown): asserts look is Look | undefined | null {
@@ -480,6 +486,7 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
       fail()
   if (l.p !== undefined && (!Array.isArray(l.p) || l.p.length > 512 || !l.p.every((q) => point(q, -200, 300)))) fail()
   if (l.m !== undefined && !goodOutlines(l.m)) fail()
+  if (l.d !== undefined && !goodDrawing(l.d)) fail()
 }
 export function curveTable(points: Curve | undefined): Uint8Array | undefined {
   const line = floats(points)

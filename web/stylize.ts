@@ -58,6 +58,31 @@ export const EFFECTS: Record<string, Effect> = {
       float edge_ = clamp(open/w*1.5,0.,1.)+far/v*wrap*.01, skin = .45+.9*dot(plain(c),LUMA); vec4 base = vec4(c.rgb*(1.-deep*.01*(1.-clamp(edge_*2.,0.,1.))), c.a);
       return lit(base, ink*edge_*skin*power*.013);`,
   },
+  inner: {
+    name: 'Inner shadow and glow', group: 'Around it', about: 'A shadow or light that falls inwards from the edge of a character, a shape or text.',
+    set: { far: ['Distance', 1, 0, 30, 0.1, '%'], way: angle(60), soft: ['Softness', 1.6, 0, 20, 0.1, '%'], power: ['Strength', 60, 0, 400, 1, '%'], light: ['Light instead of shadow', 0, 0, 1, 1], heart: ['From the middle', 0, 0, 1, 1] }, colors: { ink: ['Color', '#000000'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*far*unit/size; float a = halo(at-d, max(.5,soft*unit)); a = clamp((heart > .5 ? a : 1.-a)*power*.01,0.,1.);
+      return light > .5 ? lit(c, ink*a) : vec4(mix(c.rgb, ink*c.a, a), c.a);`,
+  },
+  bevel: {
+    name: 'Raised edges', group: 'Around it', about: 'Light on one side and shade on the other make a shape or text look thick.',
+    set: { width: ['Width', 0.8, 0.05, 10, 0.05, '%'], way: angle(-120), power: ['Light', 70, 0, 300, 1, '%'], deep: ['Shade', 60, 0, 300, 1, '%'] }, colors: { ink: ['Light color', '#ffffff'], other: ['Shade color', '#000000'] },
+    code: `vec4 c = pick(at); vec2 d = vec2(cos(radians(way)),sin(radians(way)))*width*unit/size; float r = max(.5,width*unit), g = clamp((halo(at-d*.5,r)-halo(at+d*.5,r))*2.4,-1.,1.);
+      vec4 k = lit(c, ink*max(g,0.)*power*.01); return vec4(mix(k.rgb, other*c.a, clamp(-g*deep*.01,0.,1.)), c.a);`,
+  },
+  choke: {
+    name: 'Tighter or wider edge', group: 'Around it', about: 'Eats into the edge of a cut-out, a shape or text, or lets it grow.',
+    set: { move: ['Wider', -0.3, -6, 6, 0.02, '%'], soft: ['Softness', 0, 0, 5, 0.05, '%'] },
+    room: (get) => Math.max(0, get('move')) + get('soft'),
+    code: `vec4 c = pick(at), top = c; float r = abs(move)*unit, a = c.a; for(int i=0;i<32;i++) for(int j=1;j<=3;j++){ float q = float(i)*.19635; vec4 k = pick(at+vec2(cos(q),sin(q))*r*float(j)/3./size); if(k.a > top.a) top = k; a = move < 0. ? min(a,k.a) : max(a,k.a); }
+      if(soft > 0.) a *= mix(1., smoothstep(.35,1.,halo(at,soft*unit+.5)), step(move,0.)); return vec4(plain(top)*a, a);`,
+  },
+  rough: {
+    name: 'Rough edges', group: 'Around it', about: 'Torn, rusty or painted edges. Animate "Change" to keep them moving.',
+    set: { deep: ['Depth', 1.2, 0, 20, 0.1, '%'], grain: ['Size', 3, 0.2, 60, 0.1, '%'], sharp: ['Sharpness', 60, 0, 100, 1, '%'], change: ['Change', 0, -36000, 36000, 1, '°'], fine: ['Detail', 3, 1, 6, 0.5], stain: ['Colored rim', 0, 0, 100, 1, '%'] }, colors: { ink: ['Rim color', '#993300'] },
+    code: `vec4 c = pick(at); float n = clouded(plane(at)*100./grain, change/90., fine, .5), h = halo(at, max(.5,deep*unit)), v = (h-.5)*2., k = v+(n-.5)*1.7-.08, s = mix(.5,.03,sharp*.01), a = deep > 0. ? smoothstep(-s,s,k) : 1.;
+      return vec4(mix(c.rgb, ink*c.a, (1.-smoothstep(0.,.45,k))*stain*.01)*a, c.a*a);`,
+  },
   corners: {
     name: 'Round and soft edges', group: 'Around it', about: 'Rounded corners, or a border that fades out.',
     set: { round: ['Corners', 6, 0, 50, 0.5, '%'], soft: ['Soft edge', 0, 0, 40, 0.5, '%'] },
@@ -148,6 +173,16 @@ export const EFFECTS: Record<string, Effect> = {
     set: { high: ['Height', 3, -100, 100, 0.1, '%'], wide: ['Length', 30, 0.5, 400, 0.5, '%'], way: angle(0), flow: ['Waves a second', 0.5, -20, 20, 0.05], phase: ['Phase', 0, -36000, 36000, 1, '°'], shape: ['Shape', 0, 0, 3, 1] },
     code: `vec2 p = plane(at), d = vec2(cos(radians(way)),sin(radians(way))); float a = dot(p,d)*100./wide-time*flow-phase/360., f = fract(a), v = shape < .5 ? sin(a*6.283185) : shape < 1.5 ? (f < .5 ? 1. : -1.) : shape < 2.5 ? abs(f*4.-2.)-1. : f*2.-1.; return pick(paper(p+vec2(-d.y,d.x)*v*high*.01));`,
   },
+  polar: {
+    name: 'Polar coordinates', group: 'Distort', about: 'Bends the picture into a circle, or unrolls a circle into a strip.',
+    set: { power: ['Strength', 100, 0, 100, 0.5, '%'], back: ['Unroll instead', 0, 0, 1, 1] },
+    code: `vec2 p = plane(at), q; if(back < .5) q = vec2(fract(atan(p.x,-p.y)/6.283185+1.), length(p)*2.); else { float a = at.x*6.283185; q = paper(vec2(sin(a),-cos(a))*at.y*.5); } return pick(mix(at,q,power*.01));`,
+  },
+  scatter: {
+    name: 'Scattered grains', group: 'Distort', about: 'Throws every pixel a little to the side, like frosted glass or sand.',
+    set: { power: ['Strength', 1, 0, 20, 0.05, '%'], way: ['Only one way', 0, 0, 2, 1], move: ['Always new', 0, 0, 1, 1] },
+    code: `vec2 q = floor(at*size)+floor(time*12.)*move*17., d = vec2(hash(q),hash(q+57.3))-.5; if(way > .5) d *= way > 1.5 ? vec2(0.,1.) : vec2(1.,0.); return pick(at+d*2.*power*unit/size);`,
+  },
   melt: {
     name: 'Turbulence', group: 'Distort', about: 'Pulls the picture apart like water, smoke or heat. Animate "Change" to keep it moving.',
     set: { power: ['Strength', 20, 0, 400, 1], grain: ['Size', 20, 0.5, 300, 0.5, '%'], change: ['Change', 0, -36000, 36000, 1, '°'], fine: ['Detail', 2, 1, 6, 0.5] },
@@ -157,6 +192,20 @@ export const EFFECTS: Record<string, Effect> = {
     name: 'Mosaic', group: 'Style', about: 'Large blocks, with their own number across and down.',
     set: { across: ['Across', 40, 1, 1000, 1], down: ['Down', 24, 1, 1000, 1] },
     code: `vec2 n = floor(vec2(across,down)+.5), q = floor(at*n); vec4 s = vec4(0.); for(int i=0;i<16;i++) s += pick((q+(vec2(float(i&3),float(i>>2))+.5)*.25)/n); return s/16.;`,
+  },
+  clouds: {
+    name: 'Cloud pattern', group: 'Style', about: 'Moving clouds, smoke, marble or static, made from nothing. Animate "Change".',
+    set: { mix, grain: ['Size', 30, 0.2, 400, 0.5, '%'], wide: ['Stretch sideways', 100, 5, 2000, 1, '%'], tall: ['Stretch up', 100, 5, 2000, 1, '%'], turn: ['Turn', 0, -3600, 3600, 1, '°'], high: ['Contrast', 100, 0, 1000, 1, '%'], level: ['Brightness', 0, -300, 300, 1], change: ['Change', 0, -36000, 36000, 1, '°'], fine: ['Detail', 6, 1, 10, 0.5], rest: ['Fine parts', 70, 10, 100, 1, '%'], fold: ['Folded', 0, 0, 2, 1], x: ['Move X', 50, -5000, 5000, 0.5, '%'], y: ['Move Y', 50, -5000, 5000, 0.5, '%'], over: ['Light only', 0, 0, 1, 1] },
+    colors: { ink: ['Dark', '#000000'], other: ['Bright', '#ffffff'] },
+    code: `vec4 c = pick(at); vec2 q = rot(-radians(turn))*(plane(at)-spot(x,y))*1e4/(grain*vec2(wide,tall)); float v = folded(q, change/90., fine, rest*.01, fold); v = clamp((v-.5)*high*.01*2.2+.5+level*.01,0.,1.);
+      return over > .5 ? lit(c, mix(ink,other,v)*mix_*.01) : vec4(mix(c.rgb, mix(ink,other,v)*c.a, mix_*.01), c.a);`,
+  },
+  grid: {
+    name: 'Grid', group: 'Style', about: 'Lines or a checkerboard over the picture.',
+    set: { mix, wide: ['Width', 6, 0.2, 200, 0.1, '%'], tall: ['Height', 6, 0.2, 200, 0.1, '%'], line: ['Line', 0.4, 0, 20, 0.02, '%'], soft: ['Softness', 0, 0, 10, 0.05, '%'], check: ['Checkerboard', 0, 0, 1, 1], keep: ['Keep the picture', 100, 0, 100, 1, '%'], x: ['Move X', 50, -500, 500, 0.5, '%'], y: ['Move Y', 50, -500, 500, 0.5, '%'] }, colors: { ink: ['Color', '#ffffff'] },
+    code: `vec4 c = pick(at); vec2 p = (at-vec2(x,y)*.01)*size/unit, b = vec2(wide,tall), e = abs(fract(p/b+.5)-.5)*b; float s = soft+1./unit, a;
+      if(check > .5){ vec2 f = p/b, h = clamp(e/s, 0., 1.), g = mod(floor(f),2.); a = mix(.5, abs(g.x-g.y), min(h.x,h.y)); } else { vec2 l = 1.-smoothstep(vec2(line*.5-s*.5),vec2(line*.5+s*.5),e); a = max(l.x,l.y)*step(.0001,line); }
+      return c*keep*.01*(1.-a*mix_*.01)+vec4(ink,1.)*a*mix_*.01*max(c.a, 1.-keep*.01);`,
   },
   tiles: {
     name: 'Tiles', group: 'Distort', about: 'The picture many times, side by side.',
@@ -421,6 +470,12 @@ export const EFFECTS: Record<string, Effect> = {
     name: 'Gradient', group: 'Color', about: 'A blend of two colors between two points, over the picture or instead of it.',
     set: { mix, x: ['From X', 0, -500, 500, 0.5, '%'], y: ['From Y', 50, -500, 500, 0.5, '%'], x2: ['To X', 100, -500, 500, 0.5, '%'], y2: ['To Y', 50, -500, 500, 0.5, '%'], ring: ['Round', 0, 0, 1, 1] }, colors: { ink: ['From', '#101a3a'], other: ['To', '#ff8a5c'] },
     code: `vec4 c = pick(at); vec2 a = spot(x,y), d = spot(x2,y2)-a, p = plane(at)-a; float k = clamp(ring > .5 ? length(p)/max(length(d),1e-4) : dot(p,d)/max(dot(d,d),1e-6),0.,1.); return vec4(mix(plain(c),mix(ink,other,k),mix_*.01)*c.a, c.a);`,
+  },
+  stay: {
+    name: 'One color stays', group: 'Color', about: 'Everything turns gray except for one color.',
+    set: { power: ['Take the color away', 100, 0, 100, 1, '%'], near: ['Tolerance', 25, 0, 100, 0.5, '%'], soft: ['Softness', 15, 0, 100, 0.5, '%'] }, colors: { ink: ['Color that stays', '#ff3a3a'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = dot(q,LUMA), m = dot(ink,LUMA); vec3 a = q-l, b = ink-m; float d = length(normalize(a+1e-5)-normalize(b+1e-5))*.5*step(.02,length(a))+step(length(a),.02);
+      return vec4(mix(q, vec3(l), smoothstep(near*.01,near*.01+soft*.01+.002,d)*power*.01)*c.a, c.a);`,
   },
   moonlit: {
     name: 'Moonlight', group: 'Color', about: 'Turns a day into a blue night and leaves lamps warm.',
