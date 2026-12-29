@@ -26,6 +26,33 @@ def apart(points, start, end):
     return (points - a - t[:, None] * way).norm(dim=1)
 
 
+def slim(points, w, through, names, bones, tips, tall):
+    """An arm moves only what lies within its own thickness. Hair and a coat that hang beside it stay with the body."""
+    w = w.clone()
+    trunk = [names.index(b) for b in ("spine", "chest", "upperChest")]
+    heights = torch.tensor([float(bones[b][1] + tips[b][1]) / 2 for b in ("spine", "chest", "upperChest")], device=points.device)
+    rest = [i for i, n in enumerate(names) if not any(n.endswith(part) for part in ("Shoulder", "UpperArm", "LowerArm", "Hand"))]
+    body = through[:, rest].amin(1)
+    for side in ("left", "right"):
+        arm = [names.index(side + part) for part in ("UpperArm", "LowerArm", "Hand")]
+        far = torch.stack([apart(points, bones[side + part], tips[side + part]) for part in ("UpperArm", "LowerArm")], 1).amin(1)
+        a, b = (torch.as_tensor(bones[side + part], device=points.device).float() for part in ("UpperArm", "Hand"))
+        along = ((points - a) @ (b - a)) / ((b - a) @ (b - a))
+        # What is much closer to the arm than to the body is surely sleeve. It shows how thick the arm is.
+        sure = ramp(body / through[:, arm].amin(1), 1.8, 2.6)
+        clear = (sure > 0.99) & (along > 0.2) & (along < 0.9)
+        thick = float(far[clear].quantile(0.8)) if int(clear.sum()) > 100 else 0.035 * tall
+        thick = min(max(thick, 0.022 * tall), 0.07 * tall)
+        keep = 1 - ramp(far, 1.1 * thick, 1.5 * thick)
+        # The hand has its own shape, and nothing is tied to it.
+        keep = torch.maximum(torch.maximum(keep, sure), ramp(along, 0.9, 1.0))[:, None]
+        lost = (w[:, arm] * (1 - keep)).sum(1, keepdim=True)
+        w[:, arm] = w[:, arm] * keep
+        near = 1 / ((points[:, 1:2] - heights).abs() + 0.02 * tall) ** 2
+        w[:, trunk] = w[:, trunk] + lost * near / near.sum(1, keepdim=True)
+    return w
+
+
 def cloth(points, faces, w, far, names, bones, tips, tall):
     """How loose each corner of a coat or skirt is, and how thick a leg is."""
     legs = [side + part for side in ("left", "right") for part in ("UpperLeg", "LowerLeg")]
@@ -84,7 +111,7 @@ def hair(points, faces, normals, colors, bones, tips, tall):
 def chains(points, loose, middle, name, least):
     """Chains of joints down the loose part, one for each direction in which something hangs. Returns [(places, direction)]."""
     angle = torch.atan2(points[:, 0] - middle[0], points[:, 2] - middle[1])
-    out = []
+    out, sides = [], []
     for k in range(ROUND):
         way = 2 * math.pi * k / ROUND
         off = (angle - way + math.pi) % (2 * math.pi) - math.pi
@@ -92,13 +119,17 @@ def chains(points, loose, middle, name, least):
         if int(mine.sum()) < 12:
             continue
         p = points[mine]
-        high, low = float(p[:, 1].quantile(0.98)), float(p[:, 1].quantile(0.03))
+        sides.append((k, way, p, float(p[:, 1].quantile(0.98)), float(p[:, 1].quantile(0.03))))
+    # A skirt or coat hangs from one height all around, also where its upper part lies close to the body.
+    whole = max((high for *_, high, _ in sides), default=0.0) if name == "cloth" else 0.0
+    for k, way, p, own, low in sides:
+        high = max(own, whole)
         if high - low < least:
             continue
         spots = []
         for i in range(STEPS + 1):
             y = high + (low - high) * i / STEPS
-            near = torch.exp(-((p[:, 1] - y) / (0.15 * (high - low))) ** 2)[:, None]
+            near = torch.exp(-((p[:, 1] - min(y, own)) / (0.15 * (high - low))) ** 2)[:, None]
             x, z = ((p[:, [0, 2]] * near).sum(0) / near.sum()).tolist()
             spots.append([x, y, z])
         out.append((spots, way, f"{name}{k}"))

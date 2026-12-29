@@ -92,7 +92,7 @@ def make(path, name, values, front, back, seen, close=None, goal=48000, say=lamb
     names = list(body.PARENTS)
     tips = body.ends(bones, space)
     w, far = body.pulls(points, space, names, bones, tips)
-    w = mesh.smooth(w, faces, 6, 0.6)
+    w = mesh.smooth(sway.slim(points, w, far, names, bones, tips, TALL), faces, 6, 0.6)
     # The head keeps its shape.
     neck, chin = bones["neck"][1], bones["head"][1]
     above = ((points[:, 1] - neck) / (chin - neck)).clamp(0, 1)[:, None]
