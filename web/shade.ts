@@ -1,7 +1,7 @@
 // Runs small shaders on one shared WebGL2 surface: stacked effects and drawn backgrounds.
 // A shader is only built when something uses it.
 import { rgb } from './look'
-import { sourceOf, type Stack } from './stylize'
+import { EFFECTS, sourceOf, type Stack, type Step } from './stylize'
 
 const VERT = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`
@@ -33,24 +33,38 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(
 
 type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
 type Values = Record<string, number | number[]>
+type Room = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }
+/** The whole text for one pass of an effect. A plug-in brings its own. */
+const textOf = (step: string) => {
+  const [id, part] = step.split('~'), runs = EFFECTS[id]?.runs
+  return runs ? runs[+part].frag : EFFECT + sourceOf(step)
+}
 class Shade {
   readonly canvas = document.createElement('canvas')
   private gl: WebGL2RenderingContext | null
   private programs = new Map<string, Program>()
   private broken = new Set<string>()
   private source?: WebGLTexture
-  private rooms: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }[] = []
+  private second?: WebGLTexture
+  /** The plug-in that drew last, and when the graphics card gave up on one. */
+  private last = ''
+  private gaveUp = { name: '', at: -1e9 }
+  private none?: WebGLTexture
+  private rooms = new Map<number | string, Room>()
   constructor() {
     this.gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false })
     if (this.gl) this.setup(this.gl)
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
       this.gl = null
+      // Once may be chance, such as a computer that slept. Twice in a row it is too much for this graphics card.
+      if (this.last && this.gaveUp.name === this.last && performance.now() - this.gaveUp.at < 60000) this.broken.add(this.last)
+      this.gaveUp = { name: this.last, at: performance.now() }
     })
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.gl = this.canvas.getContext('webgl2')
       this.programs.clear()
-      this.rooms = []
+      this.rooms.clear()
       if (this.gl) this.setup(this.gl)
     })
   }
@@ -60,6 +74,9 @@ class Shade {
     gl.enableVertexAttribArray(0)
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
     this.source = this.texture(gl)
+    this.second = this.texture(gl)
+    this.none = this.texture(gl)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
   }
   private texture(gl: WebGL2RenderingContext) {
     const tex = gl.createTexture()!
@@ -101,8 +118,9 @@ class Shade {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
-  private room(gl: WebGL2RenderingContext, i: number, w: number, h: number) {
-    const r = (this.rooms[i] ??= { tex: this.texture(gl), fbo: gl.createFramebuffer()!, w: 0, h: 0 })
+  private room(gl: WebGL2RenderingContext, i: number | string, w: number, h: number) {
+    const r = this.rooms.get(i) ?? { tex: this.texture(gl), fbo: gl.createFramebuffer()!, w: 0, h: 0 }
+    this.rooms.set(i, r)
     if (r.w !== w || r.h !== h) {
       gl.bindTexture(gl.TEXTURE_2D, r.tex)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
@@ -116,24 +134,84 @@ class Shade {
     if (this.canvas.width !== w) this.canvas.width = w
     if (this.canvas.height !== h) this.canvas.height = h
   }
+  /** The passes of a plug-in. Those in between go to pictures with a name, which the later ones look at. */
+  private plug(gl: WebGL2RenderingContext, s: Step, from: WebGLTexture, next: WebGLTexture, u: number, to: Room, unit: number, time: number): boolean {
+    const [id, , sign] = s.id.split('~'), done = new Set<string>()
+    for (const [i, run] of (EFFECTS[id]?.runs ?? []).entries()) {
+      const name = `${id}~${i}~${sign}`
+      if (this.broken.has(name)) return false
+      let p: Program
+      try {
+        p = this.program(gl, name, () => textOf(name))
+      } catch (e) {
+        this.broken.add(name)
+        console.warn(e)
+        return false
+      }
+      this.last = name
+      const [w, h] = run.size?.(to.w, to.h) ?? [to.w, to.h], key = 'plug:' + run.to
+      // A pass that looks at the picture it draws gets another one to draw on.
+      const room = run.to ? this.room(gl, done.has(run.to) ? 'spare' : key, w, h) : to
+      gl.useProgram(p.id)
+      const shown = [['mc_tex', from], ['mc_tex2', next], ...run.reads.map((n) => ['mc_to_' + n, done.has(n) ? this.rooms.get('plug:' + n)!.tex : this.none!])] as [string, WebGLTexture][]
+      shown.forEach(([n, tex], k) => {
+        gl.activeTexture(gl.TEXTURE0 + k)
+        gl.bindTexture(gl.TEXTURE_2D, tex)
+        gl.uniform1i(gl.getUniformLocation(p.id, n), k)
+      })
+      // Points that the shader leaves out stay empty.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, room.fbo)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      const values = { size: [w, h], time, unit, u, ...s.n, ...Object.fromEntries(Object.entries(s.c).map(([k, v]) => [k, rgb(v)])) }
+      this.pass(gl, p, from, room.fbo, w, h, Object.fromEntries(Object.entries(values).map(([k, v]) => ['mc_' + k, v])))
+      if (!run.to) return true
+      if (done.has(run.to)) {
+        const old = this.rooms.get(key)!
+        this.rooms.set(key, room).set('spare', old)
+      }
+      done.add(run.to)
+    }
+    return false
+  }
+  private upload(gl: WebGL2RenderingContext, to: WebGLTexture, image: HTMLCanvasElement) {
+    gl.disable(gl.BLEND)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, to)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+  }
+  /** From one picture to the next with a transition from a plug-in. `u` runs from 0 to 1. Gives null when this graphics card cannot do it. */
+  cross(a: HTMLCanvasElement, b: HTMLCanvasElement, s: Step, u: number, unit: number, time: number): HTMLCanvasElement | null | undefined {
+    const gl = this.gl, { width: w, height: h } = a
+    if (!gl) return
+    this.resize(w, h)
+    this.upload(gl, this.source!, a)
+    this.upload(gl, this.second!, b)
+    const to = this.room(gl, 0, w, h)
+    if (!this.plug(gl, { ...s, id: `${s.id}~0~${EFFECTS[s.id].mark}` }, this.source!, this.second!, u, to, unit, time)) return null
+    this.pass(gl, this.program(gl, ':out', () => OUT), to.tex, null, w, h, {})
+    return this.canvas
+  }
   /** Run a stack over a picture. `unit` is one percent of the frame height in pixels of this picture. */
   effects(image: HTMLCanvasElement, stack: Stack, unit: number, time: number): HTMLCanvasElement | undefined {
     const gl = this.gl,
       { width: w, height: h } = image
     if (!gl) return
     this.resize(w, h)
-    gl.disable(gl.BLEND)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.source!)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
-    let now = this.source,
+    this.upload(gl, this.source!, image)
+    let now = this.source!,
       i = 0
     for (const s of stack.steps) {
       if (this.broken.has(s.id)) continue
+      if (EFFECTS[s.id.split('~')[0]]?.runs) {
+        const to = this.room(gl, i % 2, w, h)
+        if (this.plug(gl, s, now, this.none!, 0, to, unit, time)) (now = to.tex), i++
+        continue
+      }
       let p: Program
       try {
-        p = this.program(gl, s.id, () => EFFECT + sourceOf(s.id))
+        p = this.program(gl, s.id, () => textOf(s.id))
       } catch (e) {
         // A formula from somewhere else may not work on this graphics card. The rest of the picture still does.
         if (!s.id.includes('~')) throw e
@@ -152,7 +230,7 @@ class Shade {
   problem(step: string): string | undefined {
     if (!this.gl) return
     try {
-      this.program(this.gl, step, () => EFFECT + sourceOf(step))
+      this.program(this.gl, step, () => textOf(step))
     } catch (e) {
       return (e as Error).message
     }

@@ -630,3 +630,40 @@ console.log('Shared encoders')
   assert.equal(one('Window').look.s.parent, one('Holder').id)
   console.log('Templates of other editors')
 }
+{
+  // Plug-ins that are shaders: only what is used gets written, whole numbers become fractions, and the rest is refused in words.
+  const P = await load('./web/plug.ts'), C = await load('./web/clike.ts'), R = await load('./web/recipe.ts')
+  const isf = (inputs, body, more = {}) => ({ from: 'isf', code: `/*{ "INPUTS": ${JSON.stringify(inputs)}, ${Object.entries(more).map(([k, v]) => `"${k}": ${JSON.stringify(v)},`).join(' ')} }*/\n${body}` })
+  const image = { NAME: 'inputImage', TYPE: 'image' }
+  const got = P.plugged(isf([image, { NAME: 'much', TYPE: 'float', DEFAULT: 0.5, MIN: 0, MAX: 2 }, { NAME: 'spot', TYPE: 'point2D', DEFAULT: [0.25, 0.25] }, { NAME: 'kind', TYPE: 'long', VALUES: [3, 7], LABELS: ['Three', 'Seven'], DEFAULT: 7 }, { NAME: 'ink', TYPE: 'color', DEFAULT: [1, 0, 0, 1] }],
+    '#define TWICE(x) ((x)*2)\nfloat unused(float a) { return nothing; }\nvoid main() { float size = TWICE(1); gl_FragColor = IMG_THIS_PIXEL(inputImage) * much * size + float(kind); }'))
+  assert.deepEqual(got.set.n0, ['Much', 0.5, 0, 2, 0.01])
+  assert.deepEqual([got.set.x[1], got.set.y[1]], [25, 75], 'points count from the top')
+  assert.deepEqual([got.pick.n1, got.set.n1[1], got.colors.c2[1]], [['Three', 'Seven'], 1, '#ff0000'])
+  assert.ok(!/unused|nothing/.test(got.runs[0].frag) && /n_size = float\(\(1 \* 2\)\)/.test(got.runs[0].frag), got.runs[0].frag)
+  for (const [bad, why] of [[isf([image], '', { PASSES: [{ TARGET: 'a', PERSISTENT: true }] }), /earlier pictures/], [isf([image, { NAME: 'other', TYPE: 'image' }], ''), /second picture/], [isf([{ NAME: 'a', TYPE: 'audio' }], ''), /sound/], [isf([{ NAME: 'a b', TYPE: 'float' }], ''), /name/], [{ from: 'isf', code: 'void main(){}' }, /description/], [{ from: 'glt', code: 'uniform sampler2D map; vec4 transition(vec2 p){ return vec4(1.); }' }, /another picture/],
+    [{ from: 'dctl', code: '#include "Help.h"\nfloat3 transform(int a,int b,int c,int d,float r,float g,float b2){ return make_float3(r,g,b2); }' }, /Help\.h/], [{ from: 'dctl', code: 'float f(float x){ return f(x); } float3 transform(int a,int b,int c,int d,float r,float g,float e){ return make_float3(f(r),g,e); }' }, /calls itself/], [{ from: 'dctl', code: 'float3 transform(int a,' }, /ends too early|missing/]])
+    assert.throws(() => P.plugged(bad), why)
+  const dctl = P.plugged({ from: 'dctl', more: { 'Help.h': 'typedef struct { float a, b[2]; } Two;\n__DEVICE__ float half_(float x) { return x / 2; }' }, code: `#include "Help.h"
+DEFINE_UI_PARAMS(gain, Gain (all), DCTLUI_SLIDER_FLOAT, 1.5, 0.0, 4.0, 0.1)
+DEFINE_UI_PARAMS(mode, Mode, DCTLUI_COMBO_BOX, 1, {PLAIN, SWAP}, {Plain, Swap it})
+__CONSTANT__ float M[2][2] = {{1, 2}, {3, 4}};
+__DEVICE__ void add(__PRIVATE__ float* v, int n) { *v += n; }
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B) {
+  Two t = {1, {2, 3}}; __PRIVATE__ float* q = &t.a; add(q, 1); gain *= 1;
+  float r = mode == SWAP ? p_B : p_R; if (p_X & 1) r = half_(r * gain) * M[1][0] + t.b[1] * 0;
+  return make_float3(r, _powf(p_G, 2), 1 / 2); }` })
+  assert.deepEqual([dctl.set.n0.slice(0, 4), dctl.pick.n1, dctl.needs], [['Gain (all)', 1.5, 0, 4], ['Plain', 'Swap it'], ['help.h']])
+  const text = dctl.runs[0].frag
+  for (const part of ['inout float n_v', 'n_M[1*2+0]', 'n_gain = mc_n0;', '(1 / 2)', 'if (bool((n_p_X & 1)))']) assert.ok(text.includes(part), part + ' in ' + text)
+  // #if, #elif and macros that name other macros.
+  const words = new C.Reader(new Map(), { A: '1' }).read('#if defined(B) && 1\nx\n#elif A == 1\n#define F(a,b) a##b + G\n#define G 3\nF(q, r)\n#else\ny\n#endif').map((t) => t.t).join(' ')
+  assert.equal(words, 'qr + 3')
+  // A transition travels with the project and is known again.
+  const trans = { id: 'myplugin01', name: 'Slide test', about: '', parts: [], plug: { from: 'glt', code: 'uniform float push; // = 0.3\nvec4 transition(vec2 uv) { return uv.x < progress + push * 0 ? getToColor(uv) : getFromColor(uv); }' } }
+  R.addRecipe(trans)
+  assert.equal(R.brew(trans).two, true)
+  assert.deepEqual(R.usedRecipes([{ s: { trans: 'myplugin01' } }]).map((r) => r.id), ['myplugin01'])
+  for (const plug of [{ from: 'exe', code: '' }, { from: 'glt', code: 5 }, { from: 'glt', code: 'x'.repeat(500000) }, { from: 'dctl', code: '', more: { a: 1 } }]) assert.throws(() => R.checkRecipe({ ...trans, plug }))
+  console.log('Plug-ins that are shaders')
+}

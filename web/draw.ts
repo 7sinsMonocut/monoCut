@@ -16,7 +16,7 @@ import { cutOut, inUse } from './outlines'
 import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
 import { flowAt, isFlow, lightAt } from './flow'
-import { only, stackAt, type Stack } from './stylize'
+import { EFFECTS, only, stackAt, stepOf, type Stack } from './stylize'
 import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
@@ -472,7 +472,12 @@ export class Renderer {
       B = this.scratch('to', W, H)
     if (a) this.clip(A, a, ms, frames)
     this.clip(B, b, ms, frames)
-    blend(ctx, A.canvas, B.canvas, kind, Math.max(0, u), (image, w, h, amount) => {
+    if (EFFECTS[kind]?.two) {
+      const t = clipTime(b, ms), out = shade().cross(A.canvas, B.canvas, stepOf(kind, b.look, (n) => value(b.look, n, t)), Math.max(0, u), H / 100, Math.max(0, ms - b.at) / 1000)
+      if (out) return ctx.drawImage(out, 0, 0)
+      if (out === undefined) this.missing = true
+    }
+    blend(ctx, A.canvas, B.canvas, EFFECTS[kind]?.two ? 'dissolve' : kind, Math.max(0, u), (image, w, h, amount) => {
       const n = neutral()
       return this.effect(image, w, h, { n: { ...n, blur: amount }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] }) ?? image
     }, (image, stack) => this.stacked(image, stack, H / 100, ms - b.at))

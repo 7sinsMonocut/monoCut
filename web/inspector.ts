@@ -18,7 +18,8 @@ import { RAMPS } from './shapes'
 import { sourceAt, timeOf } from './warp'
 import { BACKDROPS, backdropNames } from './backdrop'
 import { facePanel } from './lips'
-import { stackPanel } from './stack'
+import { settingRows, stackPanel } from './stack'
+import { colorsOf, EFFECTS, settingsOf } from './stylize'
 import { animPanel, animShape } from './animate'
 import { insidePanel, insideShape } from './templates'
 import { isSolid } from './space'
@@ -519,8 +520,9 @@ function clipPanel(t: ClipTarget) {
   space3d(t)
   if (t.clip.kind === 'video') ramps()
   section(
-    'Transition in', [...group('transition'), 'trans'],
-    style('Style', 'trans', TRANSITIONS), prop('transMs', 'Length', [100, 3000]),
+    'Transition in', [...group('transition'), 'trans', ...(EFFECTS[t.text('trans')]?.two ? [...settingsOf(t.text('trans')), ...colorsOf(t.text('trans')).map(([n]) => n)] : [])],
+    style('Style', 'trans', TRANSITIONS.filter(([id]) => !EFFECTS[id]?.inner || id === t.text('trans'))), prop('transMs', 'Length', [100, 3000]),
+    ...(EFFECTS[t.text('trans')]?.two ? settingRows(t.text('trans')) : []),
     ...(t.text('trans').startsWith('flow-') ? [prop('transPower', 'Strength of the move'), prop('transGlow', 'Light that carries over', [0, 200]), colored('Color of that light', 'transInk', '#5ab4ff')] : []),
     ...(isLead(t.text('trans')) || isThrough(t.text('trans')) ? [line(press(isLead(t.text('trans')) ? 'Bring the character in before the cut' : 'Open this shot inside the old one', () => emit('cmd', 'lead'), 'Makes a layer that starts in the shot before, so you can still move and change it'))] : []),
   )

@@ -44,6 +44,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter with animators you can build yourself, and over 30 text styles.
 - **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
 - **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project. Presets of Premiere Pro (`.prfpset`) and After Effects (`.ffx`) can be imported too, and templates: `.mogrt`, Fusion `.setting` and `.drfx`, Resolve grades (`.drx`).
+- **Plug-ins** — Shader plug-ins work as real effects and transitions with sliders and keyframes: ISF (`.fs`), DaVinci Resolve DCTL (`.dctl`), GL Transitions (`.glsl`) and Shadertoy code. For compiled plug-ins, monoCut names its closest effect.
 - **Color** — A grading page with nodes, primary and log wheels, RGB and hue curves, color selection, tracked windows, stills with matching, camera log profiles, `.cube` LUTs, relighting, waveform, parade, vectorscope and histogram.
 - **3D** — Objects, 3D text and 3D files, lights and shadows, a camera with lens, focus and ready-made moves, and a free view with move, turn and size handles.
 - **Motion** — Keyframes with seven kinds of easing on every numeric setting, 43 transitions, animated titles. Flow cuts run one camera move through a cut, let the next character enter before its shot, or keep only the light.

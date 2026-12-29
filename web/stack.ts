@@ -1,7 +1,7 @@
 // The stack of added effects on the right side: order, on and off, and every setting with keyframes.
 import { emit, toast } from './bus'
 import { el } from './controls'
-import { colored, prop, section, type SectionPart } from './inspector'
+import { colored, pickOne, prop, section, type SectionPart } from './inspector'
 import { colorsOf, EFFECTS, settingsOf, stackOf } from './stylize'
 import { PROPS } from './look'
 import { craft } from './craft'
@@ -30,6 +30,17 @@ export function addEffect(id: string) {
   // The panel is built in the next frame.
   setTimeout(() => [...document.querySelectorAll('#inspector .fx')].at(-1)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
   toast(EFFECTS[id].name + (t instanceof MasterTarget ? ' added to the whole video' : ' added'))
+}
+/** Every setting of an effect, or of a transition from a plug-in. */
+export const settingRows = (id: string) => {
+  const e = EFFECTS[id], keys = Object.keys(e.set)
+  return [
+    ...settingsOf(id).map((n, i) => {
+      const names = e.pick?.[keys[i]]
+      return names ? pickOne(PROPS[n].label, names.map((name, v) => [String(v), name]), () => String(Math.round(target().get(n))), (v) => target().set(n, Number(v))) : prop(n, PROPS[n].label)
+    }),
+    ...colorsOf(id).map(([n, label, def]) => colored(label, n, def)),
+  ]
 }
 function drop(id: string) {
   const names = [...settingsOf(id), ...colorsOf(id).map(([n]) => n)]
@@ -72,12 +83,12 @@ export function stackPanel() {
     head.append(
       on, name,
       small('↑', e.name + ' earlier', () => swap(i - 1), !i), small('↓', e.name + ' later', () => swap(i + 1), i === list.length - 1),
-      ...(recipes.has(item.id) ? [small('✎', 'Change how ' + e.name + ' is built', () => void craft(recipes.get(item.id)))] : []),
+      ...(recipes.has(item.id) && !recipes.get(item.id)!.plug ? [small('✎', 'Change how ' + e.name + ' is built', () => void craft(recipes.get(item.id)))] : []),
       small('↺', 'Reset ' + e.name, () => target().reset([...settingsOf(item.id), ...colorsOf(item.id).map(([n]) => n)])), small('×', 'Remove ' + e.name, () => drop(item.id)),
     )
     box.append(head)
     if (item.on) {
-      box.append(...settingsOf(item.id).map((n) => prop(n, PROPS[n].label)), ...colorsOf(item.id).map(([n, label, def]) => colored(label, n, def)))
+      box.append(...settingRows(item.id))
       const has = (key: string) => key in e.set, own = (key: string) => settingsOf(item.id)[Object.keys(e.set).indexOf(key)]
       if (canFollow() && has('x') && has('y')) box.append(followButton('Follow something in the picture…', own('x'), own('y'), `Click what “${e.name}” should stay on`))
       if (canFollow() && has('x2') && has('y2')) box.append(followButton('Second point follows…', own('x2'), own('y2'), 'Click the second thing to follow'))

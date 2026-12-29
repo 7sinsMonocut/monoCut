@@ -51,6 +51,7 @@ import { isForeign, openForeign } from './nle/open'
 import { isPresetFile } from './nle/recipes'
 import { isTemplateFile } from './nle/templates'
 import { addForeign } from './presets'
+import { dropPlugin, isPlugin } from './plugins'
 import { addTemplates } from './templates'
 import type { Key, Look } from './look'
 import { sourceAt, timeOf } from './warp'
@@ -279,6 +280,10 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
     }
     if (isTemplateFile(file.name)) {
       await addTemplates([file])
+      return 'null'
+    }
+    if (isPlugin(file.name)) {
+      await dropPlugin(file)
       return 'null'
     }
     if (isPresetFile(file.name)) {

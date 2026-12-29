@@ -2,7 +2,8 @@
 // To add one, write one entry in EFFECTS: its settings become sliders with keyframes by themselves.
 import type { Look, Prop } from './look'
 
-type Setting = [label: string, def: number, min: number, max: number, step?: number, unit?: string]
+import type { Run } from './plug'
+export type Setting = [label: string, def: number, min: number, max: number, step?: number, unit?: string]
 export interface Effect {
   name: string
   group: 'Around it' | 'Distort' | 'Blur' | 'Light' | 'Style' | 'Color' | 'Screen' | 'Appear' | 'Made by you'
@@ -17,7 +18,15 @@ export interface Effect {
   code: string
   /** Several bodies that run one after the other, each on the result of the one before. */
   passes?: string[]
-  /** Changes whenever `passes` changes. */
+  /** What a plug-in draws: whole shaders instead of `code`. See plug.ts. */
+  runs?: Run[]
+  /** Goes from one picture to the next, so it is a transition. */
+  two?: boolean
+  /** Shows nothing of the picture under it. */
+  own?: boolean
+  /** Settings that are a choice, with the names for 0, 1, 2 and so on. */
+  pick?: Record<string, string[]>
+  /** Changes whenever `passes` or `runs` changes. */
   mark?: string
 }
 const mix: Setting = ['Strength', 100, 0, 100, 1, '%'],
@@ -587,16 +596,19 @@ export const stackOf = (look: Look | null | undefined) => (look?.s?.fx ? look.s.
 /** One effect with its settings at a moment, ready for the graphics card. */
 export interface Step { id: string; n: Record<string, number>; c: Record<string, string> }
 export interface Stack { steps: Step[]; room: number }
+export const stepOf = (id: string, look: Look | null | undefined, value: (name: string) => number): Step => ({
+  id,
+  n: Object.fromEntries(Object.keys(EFFECTS[id].set).map((k) => [inShader(k), value(nameOf(id, k))])),
+  c: Object.fromEntries(Object.entries(EFFECTS[id].colors ?? {}).map(([k, [, def]]) => [k, look?.s?.[nameOf(id, k)] || def])),
+})
 export function stackAt(look: Look | null | undefined, value: (name: string) => number): Stack | undefined {
   if (!look?.s?.fx) return
   const steps: Step[] = []
   let room = 0
   for (const { id, on } of stackOf(look)) {
-    if (!on || !EFFECTS[id]) continue
-    const e = EFFECTS[id],
-      n = Object.fromEntries(Object.keys(e.set).map((k) => [inShader(k), value(nameOf(id, k))]))
-    const c = Object.fromEntries(Object.entries(e.colors ?? {}).map(([k, [, def]]) => [k, look.s![nameOf(id, k)] || def]))
-    for (const one of e.passes ? e.passes.map((_, i) => `${id}~${i}~${e.mark}`) : [id]) steps.push({ id: one, n, c })
+    if (!on || !EFFECTS[id] || EFFECTS[id].two) continue
+    const e = EFFECTS[id], { n, c } = stepOf(id, look, value)
+    for (const one of e.runs ? [`${id}~0~${e.mark}`] : e.passes ? e.passes.map((_, i) => `${id}~${i}~${e.mark}`) : [id]) steps.push({ id: one, n, c })
     room = Math.max(room, 0) + (e.room?.((k) => n[inShader(k)]) ?? 0)
   }
   return steps.length ? { steps, room } : undefined

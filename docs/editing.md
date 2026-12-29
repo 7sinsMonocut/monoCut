@@ -116,6 +116,19 @@ On the right, **Added effects** lists them from first to last. Tick one off to c
 
 What you make appears under **Made by you**, with its own sliders and keyframes. The pencil beside it in **Added effects** opens it again. **Save as a file** writes a `.monoeffect` for somebody else. Projects carry the effects they use.
 
+### Plug-ins
+
+**Import plug-ins…** in Effects and Transitions, or a drop into the window, adds shader plug-ins to your library:
+
+- **ISF** (`.fs`, with its `.vs` when there is one): effects, transitions and pictures that draw themselves, which become a layer of their own.
+- **DCTL** of DaVinci Resolve (`.dctl`): choose the `.h` files that it names together with it.
+- **GL Transitions** (`.glsl`): they appear under Transitions, and their settings under **Transition in** on the right.
+- **Shadertoy** code saved as `.glsl` or `.frag`, when it needs one picture at most.
+
+Their settings become sliders with keyframes, choices and colors. A project carries the plug-ins it uses, so it opens on another computer too. Their code can only calculate colors on the graphics card. Before you share a project, check that the license of a plug-in allows it.
+
+Some cannot work here, and monoCut says why: those that need their own earlier pictures, a second picture or a sound. Compiled plug-ins (`.aex`, `.prm`, `.plugin`, `.ofx`) are programs for After Effects, Premiere Pro or Resolve and only run there. monoCut then names its closest effect of its own.
+
 ### Animations
 
 **Animations** has ready moves for clips, layers and text. Point at a card to see it move.
@@ -314,7 +327,7 @@ Cuts, speed, movement, masks, blend modes, transitions, titles, captions, marker
 
 **From DaVinci Resolve:** use **File → Export Project** for a `.drp`, or export a timeline as `.drt`. Timelines, compound clips, clips with several cameras, speed changes and ramps, keyframes, transitions, generators, adjustment clips, subtitles, markers and the levels of tracks and clips come over.
 
-- Grades become color nodes: wheels, curves, HDR zones, the RGB mixer, qualifiers, windows with their tracking, color space transforms and most sliders. Nodes that lie side by side run one after another here. A LUT is only named in a project, so add its `.cube` file yourself. DCTL scripts, noise reduction and repairs are left out.
+- Grades become color nodes: wheels, curves, HDR zones, the RGB mixer, qualifiers, windows with their tracking, color space transforms and most sliders. Nodes that lie side by side run one after another here. A LUT is only named in a project, so add its `.cube` file yourself. Noise reduction and repairs are left out, and so are DCTL scripts, but you can add those as [plug-ins](#plug-ins).
 - Titles and compositions of Fusion come over as text, shapes, masks and movements where they use the common tools. 3D, particles and expressions are left out.
 - Sound effects, equalizers and buses of Fairlight, Magic Mask and dynamic zoom are not there yet.
 - Recordings of ATEM video mixers end in `.drp` as well. They open with the cuts between the cameras.

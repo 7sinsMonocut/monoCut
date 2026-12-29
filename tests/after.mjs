@@ -55,28 +55,34 @@ await run(async (t, page, dir) => {
   await page.locator('.mt-bar', { hasText: 'Mover' }).first().waitFor()
   const near = (a, b, what, by = 30) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) < by), `${what}: ${a} instead of ${b}`), color = (x, y) => t.color(x / 640, y / 360)
   const RED = [208, 32, 32], BLUE = [32, 64, 208], GREEN = [32, 160, 64], PINK = [208, 32, 208], YELLOW = [224, 192, 32], SEA = [32, 160, 208], NONE = [0, 0, 0]
+  // A film needs a moment after a jump, longer on a busy computer.
+  const seen = async (x, y, want, what) => {
+    let got
+    for (let i = 0; i < 12; i++) if ((got = await color(x, y)).every((v, k) => Math.abs(v - want[k]) < 30)) return
+    near(got, want, what)
+  }
   const looks = async (what) => {
     await t.seek(500)
-    near(await color(20, 20), RED, what + ', the film twice as fast, first half')
-    near(await color(110, 110), GREEN, what + ', the drawing where its expression puts it')
-    near(await color(420, 180), PINK, what + ', the hand before the arm turns')
-    near(await color(560, 300), YELLOW, what + ', the card in the window')
-    near(await color(480, 300), RED, what + ', the card outside of the window')
-    near(await color(70, 290), SEA, what + ', the half inside of the mask')
-    near(await color(170, 290), RED, what + ', the half outside of it')
+    await seen(20, 20, RED, what + ', the film twice as fast, first half')
+    await seen(110, 110, GREEN, what + ', the drawing where its expression puts it')
+    await seen(420, 180, PINK, what + ', the hand before the arm turns')
+    await seen(560, 300, YELLOW, what + ', the card in the window')
+    await seen(480, 300, RED, what + ', the card outside of the window')
+    await seen(70, 290, SEA, what + ', the half inside of the mask')
+    await seen(170, 290, RED, what + ', the half outside of it')
     await t.seek(1500)
-    near(await color(20, 20), BLUE, what + ', the film twice as fast, second half')
+    await seen(20, 20, BLUE, what + ', the film twice as fast, second half')
     // A quarter of the time, and with a slow start only 14 of the 90 degrees.
-    near(await color(417, 204), PINK, what + ', the hand after a quarter of the turn')
+    await seen(417, 204, PINK, what + ', the hand after a quarter of the turn')
     await t.seek(2500)
-    near(await color(20, 20), NONE, what + ', nothing where the film is over')
-    near(await color(310, 110), GREEN, what + ', the drawing further on')
-    near(await color(110, 110), NONE, what + ', where the drawing was')
+    await seen(20, 20, NONE, what + ', nothing where the film is over')
+    await seen(310, 110, GREEN, what + ', the drawing further on')
+    await seen(110, 110, NONE, what + ', where the drawing was')
     await t.seek(3500)
-    near(await color(20, 20), BLUE, what + ', backwards, still the second half')
-    near(await color(320, 280), PINK, what + ', the hand after the turn')
+    await seen(20, 20, BLUE, what + ', backwards, still the second half')
+    await seen(320, 280, PINK, what + ', the hand after the turn')
     await t.seek(4500)
-    near(await color(20, 20), RED, what + ', backwards, the first half')
+    await seen(20, 20, RED, what + ', backwards, the first half')
   }
   await looks('preview')
   // The title is real text.

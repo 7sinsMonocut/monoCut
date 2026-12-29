@@ -1,6 +1,7 @@
 // Effects that people build themselves. A recipe is a row of blocks. Every block becomes one shader pass,
 // so each works on what the one before it made. The result is an ordinary effect with sliders and keyframes.
-import { learn } from './look'
+import { learn, TRANSITIONS } from './look'
+import { plugged, type Plug, type Plugged } from './plug'
 import { colorsOf, EFFECTS, settingsOf, styleProps, type Effect } from './stylize'
 
 type Range = [label: string, def: number, min: number, max: number, step?: number, unit?: string]
@@ -59,7 +60,7 @@ export const DRIVES: [string, string][] = [['', 'Stays'], ['wave', 'Swings'], ['
 /** A value: how much, what moves it, how far and how often, and whether it gets a slider. */
 export interface Knob { v: number; by?: string; far?: number; rate?: number; own?: string }
 export interface Part { id: string; kind: string; off?: true; set: Record<string, Knob>; colors?: Record<string, string>; words?: Record<string, string>; area?: string; reach?: number }
-export interface Recipe { id: string; name: string; about: string; parts: Part[] }
+export interface Recipe { id: string; name: string; about: string; parts: Part[]; /** A shader from somewhere else instead of blocks. */ plug?: Plug }
 
 const WORDS = new Set('x y r a t k red green blue light sin cos tan asin acos atan abs sign floor ceil fract min max mix clamp step smoothstep pow sqrt exp log mod noise hash fbm vec2'.split(' '))
 /** One expression without anything that could be more than arithmetic. Whole numbers become fractions as the graphics card wants them. */
@@ -81,6 +82,11 @@ export function checkRecipe(raw: unknown): asserts raw is Recipe {
   const r = raw as Recipe, fail = (why = 'This effect cannot be read.'): never => { throw Error(why) }
   const line = (v: unknown, max: number) => typeof v === 'string' && v.length <= max
   if (!r || typeof r !== 'object' || !/^my[a-z0-9]{6,12}$/.test(r.id) || !line(r.name, 60) || !r.name.trim() || !line(r.about, 200) || !Array.isArray(r.parts)) fail()
+  if (r.plug) {
+    const p = r.plug, more = p.more ?? {}
+    if (r.parts.length || !['isf', 'glt', 'toy', 'dctl'].includes(p.from) || !line(p.code, 400_000) || !line(p.vert ?? '', 400_000) || typeof more !== 'object' || Object.keys(more).length > 20 || !Object.values(more).every((t) => line(t, 400_000))) fail()
+    return void readPlug(p)
+  }
   if (!r.parts.length || r.parts.length > 12) fail('An effect needs 1 to 12 blocks.')
   const seen = new Set<string>()
   for (const p of r.parts) {
@@ -96,9 +102,20 @@ export function checkRecipe(raw: unknown): asserts raw is Recipe {
     for (const k of Object.keys(b.words ?? {})) formula(String(p.words?.[k] ?? ''))
   }
 }
+const read = new Map<string, Plugged>()
+/** A plug-in, read only once. Throws with a plain sentence when it cannot be used. */
+function readPlug(p: Plug): Plugged {
+  const key = mark(JSON.stringify([p.from, p.code, p.vert, p.more]))
+  if (!read.has(key)) read.set(key, plugged(p))
+  return read.get(key)!
+}
 const central = /\bm\b/
 /** The effect that a recipe stands for. */
 export function brew(r: Recipe): Effect {
+  if (r.plug) {
+    const { set, colors, pick, runs, two, own, about } = readPlug(r.plug)
+    return { name: r.name.trim(), group: 'Made by you', about: r.about || about || 'A plug-in.', set, colors, pick, runs, two, own, code: 'return pick(at);', mark: mark(runs.map((x) => x.frag).join()) }
+  }
   const parts = r.parts.filter((p) => !p.off), set: Effect['set'] = { strength: ['Strength', 100, 0, 100, 1, '%'] }, colors: NonNullable<Effect['colors']> = {}
   if (parts.some((p) => central.test(BLOCKS[p.kind].code) || p.area === 'near' || p.area === 'far')) Object.assign(set, { x: ['Center X', 50, -50, 150, 0.5, '%'], y: ['Center Y', 50, -50, 150, 0.5, '%'] })
   if (parts.some((p) => Object.values(p.set).some((s) => s.by === 'beat'))) Object.assign(set, { bpm: ['Beats a minute', 120, 1, 1200, 0.01], first: ['First beat', 0, 0, 3600, 0.001, 's'] })
@@ -128,7 +145,7 @@ export function brew(r: Recipe): Effect {
   return { name: r.name.trim(), group: 'Made by you', about: r.about || 'An effect from the effect maker.', set, colors, code: 'return pick(at);', passes: passes.length ? passes : undefined, mark: mark(JSON.stringify(parts)) }
 }
 /** A short sign for a text, so that a changed recipe gets fresh shaders. */
-const mark = (s: string) => {
+export const mark = (s: string) => {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
   return h.toString(36)
@@ -140,6 +157,10 @@ export function addRecipe(raw: unknown): Recipe {
   const r = structuredClone(raw)
   recipes.set(r.id, r)
   EFFECTS[r.id] = brew(r)
+  if (EFFECTS[r.id].two) {
+    const at = TRANSITIONS.findIndex((t) => t[0] === r.id)
+    TRANSITIONS.splice(at < 0 ? TRANSITIONS.length : at, Number(at >= 0), [r.id, r.name.trim()])
+  }
   const mine = settingsOf(r.id), props = styleProps()
   learn(Object.fromEntries(mine.map((n) => [n, props[n]])), Object.fromEntries(colorsOf(r.id).map(([n]) => [n, (v: string) => v === '' || /^#[a-f0-9]{6}$/i.test(v)])))
   return r
@@ -166,5 +187,5 @@ export const fresh = (kind: string, id: string, first = true): Part => {
 export const newId = () => 'my' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('')
 /** The recipes that these looks need, to travel inside of a project. */
 export const usedRecipes = (looks: ({ s?: Record<string, string> } | null | undefined)[]) =>
-  [...new Set(looks.flatMap((l) => (l?.s?.fx ?? '').split(',').map((id) => id.replace('!', ''))))].flatMap((id) => recipes.get(id) ?? [])
+  [...new Set(looks.flatMap((l) => `${l?.s?.fx ?? ''},${l?.s?.trans ?? ''}`.split(',').map((id) => id.replace('!', ''))))].flatMap((id) => recipes.get(id) ?? [])
 if (typeof localStorage !== 'undefined') loadRecipes()

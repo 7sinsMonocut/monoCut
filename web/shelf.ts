@@ -14,7 +14,8 @@ import { addEffect } from './stack'
 import { animations } from './animate'
 import { avatarTab } from './characters'
 import { craft, removeEffect, useEffect } from './craft'
-import { recipes } from './recipe'
+import { recipes, type Recipe } from './recipe'
+import { addPlugins, FILES as PLUGINS, usePlugin } from './plugins'
 import { STYLES, styleCard } from './titles'
 import { ownPresets, presetTools } from './presets'
 import { hear as listen, quiet, soundCards } from './soundfx'
@@ -244,6 +245,18 @@ function backgrounds() {
     ...grouped(BACKDROPS, (id, b) => liveCard(b.name, '', backdropArt(backdropLayer(id, 56.25).look!), () => addBackdrop(id))),
   )
 }
+/** Something of your own in the library, with what can be done to it. */
+function ownCard(r: Recipe, art: Parameters<typeof liveCard>[2], click: () => unknown) {
+  const wrap = el('div', '', 'own-card'), tool = (sign: string, label: string, click: () => unknown) => {
+    const b = el('button', sign, 'icon')
+    Object.assign(b, { title: label, onclick: click })
+    b.setAttribute('aria-label', label)
+    return b
+  }
+  wrap.append(liveCard(r.name, r.about, art, click), ...(r.plug ? [] : [tool('✎', 'Change ' + r.name, () => craft(r))]), tool('×', 'Remove ' + r.name + ' from the library', () => removeEffect(r.id)))
+  return wrap
+}
+const pluginPicker = () => picker('Import plug-ins…', PLUGINS.join(','), (files) => addPlugins(files), true)
 function effects() {
   root!.append(
     finder(root!, 'Search effects'),
@@ -252,16 +265,9 @@ function effects() {
     el('small', 'Added to the selected clip, layer or text, or to the whole video when nothing is selected. Change, reorder and animate them on the right.', 'shelf-note'),
     heading('Made by you', 'Put blocks together, let them move on the beat, and choose the sliders.'),
     button('Make an effect…', () => emit('cmd', 'craft'), true),
-    grid(...[...recipes.values()].filter((r) => !EFFECTS[r.id]?.inner).map((r) => {
-      const wrap = el('div', '', 'own-card'), tool = (sign: string, label: string, click: () => unknown) => {
-        const b = el('button', sign, 'icon')
-        Object.assign(b, { title: label, onclick: click })
-        b.setAttribute('aria-label', label)
-        return b
-      }
-      wrap.append(liveCard(r.name, r.about, effectArt(r.id), () => useEffect(r.id)), tool('✎', 'Change ' + r.name, () => craft(r)), tool('×', 'Remove ' + r.name + ' from the library', () => removeEffect(r.id)))
-      return wrap
-    })),
+    pluginPicker(),
+    el('small', 'Plug-ins that are shaders work here: ISF (.fs), DCTL of Resolve (.dctl), GL Transitions (.glsl) and Shadertoy code. Choose files that belong together at once.', 'shelf-note'),
+    grid(...[...recipes.values()].filter((r) => EFFECTS[r.id] && !EFFECTS[r.id].inner && !EFFECTS[r.id].two).map((r) => ownCard(r, effectArt(r.id), () => (r.plug ? usePlugin(r.id) : useEffect(r.id))))),
     ...grouped(Object.fromEntries(Object.entries(EFFECTS).filter(([id, e]) => !e.inner && !recipes.has(id))), (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
     heading('Color worlds', 'One light and one set of colors for all clips. Select nothing to color the whole video.'),
     grid(...WORLDS.map(([name, ...colors], i) => liveCard(name, 'Every brightness gets its own color', effectArt('world', worldLook(i)), () => {
@@ -315,14 +321,17 @@ function transitions() {
     if (t instanceof ClipTarget) return t
     toast('Select a clip on the main track first')
   }
+  const use = (id: string) => clipOnly()?.change((look) => {
+    ;(look.s ??= {}).trans = id
+    // A camera move is quick by nature.
+    if (isFlow(id)) (look.v ??= {}).transMs ??= 400
+  }, 'trans'), own = [...recipes.values()].filter((r) => EFFECTS[r.id]?.two && !EFFECTS[r.id].inner)
   root!.append(
     heading('Transitions', 'Applied where the selected clip starts.'),
     finder(root!, 'Search transitions'),
-    grid(...TRANSITIONS.map(([id, name]) => liveCard(name, '', transitionArt(id), () => clipOnly()?.change((look) => {
-      ;(look.s ??= {}).trans = id
-      // A camera move is quick by nature.
-      if (isFlow(id)) (look.v ??= {}).transMs ??= 400
-    }, 'trans')))),
+    pluginPicker(),
+    ...(own.length ? [heading('Your plug-ins'), grid(...own.map((r) => ownCard(r, transitionArt(r.id), () => use(r.id)))), heading('Built in')] : []),
+    grid(...TRANSITIONS.filter(([id]) => !recipes.has(id) && !EFFECTS[id]?.two).map(([id, name]) => liveCard(name, '', transitionArt(id), () => use(id)))),
     button('Use the selected clip’s transition on every cut', () => {
       const t = clipOnly()
       if (!t) return
