@@ -253,6 +253,8 @@ Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, r
 
 For each scene you choose the mood or one of your own songs, what the music should sound like, how loud it is against the others, and how it begins: it flows out of the scene before, starts hard after a moment of silence, or comes in very softly. New music is written by the [song model](../companion/README.md) on your own computer, in about half a minute for each scene. Everything is placed as normal sounds on two tracks, which play into a **Music** bus that leaves room for a voice. Where nobody speaks, the music comes up by itself. Run it again and it replaces its own music.
 
+Pieces from the song model are checked before they reach your timeline: single clicks are mended, and a piece that ends before its scene repeats a passage where it matches itself best. If the graphics card runs out of memory, the finished pieces are kept and only the others are made again.
+
 ### Clean up a recording
 
 **Clean up a voice** in the Audio library, or **Clean voice** in the panel of a clip or recording, listens to the recording and sets everything at once: noise and hum go, clicks are mended when there are any, and every sentence gets about the same volume. The **Clean up** section shows what was set, and every value can be changed.

@@ -401,6 +401,8 @@ def compose():
                     print(got.error or got.status_message, file=sys.stderr)
                     break
                 raise ValueError(got.error or got.status_message)
+            # A scene gets four seconds of room for its fades. The music has to reach into them.
+            touch(got.audios[0]["path"], scene["seconds"] - 2.5)
             parts.append(Path(got.audios[0]["path"]))
             made.append({"seed": want["seed"] + i, "tempo": scene["tempo"], "key": scene["key"], "timed": ""})
         return bundle(parts, made)
@@ -416,6 +418,8 @@ def compose():
         got = generate_music(singer, writer, params, GenerationConfig(batch_size=1, use_random_seed=False, seeds=[seed], audio_format="flac"), save_dir="made")
         if not got.success or not got.audios:
             raise ValueError(got.error or got.status_message)
+        if want["instrumental"]:
+            touch(got.audios[0]["path"])
         known = got.extra_outputs.get("lm_metadata") or {}
         parts.append(Path(got.audios[0]["path"]))
         made.append({"seed": seed, "tempo": known.get("bpm") or want["tempo"], "key": known.get("keyscale") or want["key"],
@@ -434,6 +438,15 @@ def compose():
         except Exception as exc:
             print("The takes were not timed:", exc, file=sys.stderr)
     bundle(parts, made)
+
+
+def touch(path, seconds=None):
+    """Small faults are repaired; without the repair the piece is still music."""
+    try:
+        from finish import finish
+        finish(path, seconds)
+    except Exception as exc:
+        print("Not finished:", exc, file=sys.stderr)
 
 
 def bundle(parts, made):
