@@ -87,8 +87,13 @@ void main(){
     float fall = exp(-dot(d,d)/max(.0001,lightSize*lightSize)*2.2); c = c*(vec3(lightAmbient)+lightColor*lightPower*fall); }
   if(vignette > 0.){ vec2 d = uv-.5; c *= 1.-vignette*smoothstep(.18,.62,dot(d,d)*1.55); }
   if(grain > 0.) c += (hash(floor(uv*size)+seed*17.)-.5)*grain*.35;
+  // A soft picture has fewer steps of brightness than its size needs. A trace of noise keeps them from showing as rings.
+  if(blurOn > .5) c += (hash(floor(uv*size)+3.)+hash(floor(uv*size)+71.)-1.)*.55/255.;
   o = vec4(clamp(c,0.,1.)*alpha, alpha);
 }`
+
+const sizeOf = (i: TexImageSource): [number, number] =>
+  i instanceof HTMLVideoElement ? [i.videoWidth, i.videoHeight] : i instanceof HTMLImageElement ? [i.naturalWidth, i.naturalHeight] : 'displayWidth' in i ? [i.displayWidth, i.displayHeight] : [i.width, i.height]
 
 type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
 export class Effects {
@@ -104,6 +109,8 @@ export class Effects {
   private lut!: WebGLTexture
   private lutKey = ''
   private grader?: Grader
+  /** Blur is worked out in half floats where the graphics chip can. Eight bits would leave visible squares. */
+  private fine = false
   constructor() {
     this.gl = this.canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, depth: false })
     if (this.gl) this.setup(this.gl)
@@ -137,6 +144,7 @@ export class Effects {
       gl.linkProgram(id)
       return { id, at: new Map() }
     }
+    this.fine = !!(gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float'))
     this.main = build(MAIN)
     this.blur = build(BLUR)
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -168,7 +176,7 @@ export class Effects {
     }
     if (t.w !== w || t.h !== h) {
       gl.bindTexture(gl.TEXTURE_2D, t.tex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.texImage2D(gl.TEXTURE_2D, 0, this.fine ? gl.RGBA16F : gl.RGBA, w, h, 0, gl.RGBA, this.fine ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null)
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0)
       t.w = w
@@ -218,6 +226,8 @@ export class Effects {
       gl.bindTexture(gl.TEXTURE_2D, base)
       gl.generateMipmap(gl.TEXTURE_2D)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      // A picture larger than the result has more dots between two samples. Missing them turns printed patterns into a grid.
+      const [iw, ih] = base === this.source ? sizeOf(image) : [w, h], dense = Math.max(1, iw / w, ih / h)
       gl.viewport(0, 0, bw, bh)
       for (let i = 0; i < 2; i++) {
         const t = this.target(gl, i, bw, bh)
@@ -225,7 +235,7 @@ export class Effects {
         gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
         this.set(gl, this.blur, 'dir', i ? 0 : 1 / w, i ? 1 / h : 0)
         this.set(gl, this.blur, 'down', i ? 0 : 1)
-        this.set(gl, this.blur, 'lod', i ? 0 : Math.log2(Math.max(1, radius / 16, down)))
+        this.set(gl, this.blur, 'lod', i ? 0 : Math.log2(Math.max(1, radius / 16, down) * dense))
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         soft = t.tex
       }

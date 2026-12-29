@@ -300,9 +300,9 @@ This part is new. It was made by studying files, without the other programs at h
 
 ## Export
 
-The first clip sets the output shape unless you choose one under **Frame shape** in the project settings or in Export. Later clips are fitted inside it with black bars if necessary. A longest-side limit never enlarges the first source. Output dimensions are even. Set a frame rate and target video bitrate or use Low power. Manual values return when you disable Low power.
+The first clip sets the output shape unless you choose one under **Frame shape** in the project settings or in Export. Later clips are fitted inside it with black bars if necessary. A longest-side limit never enlarges the first source. Output dimensions are even. Set a frame rate and target video bitrate or use Low power. Large soft areas, such as a blurred background, show squares when the bitrate is low: use 12 Mbps or more for 1080p, and 24 Mbps for a file that will be compressed again by a video site. Manual values return when you disable Low power.
 
-WebM uses VP9 or VP8 video and Opus audio. MP4 uses H.264 and AAC. Audio is stereo at 48 kHz when any unmuted source has audio. Mono is copied to both channels. For multichannel sources the first two channels are used. Export includes silence for muted or silent segments. A fully muted timeline produces a video-only file.
+WebM uses VP9 or VP8 video and Opus audio. MP4 uses H.264 and AAC. Audio is stereo at 48 kHz when any unmuted source has audio. Mono is copied to both channels. For multichannel sources the first two channels are used. Export includes silence for muted or silent segments. A fully muted timeline produces a video-only file. Sound at any other rate is converted without false high tones, and the limiter turns loud peaks down before they come, so it does not click.
 
 The graphics card draws every picture. Where the browser cannot also encode on it, several software encoders share the work on computers with enough processor cores and memory. From about 200 MB on, the video is written to the disk of the browser while it is made, so length is not limited by memory.
 

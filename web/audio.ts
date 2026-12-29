@@ -296,22 +296,73 @@ export class Strip {
     this.gr = tr
   }
 }
-/** Instant attack, smooth release. Keeps peaks 1.3 dB under full scale, so uploads do not clip, and leaves quiet mixes alone. */
+/** Keeps peaks 1.3 dB under full scale, so uploads do not clip, and leaves quiet mixes alone. It hears everything 2 ms ahead
+ * and turns down before a peak comes: a jump in level would be a click. */
 export class Limiter {
-  g: number
+  /** Samples it hears ahead, and the place in the lines below. */
+  n: number
+  at: number
   k: number
+  /** Gain after the release, the sum of its last `n` values and how many samples ago the lowest wish was. */
+  g: number
+  sum: number
+  low: number
+  age: number
+  wish: Float64Array
+  past: Float64Array
+  L: Float32Array
+  R: Float32Array
   constructor(rate: number) {
-    this.g = 1
+    this.n = Math.round(rate * 0.002)
+    this.at = this.age = 0
     this.k = 1 - Math.exp(-1 / (rate * 0.09))
+    this.g = this.low = 1
+    this.sum = this.n
+    this.wish = new Float64Array(this.n).fill(1)
+    this.past = new Float64Array(this.n).fill(1)
+    this.L = new Float32Array(this.n)
+    this.R = new Float32Array(this.n)
   }
   process(L: Float32Array, R: Float32Array) {
+    const n = this.n
     for (let i = 0; i < L.length; i++) {
-      const peak = Math.max(Math.abs(L[i]), Math.abs(R[i]))
-      const want = peak * this.g > 0.86 ? 0.86 / peak : 1
-      if (want < this.g) this.g = want
-      else this.g += (Math.min(1, peak > 0.86 ? 0.86 / peak : 1) - this.g) * this.k
-      L[i] *= this.g
-      R[i] *= this.g
+      const peak = Math.max(Math.abs(L[i]), Math.abs(R[i])),
+        want = peak > 0.86 ? 0.86 / peak : 1,
+        at = this.at
+      this.wish[at] = want
+      this.age++
+      if (want <= this.low) {
+        this.low = want
+        this.age = 0
+      } else if (this.age >= n) {
+        this.low = 1
+        for (let j = 0; j < n; j++) {
+          // From the newest back, so the newest of equal wishes counts.
+          const v = this.wish[(at - j + n) % n]
+          if (v < this.low) {
+            this.low = v
+            this.age = j
+          }
+        }
+        if (this.low === 1) this.age = 0
+      }
+      this.g = this.low < this.g ? this.low : this.g + (this.low - this.g) * this.k
+      this.sum += this.g - this.past[at]
+      this.past[at] = this.g
+      // The average over what was heard ahead has come all the way down when the peak leaves the line.
+      const gain = Math.min(1, this.sum / n),
+        l = this.L[at],
+        r = this.R[at]
+      this.L[at] = L[i]
+      this.R[at] = R[i]
+      L[i] = l * gain
+      R[i] = r * gain
+      if (++this.at === n) {
+        this.at = 0
+        // Rounding would add up over hours.
+        this.sum = 0
+        for (let j = 0; j < n; j++) this.sum += this.past[j]
+      }
     }
   }
 }
@@ -396,77 +447,150 @@ export const outOf = (mixer: Mixer | undefined, id: string) => {
 }
 /** Milliseconds into the source for a number of output samples. */
 type Path = (samples: number) => number
+/** Samples to each side that make up one sample at another rate, and the steps between two of them that are kept. */
+const SIDE = 32,
+  PHASES = 512
+const filters = new Map<number, { side: number; rows: Float32Array[] }>()
+/** Weights for reading between samples without adding false high tones. Played faster than `step` 1, what gets too high is taken out. */
+function weights(step: number) {
+  const slow = Math.min(16, step <= 1 ? 1 : Math.ceil(step * 8) / 8)
+  let f = filters.get(slow)
+  if (!f) {
+    const side = Math.ceil(SIDE * slow),
+      edge = 0.93 / slow
+    const bessel = (x: number) => {
+      let sum = 1
+      for (let k = 1, term = 1; k < 30; k++) sum += term *= (x / (2 * k)) ** 2
+      return sum
+    }
+    f = { side, rows: Array.from({ length: PHASES + 1 }, (_, p) => {
+      const row = new Float32Array(side * 2)
+      let sum = 0
+      for (let i = 0; i < row.length; i++) {
+        const d = i - side + 1 - p / PHASES,
+          x = Math.PI * d * edge
+        sum += row[i] = (Math.abs(x) < 1e-9 ? 1 : Math.sin(x) / x) * bessel(9 * Math.sqrt(Math.max(0, 1 - (d / side) ** 2)))
+      }
+      return row.map((v) => v / sum)
+    }) }
+    if (filters.size > 6) filters.clear()
+    filters.set(slow, f)
+  }
+  return f
+}
 /** Sequential stereo samples at 48 kHz from a source position, at a varispeed step. */
 export class Reader {
   private stream?: ReturnType<AudioBufferSink['buffers']>
-  private part?: { timestamp: number; buffer: AudioBuffer }
   private origin = 0
   private count = 0
+  /** What was decoded and is still needed. The first sample is number `first` of the source. */
+  private held: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)]
+  private first = 0
+  private size = 0
+  private mono = false
+  private rate = 0
+  private over = false
   constructor(private track: InputAudioTrack, private fromMs: number, private toMs: number, private step = 1, private path?: Path) {}
+  /** Decode until source sample `end`, and let go of everything before `keep`. */
+  private async pull(end: number, keep: number, signal?: AbortSignal) {
+    while (!this.over && (!this.rate || this.first + this.size < end)) {
+      signal?.throwIfAborted()
+      const part = (await this.stream!.next()).value
+      if (!part) {
+        this.over = true
+        break
+      }
+      const { buffer, timestamp } = part
+      this.rate ||= buffer.sampleRate
+      let sides = [0, Math.min(1, buffer.numberOfChannels - 1)].map((ch) => buffer.getChannelData(ch))
+      if (buffer.sampleRate !== this.rate) {
+        const k = buffer.sampleRate / this.rate
+        sides = sides.map((d) => Float32Array.from({ length: Math.round(d.length / k) }, (_, i) => d[Math.min(d.length - 1, Math.round(i * k))]))
+      }
+      let at = Math.round((timestamp - this.origin) * this.rate)
+      const last = this.first + this.size
+      if (!this.size) this.first = at
+      // Times are rounded in many files. The packets still follow each other without a gap.
+      else if (Math.abs(at - last) <= Math.max(2, this.rate * 0.0015)) at = last
+      const skip = this.size ? Math.max(0, last - at) : 0
+      if (skip >= sides[0].length) continue
+      const drop = Math.max(0, Math.min(this.size, keep - this.first)),
+        begin = at + skip - this.first - drop,
+        total = begin + sides[0].length - skip
+      this.mono = sides[0] === sides[1] && (this.mono || !this.size)
+      this.held = this.held.map((old, ch) => {
+        let next = old
+        if (drop || total > old.length) {
+          next = total > old.length ? new Float32Array(total + 16384) : old
+          next.set(old.subarray(drop, this.size))
+          next.fill(0, this.size - drop)
+        }
+        next.set(skip ? sides[ch].subarray(skip) : sides[ch], begin)
+        return next
+      }) as [Float32Array, Float32Array]
+      this.first += drop
+      this.size = total
+    }
+  }
   async read(L: Float32Array, R: Float32Array, signal?: AbortSignal) {
     if (!this.stream) {
       this.origin = await this.track.getFirstTimestamp()
-      this.stream = new AudioBufferSink(this.track).buffers(this.origin + this.fromMs / 1000, this.origin + this.toMs / 1000)
-      this.part = (await this.stream.next()).value || undefined
+      this.stream = new AudioBufferSink(this.track).buffers(this.origin + this.fromMs / 1000, this.origin + this.toMs / 1000 + 0.002)
+      await this.pull(0, 0, signal)
     }
-    const n = L.length
+    const n = L.length,
+      every = 64
     L.fill(0)
     R.fill(0)
-    const base = this.count
-    if (this.path) {
-      await this.bend(L, R, base, signal)
-      this.count += n
-      return
-    }
-    while (this.part) {
-      signal?.throwIfAborted()
-      const { buffer, timestamp } = this.part
-      // Position in this packet of output sample j: (base + j) * k + shift.
-      const k = (this.step * buffer.sampleRate) / rate
-      const shift = (this.fromMs / 1000 - (timestamp - this.origin)) * buffer.sampleRate
-      const lo = Math.max(0, Math.ceil((-shift - 0.5) / k - base)),
-        hi = Math.min(n, Math.ceil((buffer.length - 0.5 - shift) / k - base))
-      for (let ch = 0; ch < 2; ch++) {
-        const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1)),
-          out = ch ? R : L,
-          last = src.length - 1
-        for (let j = lo; j < hi; j++) {
-          const x = Math.max(0, Math.min(last, (base + j) * k + shift)),
-            i = Math.floor(x)
-          out[j] = src[i] + (x - i) * (src[Math.min(last, i + 1)] - src[i])
-        }
-      }
-      if ((buffer.length - 0.5 - shift) / k - base > n) break
-      this.part = (await this.stream.next()).value || undefined
-    }
+    if (!n || !this.rate) return
+    // Where every 64th sample lies in the source. Along a ramp the step between samples changes all the time.
+    const start = (this.fromMs / 1000) * this.rate,
+      k = (this.step * this.rate) / rate,
+      same = !this.path && Math.abs(k - 1) < 1e-9
+    const spot = (j: number) => (this.path ? (this.path(this.count + j) / 1000) * this.rate + start : same ? Math.round(start) + this.count + j : start + (this.count + j) * k)
+    const marks = Float64Array.from({ length: Math.ceil(n / every) + 1 }, (_, i) => spot(i * every))
+    let fast = 0
+    for (let i = 1; i < marks.length; i++) fast = Math.max(fast, Math.abs(marks[i] - marks[i - 1]) / every)
+    const { side, rows } = weights(fast)
+    let low = Infinity, high = -Infinity
+    for (const m of marks) (low = Math.min(low, m)), (high = Math.max(high, m))
+    await this.pull(Math.ceil(high) + side + 1, Math.floor(low) - side - 1, signal)
     this.count += n
-  }
-  /** Along a ramp the step between samples changes all the time. */
-  private async bend(L: Float32Array, R: Float32Array, base: number, signal?: AbortSignal) {
-    const n = L.length,
-      every = 64,
-      marks = Float64Array.from({ length: Math.ceil(n / every) + 1 }, (_, i) => this.path!(base + i * every))
-    let j = 0
-    while (this.part) {
-      signal?.throwIfAborted()
-      const { buffer, timestamp } = this.part,
-        shift = (this.fromMs / 1000 - (timestamp - this.origin)) * buffer.sampleRate,
-        left = buffer.getChannelData(0),
-        right = buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)),
-        last = left.length - 1
-      for (; j < n; j++) {
-        const m = Math.floor(j / every),
-          x = ((marks[m] + ((marks[m + 1] - marks[m]) * (j - m * every)) / every) / 1000) * buffer.sampleRate + shift
-        if (x < -0.5) continue
-        if (x >= buffer.length - 0.5) break
-        const at = Math.max(0, Math.min(last, x)),
-          i = Math.floor(at),
-          k = Math.min(last, i + 1)
-        L[j] = left[i] + (at - i) * (left[k] - left[i])
-        R[j] = right[i] + (at - i) * (right[k] - right[i])
+    const [a, b] = this.held,
+      { size, mono, first } = this,
+      mixed = new Float32Array(side * 2)
+    for (let j = 0; j < n; j++) {
+      const m = Math.floor(j / every),
+        x = marks[m] + ((marks[m + 1] - marks[m]) * (j - m * every)) / every - first
+      if (x < -0.5 || x >= size - 0.5) continue
+      if (same) {
+        L[j] = a[x]
+        R[j] = b[x]
+        continue
       }
-      if (j >= n) break
-      this.part = (await this.stream!.next()).value || undefined
+      const i = Math.floor(x),
+        p = (x - i) * PHASES,
+        q = Math.min(PHASES - 1, Math.floor(p)),
+        rest = p - q,
+        one = rows[q],
+        two = rows[q + 1],
+        from = i - side + 1
+      const stop = Math.min(side * 2, size - from)
+      let l = 0,
+        r = 0,
+        row = one
+      if (rest > 1e-6) {
+        for (let t = 0; t < side * 2; t++) mixed[t] = one[t] + (two[t] - one[t]) * rest
+        row = mixed
+      }
+      if (mono) for (let t = Math.max(0, -from); t < stop; t++) l += a[from + t] * row[t]
+      else
+        for (let t = Math.max(0, -from); t < stop; t++) {
+          l += a[from + t] * row[t]
+          r += b[from + t] * row[t]
+        }
+      L[j] = l
+      R[j] = mono ? l : r
     }
   }
   async close() {

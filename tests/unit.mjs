@@ -468,3 +468,16 @@ assert.equal(avc(1920, 1080, 30, 6e6), 'avc1.640028')
 assert.equal(avc(1920, 1080, 60, 12e6), 'avc1.64002a')
 assert.equal(avc(3840, 2160, 60, 50e6), 'avc1.640034')
 console.log('Shared encoders')
+{
+  // The limiter hears a peak before it comes: nothing gets over the limit, and the gain never jumps.
+  const { Limiter } = await load('./web/audio.ts'), limiter = new Limiter(rate), n = rate, L = new Float32Array(n), R = new Float32Array(n)
+  for (let i = 0; i < n; i++) L[i] = (i % 12000 > 6000 ? 1.8 : 0.5) * Math.sin((i * 2 * Math.PI * 220) / rate), (R[i] = 0.4)
+  for (let i = 0; i < n; i += 480) limiter.process(L.subarray(i, i + 480), R.subarray(i, i + 480))
+  let top = 0, jump = 0
+  for (let i = 200; i < n; i++) (top = Math.max(top, Math.abs(L[i]))), (jump = Math.max(jump, Math.abs(R[i] - R[i - 1])))
+  assert.ok(top <= 0.8605 && top > 0.8, 'limit: ' + top)
+  assert.ok(jump < 0.004, 'step in level: ' + jump)
+  const calm = new Limiter(rate), a = Float32Array.from({ length: 4800 }, (_, i) => Math.sin(i / 9) * 0.7), b = a.slice()
+  calm.process(a, a.slice())
+  for (let i = 96; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i - 96]) < 1e-6, 'quiet sound passes unchanged')
+}

@@ -59,6 +59,8 @@ export const PROPS: Record<string, Prop> = {
   anchorY: prop('transform', 'Turning point Y', 50, -2000, 2000, 0.5, '%'),
   opacity: prop('transform', 'Opacity', 100, 0, 100, 1, '%'),
   backLight: prop('transform', 'Background brightness', 62, 0, 100, 1, '%'),
+  /** Of the enlarged copy behind a picture that does not fill the frame. */
+  backBlur: prop('transform', 'Blur of the background', 60, 0, 100, 1, '%'),
   cropL: prop('crop', 'Crop left', 0, 0, 95, 0.5, '%'),
   cropR: prop('crop', 'Crop right', 0, 0, 95, 0.5, '%'),
   cropT: prop('crop', 'Crop top', 0, 0, 95, 0.5, '%'),

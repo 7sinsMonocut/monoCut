@@ -302,12 +302,12 @@ export async function encode(
       if (!crew) video = new CanvasSource(canvas, { codec, bitrate })
       output.addVideoTrack(crew?.source ?? video!, { frameRate: fps })
       if (blocks) {
-        const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 160000 }
+        const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 192000 }
         const chosen = await soundCodec(mp4, options)
         if (!chosen) throw Error('Audio encoder unavailable. Try another format.')
         if (mp4 && chosen === 'opus')
           exportNote = 'This browser has no AAC encoder, so the MP4 uses Opus sound. Some older players need AAC.'
-        audio = new AudioBufferSource({ codec: chosen, bitrate: 160000 })
+        audio = new AudioBufferSource({ codec: chosen, bitrate: 192000 })
         output.addAudioTrack(audio)
       }
       await output.start()

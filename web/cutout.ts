@@ -82,7 +82,7 @@ async function dialog(c: Context, files: Map<string, File>) {
       k = fit === 'cover' ? Math.max(seq.width / w, seq.height / h) : Math.min(seq.width / w, seq.height / h),
       look = structuredClone(clip.look ?? {})
     for (const name of ['fit', 'trans']) delete look.s?.[name]
-    for (const name of ['transMs', 'backLight']) delete look.v?.[name]
+    for (const name of ['transMs', 'backLight', 'backBlur']) delete look.v?.[name]
     const layer: Layer = {
       id: crypto.randomUUID(), assetId, start: Math.round(clip.at), from: still ? 0 : clip.from, to: still ? Math.min(STILL_MS, Math.round(clip.dur)) : clip.to, gain: 0, panel: '', locked: false,
       x: 50, y: 50, width: Math.min(400, ((w * k) / seq.width) * 100), opacity: 1, fade: 0, lane: 0, name: 'Subject', ...(clip.speed !== 1 && !still ? { speed: clip.speed } : {}), look,

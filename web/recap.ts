@@ -42,10 +42,12 @@ interface RecapContext extends Context { title: string; manga: Manga; pages: Vie
 const STEPS = ['Pages', 'Panels', 'Script', 'Voice', 'Video', 'Publish'] as const
 const TAKE = 'Voice '
 const made = new Map<string, unknown>()
-const prefs: { frame: string; captions: boolean; moving: boolean; sharpen: '' | Enlarger; soft: boolean; pause: number; language: string; upload: boolean; voice: string } = {
-  frame: '16:9', captions: true, moving: false, sharpen: '', soft: false, pause: 420, language: 'English', upload: true, voice: 'slt',
+const prefs: { frame: string; captions: boolean; moving: boolean; scroll: boolean; sharpen: '' | Enlarger; soft: boolean; pause: number; language: string; upload: boolean; voice: string } = {
+  frame: '16:9', captions: true, moving: false, scroll: false, sharpen: '', soft: false, pause: 420, language: 'English', upload: true, voice: 'slt',
   ...JSON.parse(localStorage.getItem('monocut.recap') || '{}'),
 }
+/** Blur of the copy behind a panel: soft enough to stay in the back, clear enough to still be a picture. */
+const BEHIND = 26
 const keep = () => localStorage.setItem('monocut.recap', JSON.stringify(prefs))
 
 async function gray(file: File, most = 480): Promise<{ g: Gray; w: number; h: number }> {
@@ -905,7 +907,7 @@ class Recap {
     main.append(
       select('Frame shape', prefs.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], remember('frame')),
       tick('Captions', prefs.captions, remember('captions')),
-      select('Panels', prefs.moving ? 'move' : 'still', [['still', 'Whole panel, still'], ['move', 'Slow zoom, tall panels scroll']], (v) => remember('moving')(v === 'move')),
+      select('Panels', !prefs.moving ? 'still' : prefs.scroll ? 'scroll' : 'move', [['still', 'Whole panel, still'], ['move', 'Whole panel, slow zoom'], ['scroll', 'Slow zoom, tall panels scroll']], (v) => (remember('moving')(v !== 'still'), remember('scroll')(v === 'scroll'))),
       this.sharpening(),
       tick('Soft change between panels', prefs.soft, remember('soft')),
       select('Pause between lines', String(prefs.pause), [['200', 'Short'], ['420', 'Natural'], ['800', 'Long']], (v) => remember('pause')(Number(v))),
@@ -1059,8 +1061,9 @@ class Recap {
     const s: Look['s'] = { fit: 'blur' }, ratio = w / h / (fw / fh)
     if (prefs.soft && i) s.trans = 'dissolve'
     const v: Look['v'] = prefs.soft && i ? { transMs: 250 } : {}
-    if (!prefs.moving) return { s, v: { ...v, scale: Math.round(framePanel(w, h, fw, fh).scale * 100) / 100, backLight: 42 } }
-    if (ratio < 0.5) {
+    if (!prefs.moving) return { s, v: { ...v, scale: Math.round(framePanel(w, h, fw, fh).scale * 100) / 100, backLight: 42, backBlur: BEHIND } }
+    v.backBlur = BEHIND
+    if (prefs.scroll && ratio < 0.5) {
       // A tall panel fills more of the width and is read from top to bottom.
       const scale = Math.min(300, (55 / ratio)), half = scale / 2
       return { s, v: { ...v, scale }, k: { y: [{ t: Math.round(length * 0.08), v: half + 3, e: 'smooth' }, { t: Math.round(length * 0.92), v: 97 - half, e: 'smooth' }] } }

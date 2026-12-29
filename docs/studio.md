@@ -16,7 +16,8 @@ Six steps, saved with the project. You can close the window and carry on later.
    - **Chapters** makes one video of every chapter that has a script, with a marker where each begins. It shows up once two chapters are written. **Publish** then adds the chapter times to the description.
    - Several songs play one after another, each at the same loudness.
    - **Whole panel, still** shows every panel complete and centered on a dimmed, blurred copy of itself, with a margin. A small panel is enlarged at most three times, so it stays smaller instead of turning soft.
-   - **Slow zoom, tall panels scroll** moves the picture instead.
+   - **Whole panel, slow zoom** lets every panel slowly grow or shrink a little.
+   - **Slow zoom, tall panels scroll** also travels down tall panels.
    - **Sharpen small panels** redraws panels that would be stretched to twice their size with a model on your computer. It needs [Local Tools](../companion/README.md#panel-enlarger).
 6. **Publish** — Titles, description, thumbnails and export.
 

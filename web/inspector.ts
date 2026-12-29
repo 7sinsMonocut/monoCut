@@ -376,8 +376,8 @@ function easing() {
   return all
 }
 
-function backLight() {
-  const slide = prop('backLight')
+function behind(name: string) {
+  const slide = prop(name)
   syncs.push(() => (slide.hidden = target().text('fit') !== 'blur'))
   return slide
 }
@@ -400,7 +400,7 @@ function transform(size = true) {
     'Position and size', [...group('transform'), 'flipX', 'flipY', 'fit'],
     prop('x', 'Position X', [-100, 200]), prop('y', 'Position Y', [-100, 200]), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'),
     target() instanceof ClipTarget && style('Fit in frame', 'fit', [['contain', 'Show everything'], ['cover', 'Fill the frame'], ['blur', 'Blurred background'], ['stretch', 'Stretch']], 'contain'),
-    target() instanceof ClipTarget && backLight(),
+    target() instanceof ClipTarget && behind('backLight'), target() instanceof ClipTarget && behind('backBlur'),
     line(flag('Mirror', 'flipX'), flag('Flip', 'flipY')),
     !(target() instanceof CueTarget) && stretch(),
   )
