@@ -401,7 +401,8 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
       if (kind === 'Transform') {
         const both = num(tool, 'Size', 1), apart = now(tool, 'UseSizeAndAspect', 1) === 0, sx = apart ? num(tool, 'XSize', 1) : join([both, num(tool, 'Aspect', 1)], (a, b) => a * b), sy = apart ? num(tool, 'YSize', 1) : both
         const flip = (v: Num, on: string) => (now(tool, on) > 0 ? map(v, (x) => -x) : v)
-        return moved(under, point(tool, 'Center'), point(tool, 'Pivot'), flip(sx, 'FlipHoriz'), flip(sy, 'FlipVert'), num(tool, 'Angle'), 1)
+        const open = now(tool, 'MotionBlur') > 0 ? Math.min(200, now(tool, 'ShutterAngle', 180) / 3.6) : 0, out = moved(under, point(tool, 'Center'), point(tool, 'Pivot'), flip(sx, 'FlipHoriz'), flip(sy, 'FlipVert'), num(tool, 'Angle'), 1)
+        return open ? out.map((p) => ({ ...p, open })) : out
       }
       if (kind === 'ofx.com.blackmagicdesign.resolvefx.Transform') {
         const zoom = num(tool, 'zoom', 1), side = (n: string, on: string) => join([zoom, num(tool, n, 1)], (a, b) => a * b * (now(tool, on) > 0 ? -1 : 1)), place = { x: map(num(tool, 'posX'), (v) => v + 0.5), y: map(num(tool, 'posY'), (v) => v + 0.5) }

@@ -15,9 +15,10 @@ import { moveAt, type Pose } from './moves'
 import { cutOut, inUse } from './outlines'
 import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
+import { EXPOSURE, smear } from './smear'
 import { flowAt, isFlow, lightAt } from './flow'
 import { EFFECTS, only, stackAt, stepOf, type Stack } from './stylize'
-import { active, cameraOf, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
+import { active, cameraOf, cameraView, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
 import { draw as drawLines, moves } from './drawing'
@@ -180,6 +181,8 @@ export function arrival(c: SeqClip, ms: number) {
 export class Renderer {
   private heard: Heard = SILENCE
   private paused = false
+  /** Motion blur of everything that has none of its own. */
+  private shutter = 0
   private fx?: Effects
   private pool = new Map<string, HTMLCanvasElement>()
   /** Set when an effect was requested but this device has no WebGL2. */
@@ -318,7 +321,9 @@ export class Renderer {
     ctx.drawImage(this.stacked(own.canvas, stack, H / 100, t), 0, 0)
   }
   /** Draw one picture. `size` is its untransformed box in frame pixels. */
-  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame, tall = ctx.canvas.height) {
+  private paint(ctx: Ctx, frame: Frame, look: Look | undefined | null, t: number, box: Box, alpha: number, flat = false, cut?: Frame, tall = ctx.canvas.height, moving?: (ms: number) => Box) {
+    // How the picture stands to its box, so that it can be drawn in the box of another moment.
+    const [bw, bh] = [Math.abs(box.w), Math.abs(box.h)]
     const crop = flat ? [0, 0, 0, 0] : ['cropL', 'cropT', 'cropR', 'cropB'].map((n) => value(look, n, t) / 100)
     const px = this.pixels(look, t)
     if (px && cut) px.cut = cut.image
@@ -409,6 +414,15 @@ export class Renderer {
     ctx.globalAlpha *= Math.min(1, alpha)
     const blend = text(look, 'blend')
     if (blend && blend !== 'normal') ctx.globalCompositeOperation = blend as GlobalCompositeOperation
+    const open = moving ? (value(look, 'motionBlur', t, this.shutter) / 100) * EXPOSURE : 0
+    if (open > 0) {
+      const own = stacked ?? (image as TexImageSource), kx = (wide / bw) * (text(look, 'flipX') ? -1 : 1), ky = (high / bh) * (text(look, 'flipY') ? -1 : 1)
+      const path = (u: number) => {
+        const b = moving!((u - 0.5) * open)
+        return { cx: b.cx, cy: b.cy, w: b.w * kx || 0.01, h: b.h * ky || 0.01, rotation: b.rotation }
+      }
+      if (smear(ctx, own, stacked ? stacked.width : sw, stacked ? [0, 0, 1, 1] : [crop[0], crop[1], 1 - crop[2], 1 - crop[3]], path, this.fine <= 4 ? 24 : 96)) return ctx.restore()
+    }
     ctx.translate(box.cx, box.cy)
     if (box.rotation) ctx.rotate((box.rotation * Math.PI) / 180)
     if (!flat) ctx.scale(!!text(look, 'flipX') !== back ? -1 : 1, !!text(look, 'flipY') !== under ? -1 : 1)
@@ -458,7 +472,7 @@ export class Renderer {
     }
     if (group && text(c.look, 'space')) group.push(this.clipItem(c, ms, frames, W, H))
     else if (text(c.look, 'space')) this.stand(ctx, live, [this.clipItem(c, ms, frames, W, H)], ms)
-    else this.paint(ctx, frame, c.look, t, this.clipBox(c, ms, frame, W, H), alpha)
+    else this.paint(ctx, frame, c.look, t, this.clipBox(c, ms, frame, W, H), alpha, false, undefined, H, (by) => this.clipBox(c, Math.max(c.at, Math.min(c.at + c.dur - 1, ms + by)), frame, W, H))
   }
   private primary(ctx: Ctx, seq: Sequence, ms: number, frames: Frames, group: (Item | undefined)[]) {
     const i = findClip(seq.clips, ms)
@@ -577,12 +591,15 @@ export class Renderer {
       ratio = W / H,
       move = layerPose(t, ms),
       alpha = (value(t.look, 'opacity', at, t.opacity * 100) / 100) * envelope(t.look, ms - t.start, layerEnd(t) - t.start, t.fade) * (move?.alpha ?? 1)
-    const place = placeOf(data, t, ms, ratio)
+    const place = placeOf(data, t, ms, ratio), open = (value(t.look, 'motionBlur', at, this.shutter) / 100) * EXPOSURE,
+      during = (u: number) => Math.max(t.start, Math.min(layerEnd(t) - 1, ms + (u - 0.5) * open))
     if (isSolid(data, t)) {
       if (alpha <= 0) return
       const get = reader(t.look, at),
-        model = data.library.get(t.assetId)?.model
+        model = data.library.get(t.assetId)?.model,
+        size = (ms: number) => Math.max(1e-4, value(t.look, 'scale', layerTime(t, ms))) * Math.max(0.001, Math.abs(layerPose(t, ms)?.h ?? 1)), now = open ? size(ms) : 1
       return {
+        ...(open && { moved: (u: number) => ((s) => placeOf(data, t, during(u), ratio).scale(new Vector3(s, s, s)))(size(during(u)) / now) }),
         ...this.thing(t.id, t.look, at, alpha), place, model, ...(model?.avatar ? { time: ms, body: (before: number) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seedOf(t.id)) } : {}), image: data.library.get(text(t.look, 'tex'))?.image, wide: ((ratio * t.width * get('scale')) / 100) * Math.max(0.001, Math.abs(move?.h ?? 1)),
         solid: model ? undefined : {
           mesh: text(t.look, 'mesh', 'cube'), tall: get('ratio') / 100, deep: get('deep') / 100, bevel: get('bevel'), words: text(t.look, 'words', 'Text'), font: text(t.look, 'face'),
@@ -592,19 +609,25 @@ export class Renderer {
     const frame = t.gen ? undefined : (poseOf(data, t, at, ms) ?? frames(t.id, at))
     if (!t.gen && !frame) return
     // Parents act through the place, so the size comes from the layer alone.
-    const { w, h } = this.sized(data, t, at, frame, W, H),
-      box = formed({ cx: 0, cy: 0, w: w * Math.abs(move?.w ?? 1), h: h * Math.abs(move?.h ?? 1), rotation: 0 }, t.look, at)
-    if (box.cx || box.cy) place.multiply(new Matrix4().makeTranslation((box.cx / H) * 100, (-box.cy / H) * 100, 0))
+    const boxAt = (ms: number) => {
+      const at = layerTime(t, ms), move = layerPose(t, ms), { w, h } = this.sized(data, t, at, frame, W, H)
+      return formed({ cx: 0, cy: 0, w: w * Math.abs(move?.w ?? 1), h: h * Math.abs(move?.h ?? 1), rotation: 0 }, t.look, at)
+    }
+    const box = boxAt(ms), push = (place: Matrix4, box: Box) => (box.cx || box.cy ? place.multiply(new Matrix4().makeTranslation((box.cx / H) * 100, (-box.cy / H) * 100, 0)) : place)
+    push(place, box)
+    const [bw, bh] = [Math.abs(box.w) || 1, Math.abs(box.h) || 1],
+      moved = open ? (u: number) => ((b) => push(placeOf(data, t, during(u), ratio), b).scale(new Vector3(Math.abs(b.w) / bw || 1e-4, Math.abs(b.h) / bh || 1e-4, 1)))(boxAt(during(u))) : undefined,
+      swept = (i: Item | undefined) => i && (moved ? { ...i, moved } : i)
     const turned = (name: string, by: number) => (!!text(t.look, name) !== by < 0 ? '1' : ''),
       look = box.w < 0 || box.h < 0 ? { ...t.look, s: { ...t.look?.s, flipX: turned('flipX', box.w), flipY: turned('flipY', box.h) } } : t.look
     Object.assign(box, { cx: 0, cy: 0, w: Math.abs(box.w), h: Math.abs(box.h) })
     if (!t.gen) {
       const own = text(t.look, 'cut') ? frames(t.id + CUT, at - value(t.look, 'cutFrom', at)) : undefined
       if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
-      return this.flat(t.id, look, at, box, place, alpha, H, frame!, own)
+      return swept(this.flat(t.id, look, at, box, place, alpha, H, frame!, own))
     }
     const drawn = this.drawn(data, t, box, at, ms, H, W, frames)
-    return this.flat(t.id, look, at, t.gen === 'scene' || t.gen === 'nest' ? box : { ...box, w: drawn.w, h: drawn.h }, place, alpha, H, drawn)
+    return swept(this.flat(t.id, look, at, t.gen === 'scene' || t.gen === 'nest' ? box : { ...box, w: drawn.w, h: drawn.h }, place, alpha, H, drawn))
   }
   /** Width, height and thickness of a layer in space, before its place is applied. */
   extent(data: Layers, t: Layer, ms: number, frame: { w: number; h: number } | undefined, W: number, H: number): [number, number, number] | undefined {
@@ -624,8 +647,14 @@ export class Renderer {
     const move = clipPose(c, ms),
       alpha = (value(c.look, 'opacity', t) / 100) * envelope(c.look, ms - c.at, c.dur) * (move?.alpha ?? 1),
       box = this.clipBox(c, ms, frame, W, H)
-    const place = pose((name, base) => (name === 'x' ? (box.cx / W) * 100 : name === 'y' ? (box.cy / H) * 100 : posed(reader(c.look, t), move)(name, base)), W / H)
-    return this.flat(c.id, c.look, t, { ...box, w: Math.abs(box.w), h: Math.abs(box.h) }, place, alpha, H, frame)
+    const put = (box: Box, t: number, move: Pose | undefined) => pose((name, base) => (name === 'x' ? (box.cx / W) * 100 : name === 'y' ? (box.cy / H) * 100 : posed(reader(c.look, t), move)(name, base)), W / H),
+      place = put(box, t, move), open = (value(c.look, 'motionBlur', t, this.shutter) / 100) * EXPOSURE
+    const moved = (u: number) => {
+      const when = Math.max(c.at, Math.min(c.at + c.dur - 1, ms + (u - 0.5) * open)), b = this.clipBox(c, when, frame, W, H)
+      return put(b, clipTime(c, when), clipPose(c, when)).scale(new Vector3(Math.abs(b.w / box.w) || 1e-4, Math.abs(b.h / box.h) || 1e-4, 1))
+    }
+    const item = this.flat(c.id, c.look, t, { ...box, w: Math.abs(box.w), h: Math.abs(box.h) }, place, alpha, H, frame)
+    return item && (open ? { ...item, moved } : item)
   }
   private cueItem(c: TextCue, ms: number, karaoke: boolean, W: number, H: number): Item {
     const into = this.scratch('plane:' + c.id, W, H),
@@ -648,7 +677,10 @@ export class Renderer {
       this.missing = true
       return
     }
-    ctx.drawImage(three.draw(list, lampsOf(data, ms, W / H), cameraOf(data, ms, W / H), W, H, this.fine), 0, 0)
+    // The camera has a shutter of its own, and moves in front of things that stand still.
+    const eye = active(data, ms, 'camera')[0], open = (eye ? value(eye.look, 'motionBlur', layerTime(eye, ms), this.shutter) / 100 : 0) * EXPOSURE, view = cameraOf(data, ms, W / H)
+    const sweep = (u: number) => (open ? cameraView(data, eye, Math.max(eye.start, Math.min(layerEnd(eye) - 1, ms + (u - 0.5) * open)), W / H) : view)
+    ctx.drawImage(three.draw(list, lampsOf(data, ms, W / H), view, W, H, this.fine, undefined, open || list.some((i) => i.moved) ? sweep : undefined), 0, 0)
   }
   /** The workshop view: only what stands in space, with a floor grid and marks for camera and lights. */
   private workshop(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames) {
@@ -759,18 +791,21 @@ export class Renderer {
     }
     const frame = t.gen ? undefined : (poseOf(data, t, at, ms) ?? frames(t.id, at))
     if (!t.gen && !frame) return
-    const box = this.layerBox(data, t, ms, frame, W, H)
+    const box = this.layerBox(data, t, ms, frame, W, H),
+      moving = (by: number) => this.layerBox(data, t, Math.max(t.start, Math.min(layerEnd(t) - 1, ms + by)), frame, W, H)
     if (!t.gen) {
       const own = text(t.look, 'cut') ? frames(t.id + CUT, at - value(t.look, 'cutFrom', at)) : undefined
       // Without its mask yet, the whole picture would flash up.
       if (text(t.look, 'cut') && !own && data.library.has(text(t.look, 'cut'))) return
       const wrap = value(t.look, 'wrap', at)
-      if (wrap > 0 && alpha > 0 && text(t.look, 'blend', 'normal') === 'normal') return this.wrapped(ctx, (into) => this.paint(into, frame!, t.look, at, box, 1, false, own), alpha, wrap / 100, value(t.look, 'wrapSize', at) / 100)
-      return this.paint(ctx, frame!, t.look, at, box, alpha, false, own)
+      if (wrap > 0 && alpha > 0 && text(t.look, 'blend', 'normal') === 'normal') return this.wrapped(ctx, (into) => this.paint(into, frame!, t.look, at, box, 1, false, own, H, moving), alpha, wrap / 100, value(t.look, 'wrapSize', at) / 100)
+      return this.paint(ctx, frame!, t.look, at, box, alpha, false, own, H, moving)
     }
     const drawn = this.drawn(data, t, { ...box, w: Math.abs(box.w), h: Math.abs(box.h) }, at, ms, H, W, frames)
     // A background has its own limit in size and is enlarged to its place.
-    this.paint(ctx, drawn, t.look, at, t.gen === 'scene' || t.gen === 'nest' ? box : { ...box, w: drawn.w * Math.sign(box.w || 1), h: drawn.h * Math.sign(box.h || 1) }, alpha)
+    const fills = t.gen === 'scene' || t.gen === 'nest', kx = fills ? 1 : drawn.w / Math.max(1e-6, Math.abs(box.w)), ky = fills ? 1 : drawn.h / Math.max(1e-6, Math.abs(box.h))
+    const grown = (b: Box) => (fills ? b : { ...b, w: b.w * kx, h: b.h * ky })
+    this.paint(ctx, drawn, t.look, at, fills ? box : { ...box, w: drawn.w * Math.sign(box.w || 1), h: drawn.h * Math.sign(box.h || 1) }, alpha, false, undefined, H, (by) => grown(moving(by)))
   }
   /** A cut-out with the light of what is behind it on its edges, as a camera would see it. */
   private wrapped(ctx: Ctx, draw: (into: Ctx) => void, alpha: number, power: number, reach: number) {
@@ -849,6 +884,7 @@ export class Renderer {
   render(ctx: Ctx, seq: Sequence, data: Layers, ms: number, frames: Frames, extra?: { before?: () => void; after?: () => void; heard?: Heard; paused?: boolean }) {
     this.heard = extra?.heard ?? SILENCE
     this.paused = !!extra?.paused
+    this.shutter = data.master ? value(data.master, 'motionBlur', ms) : 0
     const { width: W, height: H } = ctx.canvas
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1

@@ -395,6 +395,8 @@ export interface Piece {
   stencil?: boolean
   /** Lies in space and is seen by the camera. */
   space?: boolean
+  /** Motion blur: how long the shutter is open, in percent of a frame. */
+  open?: number
   /** Lights of the timeline shine on it. */
   lit?: boolean
   /** Its masks count from its own zero point instead of the corner of the frame. Only for texts. */

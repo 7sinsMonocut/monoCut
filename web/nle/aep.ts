@@ -481,6 +481,8 @@ export class Reader {
         if (mattes.has(l)) (p.stencil = true), (p.hidden = false)
         if (l.kind === 'text') (p.inner = true), (p.letters = letters)
         if (l.flag.space || l.kind === 'camera' || l.kind === 'light') p.space = true
+        // The angle of the shutter is a setting of the whole project there. Nearly everyone leaves it at half a frame.
+        if (l.kind === 'camera' ? layers.some((q) => q.flag.blur && q.flag.space) : l.flag.blur && !l.flag.adjust) p.open = 50
         if (p.space && lamps && at(numbers(l.body.sub('ADBE Material Options Group'), 'ADBE Accepts Lights', [1], told)[0]) > 0) p.lit = true
         const back = (t: number) => clock.back(t + from), out = (t: number) => clock.out(t) - from
         if (!runs) return clocked(p, out, back)

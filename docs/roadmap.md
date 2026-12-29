@@ -5,7 +5,7 @@ The current release is the [0.8.0 preview](https://github.com/7sinsMonocut/monoC
 | Area | Works in 0.8.0 | Not built yet |
 | --- | --- | --- |
 | Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, whole-document undo, autosave | Nested sequences, multicamera, sync by sound, grouping, source monitor, bins |
-| Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal and filling of areas by model, adjustment layers, motion parents | Combining several masks, motion blur, stabilization |
+| Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal and filling of areas by model, adjustment layers, motion parents, motion blur | Combining several masks, stabilization |
 | 3D | Objects, 3D text and files, lights, shadows, camera with lens and focus, ready-made moves, free view with handles | Editing single points of a mesh, bones, particles |
 | Motion | Keyframes with easing on every number, motion graph with handles and speed view, own presets, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Motion paths |
 | Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, before and after view, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |

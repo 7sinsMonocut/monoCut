@@ -18,6 +18,8 @@ import type { View } from './space'
 export interface Item {
   id: string
   place: Matrix4
+  /** Its place while the shutter is open, from 0 to 1, with its size compared to now. */
+  moved?: (u: number) => Matrix4
   /** Width in world units. */
   wide: number
   alpha: number
@@ -349,8 +351,8 @@ export class Space {
     c.matrixWorldNeedsUpdate = true
     c.updateMatrixWorld(true)
   }
-  /** Draw all items over nothing. `fine` is the number of lens points for the background blur. */
-  draw(items: Item[], lamps: Lamp[], view: View, W: number, H: number, fine: number, guides?: { lines: Float32Array; grid: boolean }): HTMLCanvasElement {
+  /** Draw all items over nothing. `fine` is the number of lens points for the background blur, and of moments for a movement. `sweep` gives the view while the shutter is open, from 0 to 1. */
+  draw(items: Item[], lamps: Lamp[], view: View, W: number, H: number, fine: number, guides?: { lines: Float32Array; grid: boolean }, sweep?: (u: number) => View): HTMLCanvasElement {
     const size = this.gl.getSize(new Vector2())
     if (size.x !== W || size.y !== H) this.gl.setSize(W, H, false)
     for (const k of this.kept.values()) k.root.removeFromParent()
@@ -360,7 +362,8 @@ export class Space {
     this.scene.fog = view.haze > 0 ? new Fog(view.hazeColor, view.focus * 0.6, view.focus * (0.6 + 12 / (0.2 + view.haze / 12))) : null
     this.helpers.removeFromParent()
     if (guides) this.guide(guides)
-    this.shoot(view, W, H, view.aperture > 0 && !guides ? Math.max(1, fine) : 1)
+    const going = guides || !sweep ? [] : this.going(items, sweep, H)
+    this.shoot(view, W, H, (view.aperture > 0 && !guides) || going.length ? Math.max(1, fine) : 1, going.length ? sweep : undefined, going)
     if (this.kept.size > LIMIT + items.length) {
       for (const [id, k] of [...this.kept].sort((a, b) => a[1].used - b[1].used).slice(0, this.kept.size - LIMIT)) if (!shown.has(id)) (this.free(k), this.kept.delete(id))
     }
@@ -377,8 +380,23 @@ export class Space {
     }
     this.scene.add(this.helpers)
   }
+  /** What moves across the picture while the shutter is open, and how many pixels far. */
+  private going(items: Item[], sweep: (u: number) => View, H: number) {
+    const [first, last] = [sweep(0), sweep(1)], eyes = [first, last].map((v) => new Matrix4().copy(v.matrix).invert())
+    const list = items.flatMap((i) => {
+      const k = this.kept.get(i.id)
+      if (!k) return []
+      const ends = i.moved ? [i.moved(0), i.moved(1)] : [i.place, i.place], at = (n: number, x: number, y: number) => {
+        const p = new Vector3(x * i.wide, y * i.wide * (i.tall || 1), 0).applyMatrix4(ends[n]).applyMatrix4(eyes[n]), z = Math.max(1, -p.z) * [first, last][n].tall
+        return [(p.x / z) * H, (p.y / z) * H]
+      }
+      const far = Math.max(...[[0, 0], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5]].map(([x, y]) => ((a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]))(at(0, x, y), at(1, x, y))))
+      return [{ i, k, far }]
+    })
+    return list.some((g) => g.far > 0.5) ? list : []
+  }
   /** The average of many pictures from points across the lens is what a real lens sees. */
-  private shoot(view: View, W: number, H: number, fine: number) {
+  private shoot(view: View, W: number, H: number, fine: number, sweep?: (u: number) => View, going: { i: Item; k: Kept; far: number }[] = []) {
     const gl = this.gl
     if (!this.blur) {
       const scene = new Scene(),
@@ -421,17 +439,25 @@ export class Space {
           const soft = k.root.parent && (k.meshes[0]?.material as Material | undefined)?.userData?.soft
           if (!soft) continue
           const far = Math.max(1, -new Vector3().setFromMatrixPosition(k.root.matrix).applyMatrix4(eye).z),
-            gap = (wide * Math.abs(1 / far - 1 / view.focus) * H * 2) / view.tall / Math.sqrt(fine)
+            gap = Math.max((wide * Math.abs(1 / far - 1 / view.focus) * H * 2) / view.tall / Math.sqrt(fine), (going.find((g) => g.k === k)?.far ?? 0) / fine)
           soft.value = on ? Math.max(0, Math.log2(Math.max(1, gap * 1.3))) : 0
         }
       }
     soften(true)
+    // A step that meets every moment once.
+    let jump = Math.max(1, Math.round(fine * 0.618))
+    for (const shared = (a: number, b: number): number => (b ? shared(b, a % b) : a); shared(jump, fine) > 1; ) jump++
     gl.setRenderTarget(sum)
     gl.clear()
     for (let i = 0; i < fine; i++) {
       const r = wide * Math.sqrt((i + 0.5) / fine),
         a = i * 2.399963
-      this.look(view, W, H, Math.cos(a) * r, Math.sin(a) * r)
+      if (sweep) {
+        // The moments are mixed, so that they do not go around the lens together.
+        const u = (((i * jump) % fine) + 0.5) / fine
+        for (const { i: item, k } of going) if (item.moved) (k.root.matrix.copy(item.moved(u)), (k.root.matrixWorldNeedsUpdate = true))
+        this.look(sweep(u), W, H, Math.cos(a) * r, Math.sin(a) * r)
+      } else this.look(view, W, H, Math.cos(a) * r, Math.sin(a) * r)
       gl.setRenderTarget(shot)
       gl.render(this.scene, this.camera)
       gl.shadowMap.autoUpdate = false
@@ -443,6 +469,10 @@ export class Space {
       gl.autoClear = auto
     }
     soften(false)
+    if (sweep) {
+      for (const { i, k } of going) (k.root.matrix.copy(i.place), (k.root.matrixWorldNeedsUpdate = true))
+      this.look(view, W, H)
+    }
     gl.shadowMap.autoUpdate = true
     uniforms.tex.value = sum.texture
     uniforms.part.value = 1

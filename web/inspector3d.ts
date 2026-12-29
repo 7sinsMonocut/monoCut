@@ -53,7 +53,7 @@ export function solidPanel(t: LayerTarget) {
     flat = ['plane', 'floor'].includes(mesh),
     alive = isPuppet(t.layer)
   if (alive) avatarPanel(t)
-  section('Turn in 3D', group('space'), depth(), ...angles())
+  section('Turn in 3D', [...group('space'), 'motionBlur'], depth(), ...angles(), prop('motionBlur'))
   if (!model)
     section(
       'Object', ['ratio', ...group('solid')],
@@ -77,8 +77,8 @@ export function solidPanel(t: LayerTarget) {
 }
 export function cameraPanel(t: LayerTarget) {
   section(
-    'Camera', [...group('camera').filter((n) => !['aperture', 'focus', 'haze', 'shake'].includes(n)), ...group('space'), 'rotation', 'aim'],
-    prop('dist', 'Distance', [5, 400]), prop('lens', 'Lens', [12, 200]), ...angles(), prop('rotation', 'Roll', [-180, 180]),
+    'Camera', [...group('camera').filter((n) => !['aperture', 'focus', 'haze', 'shake'].includes(n)), ...group('space'), 'rotation', 'aim', 'motionBlur'],
+    prop('dist', 'Distance', [5, 400]), prop('lens', 'Lens', [12, 200]), ...angles(), prop('rotation', 'Roll', [-180, 180]), prop('motionBlur'),
     aim(t, 'Look at'),
     ...(t.text('aim') ? [] : [prop('x', 'Look at: across', [-100, 200]), prop('y', 'Look at: down', [-100, 200]), prop('z', 'Look at: depth', [-200, 600])]),
     line(press('Look around…', () => emit('cmd', 'view-free'), 'Turn the view without moving the camera, then use Camera here')),

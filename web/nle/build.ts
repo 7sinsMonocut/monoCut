@@ -301,6 +301,7 @@ class Builder {
     p.zoom = (Math.abs(still(piece.place.sy)) / 100) * size.k
     this.effects(p, piece, effects)
     this.masks(p, [...piece.masks, ...(own ?? [])], size)
+    if (piece.open) p.set('motionBlur', piece.open)
     if (!main) this.blend(p, piece.blend, piece)
     return { look: p.look(this.frame), width }
   }
@@ -448,6 +449,7 @@ class Builder {
     paint.zoom = Math.abs(still(a.sy)) / 100
     this.effects(paint, p, centred(effects, W / w, H / h, (-x - w / 2) / w, (-y - h / 2) / h))
     this.masks(paint, [...p.masks, ...(own ?? [])], { w, h, x, y })
+    if (p.open) paint.set('motionBlur', p.open)
     this.blend(paint, p.blend, p)
     const look = paint.look(near)
     look.v = { ...look.v, ratio: Math.max(0.1, Math.min(1000, (h / w) * 100)) }
@@ -483,6 +485,7 @@ class Builder {
       paint.set('aperture', join([what.aperture, what.focus], (n, f) => (n / (2 * Math.max(1, f)) / 0.12) * 100))
     }
     this.say('same', 'Items', 'Camera')
+    if (p.open) paint.set('motionBlur', p.open)
     return [this.base(p, r, { gen: 'camera', width: 10, look: paint.look(this.frame) })]
   }
   private light(p: Piece, what: Extract<Piece['what'], { kind: 'light' }>, r: { start: number; end: number }): Layer[] {
@@ -547,6 +550,7 @@ class Builder {
     const sx = still(a.sx) / 100 || 1, sy = still(a.sy) / 100 || 1
     // Masks of a graphic count from the corner of the frame, those of a layer from its own zero point.
     this.masks(paint, [...p.masks, ...(own ?? [])], p.inner ? { w: box.w, h: box.h, x: -left, y: -top } : { w: box.w * sx, h: box.h * sy, x: still(a.x) - sx * (left + still(a.ax)), y: still(a.y) - sy * (top + still(a.ay)) })
+    if (p.open) paint.set('motionBlur', p.open)
     this.blend(paint, p.blend, p)
     const look = paint.look(this.frame)
     look.v = { ...look.v, ...v }

@@ -68,6 +68,8 @@ export const PROPS: Record<string, Prop> = {
   anchorX: prop('transform', 'Turning point X', 50, -2000, 2000, 0.5, '%'),
   anchorY: prop('transform', 'Turning point Y', 50, -2000, 2000, 0.5, '%'),
   opacity: prop('transform', 'Opacity', 100, 0, 100, 1, '%'),
+  /** How long the shutter is open, in percent of a film frame. */
+  motionBlur: prop('transform', 'Motion blur', 0, 0, 200, 1, '%'),
   backLight: prop('transform', 'Background brightness', 62, 0, 100, 1, '%'),
   /** Of the enlarged copy behind a picture that does not fill the frame. */
   backBlur: prop('transform', 'Blur of the background', 60, 0, 100, 1, '%'),

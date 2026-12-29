@@ -93,6 +93,12 @@ Curves of After Effects, Premiere Pro and DaVinci Resolve projects come in with 
 
 Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
 
+## Motion blur
+
+What moves fast looks blurred along its way in a film, because the shutter stays open for a moment. **Motion blur** under **Position and size** does the same for keyframes, animations, spins and zooms. 50 % is what most films have, 100 % lasts as long as a whole film frame. Without a selection, the setting under **Whole video** gives it to everything that has none of its own.
+
+Items that stand in 3D have it as well. A 3D camera has its own setting, which blurs what the camera passes. The movement inside a video stays as it was filmed, and captions stay sharp. After Effects layers with the motion blur switch on, and Transform tools of Fusion, bring it along.
+
 ## Speed, slow motion and reverse
 
 Press **Ctrl R**, or choose **Speed and length** in the Clip menu, to set the speed in percent or the length in seconds. It works for clips, layers and sound. **Play backwards** turns the picture and the sound around, and choosing it again brings the original back.

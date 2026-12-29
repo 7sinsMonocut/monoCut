@@ -404,7 +404,7 @@ function stretch() {
 function transform(size = true) {
   section(
     'Position and size', [...group('transform'), 'flipX', 'flipY', 'fit'],
-    prop('x', 'Position X', [-100, 200]), prop('y', 'Position Y', [-100, 200]), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'),
+    prop('x', 'Position X', [-100, 200]), prop('y', 'Position Y', [-100, 200]), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'), !(target() instanceof CueTarget) && prop('motionBlur'),
     target() instanceof ClipTarget && style('Fit in frame', 'fit', [['contain', 'Show everything'], ['cover', 'Fill the frame'], ['blur', 'Blurred background'], ['stretch', 'Stretch']], 'contain'),
     target() instanceof ClipTarget && behind('backLight'), target() instanceof ClipTarget && behind('backBlur'),
     line(flag('Mirror', 'flipX'), flag('Flip', 'flipY')),
@@ -785,6 +785,7 @@ function masterPanel() {
       layers.visual = v as Layers['visual']
       emit('edit')
     }),
+    prop('motionBlur'),
     tick('Sweep words in captions', () => layers.karaoke, (v) => {
       layers.karaoke = v
       emit('edit')
