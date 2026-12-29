@@ -32,6 +32,8 @@ interface Manga {
   pages: Page[]
   panels: Panel[]
   narration: { id: string; panelIds: string[]; text: string; [k: string]: unknown }[]
+  /** Where each chapter begins in the last video of all chapters. */
+  times?: string
   [k: string]: unknown
 }
 interface View extends Page { name: string; url: string; thumb: string }
@@ -151,9 +153,24 @@ class Recap {
     return this.manga.chapters.find((c) => c.id === this.chapterId)
   }
   get number() {
-    const c = this.chapter
-    const named = /(?:ch(?:apter)?\.?\s*)?(\d+)/i.exec(c?.title ?? '')
-    return named ? Number(named[1]) % 1000 : this.manga.chapters.indexOf(c!) + 1
+    return chapterNumber(this.chapter?.title ?? '', this.manga.chapters.indexOf(this.chapter!))
+  }
+  /** Do something as if another chapter was open. */
+  within<T>(id: string, fn: () => T): T {
+    const now = this.chapterId
+    this.chapterId = id
+    try {
+      return fn()
+    } finally {
+      this.chapterId = now
+    }
+  }
+  /** What a video is made of: this chapter, or every chapter that has a script. */
+  parts(all: boolean) {
+    return (all ? this.manga.chapters : [this.chapter!]).map((c) => this.within(c.id, () => {
+      const codes = this.codes(), reply = this.reply()
+      return { title: c.title, codes, reply, list: groups(codes.map((x) => x.code), reply) }
+    })).filter((p) => p.list.length)
   }
   store(pages = false) {
     emit('manga', { manga: this.manga, ...(pages ? { pages: this.views } : {}) })
@@ -732,6 +749,7 @@ class Recap {
         side = el('div')
       const record = button(take ? 'Record again' : 'Record', this.act(() => this.record(g.code, record)))
       side.append(el('b', g.code), el('small', take ? `${(take.duration / 1000).toFixed(1)} s${this.unsure.has(g.code) ? ' · listen to this one' : ''}` : `about ${(readingMs(text) / 1000).toFixed(0)} s without a voice`), record)
+      if (connected) side.append(button(take ? 'Read again' : 'Read', this.act(() => this.read([{ code: g.code, text: speakable(text) }]))))
       if (take) {
         const url = URL.createObjectURL(take.file)
         this.urls.push(url)
@@ -749,37 +767,39 @@ class Recap {
   }
   /** Lines the voice may have misread. */
   unsure = new Set<string>()
+  /** Read lines aloud with the chosen voice. */
+  async read(todo: { code: string; text: string }[]) {
+    if (!todo.length) throw Error('Every line has a voice already.')
+    const doubtful = await job('Reading aloud…', async (j) => {
+      const report = (i: number) => j.report(i / todo.length, `${i} of ${todo.length} lines`)
+      if (prefs.voice.startsWith('my:'))
+        return speak(prefs.voice.slice(3), READS.includes(prefs.language) ? prefs.language : 'Auto', todo.map((l) => l.text), j.signal, (i, sound) => this.take(todo[i].code, sound), report)
+      for (const [i, l] of todo.entries()) {
+        j.signal.throwIfAborted()
+        report(i)
+        await this.take(l.code, await local('voice', { voice: prefs.voice }, j.signal, l.text))
+      }
+      return []
+    })
+    if (doubtful) for (const l of todo) this.unsure.delete(l.code)
+    for (const i of doubtful ?? []) this.unsure.add(todo[i].code)
+    this.show()
+    if (doubtful) toast(doubtful.length ? `${doubtful.length} lines are marked for a listen` : 'Every line has a voice')
+  }
   /** Lines read by this computer: a built-in voice, or one cloned from a recording. */
   reader(lines: { code: string; text: string }[], takes: Map<string, unknown>) {
     const box = el('div'), mine = 'my:'
     const paint = (have: Voices, adding = false) => {
       box.replaceChildren()
       if (prefs.voice.startsWith(mine) && !(have.ready && have.voices.includes(prefs.voice.slice(3)))) prefs.voice = 'slt'
-      const read = async (all: boolean) => {
-        const todo = lines.filter((l) => all || !takes.has(l.code)), name = prefs.voice.slice(3)
-        if (!todo.length) throw Error('Every line has a voice already.')
-        const doubtful = await job('Reading aloud…', async (j) => {
-          const report = (i: number) => j.report(i / todo.length, `${i} of ${todo.length} lines`)
-          if (prefs.voice.startsWith(mine))
-            return speak(name, READS.includes(prefs.language) ? prefs.language : 'Auto', todo.map((l) => l.text), j.signal, (i, sound) => this.take(todo[i].code, sound), report)
-          for (const [i, l] of todo.entries()) {
-            j.signal.throwIfAborted()
-            report(i)
-            await this.take(l.code, await local('voice', { voice: prefs.voice }, j.signal, l.text))
-          }
-          return []
-        })
-        for (const l of todo) this.unsure.delete(l.code)
-        for (const i of doubtful ?? []) this.unsure.add(todo[i].code)
-        this.show()
-        if (doubtful) toast(doubtful.length ? `${doubtful.length} lines are marked for a listen` : 'Every line has a voice')
-      }
+      const marked = lines.filter((l) => this.unsure.has(l.code))
       const line = el('div', '', 'line')
       line.append(
         select('Voice', prefs.voice, [...(have.ready ? have.voices.map((v): [string, string] => [mine + v, v]) : []), ...['slt', 'awb', 'rms', 'kal', 'kal16'].map((v): [string, string] => [v, 'Built-in ' + v])], (v) => ((prefs.voice = v), keep(), paint(have))),
-        button('Read missing lines', this.act(() => read(false)), true),
-        button('Read every line again', this.act(() => read(true))),
+        button('Read missing lines', this.act(() => this.read(lines.filter((l) => !takes.has(l.code)))), true),
+        button('Read every line again', this.act(() => this.read(lines))),
       )
+      if (marked.length) line.append(button('Read marked lines again', this.act(() => this.read(marked))))
       box.append(line)
       const more = el('div', '', 'line')
       if (!have.ready)
@@ -865,16 +885,23 @@ class Recap {
   }
 
   // --- 5 Video ----------------------------------------------------------------
-  music?: File
+  /** Songs that play one after another. */
+  music: File[] = []
+  /** Every chapter in one video. */
+  whole = false
   videoStep(main: HTMLElement) {
-    const codes = this.codes(), reply = this.reply(), list = groups(codes.map((c) => c.code), reply), takes = this.takes()
+    const told = this.parts(true).length
+    this.whole &&= told > 1
+    const parts = this.parts(this.whole), takes = this.takes()
+    const list = parts.flatMap((p) => p.list.map((g) => ({ ...g, text: p.reply.lines.get(g.code)! })))
     const have = list.filter((g) => takes.has(g.code)).length
-    const total = list.reduce((n, g) => n + (takes.get(g.code)?.duration ?? readingMs(reply.lines.get(g.code)!)) + prefs.pause, 0)
+    const total = list.reduce((n, g) => n + (takes.get(g.code)?.duration ?? readingMs(g.text)) + prefs.pause, 0)
     main.append(el('p', `${list.length} lines over ${list.reduce((n, g) => n + g.pictures.length, 0)} panels, about ${Math.floor(total / 60000)} min ${Math.round((total % 60000) / 1000)} s. ${have === list.length ? 'Every line has a voice.' : have ? `${list.length - have} lines have no voice yet.` : 'Without a voice.'}`))
     const remember = <K extends keyof typeof prefs>(k: K) => (v: (typeof prefs)[K]) => ((prefs[k] = v), keep())
-    const music = el('span', this.music?.name ?? 'No music')
+    const songs = () => this.music.map((f) => f.name).join(', ') || 'No music', music = el('span', songs())
     const line = el('div', '', 'line')
-    line.append(picker('Choose background music', 'audio/*', ([f]) => ((this.music = f), (music.textContent = f?.name ?? 'No music'))), music)
+    line.append(picker('Choose background music', 'audio/*', (files) => ((this.music = files), (music.textContent = songs())), true), music)
+    if (told > 1) main.append(select('Chapters', this.whole ? 'all' : '', [['', 'Only ' + this.chapter!.title], ['all', `All ${told} chapters in one video`]], (v) => ((this.whole = v === 'all'), this.show())))
     main.append(
       select('Frame shape', prefs.frame, [['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square']], remember('frame')),
       tick('Captions', prefs.captions, remember('captions')),
@@ -928,18 +955,20 @@ class Recap {
     return box
   }
   async build() {
-    const codes = this.codes(), reply = this.reply(), list = groups(codes.map((c) => c.code), reply), takes = this.takes()
+    const parts = this.parts(this.whole), codes = parts.flatMap((p) => p.codes), lines = new Map(parts.flatMap((p) => [...p.reply.lines])),
+      list = parts.flatMap((p) => p.list.map((g, i) => ({ ...g, opens: i ? '' : p.title }))), takes = this.takes()
     const { probe } = await import('./media')
     const [fw, fh] = prefs.frame.split(':').map(Number)
     const result = await job('Building the video…', async (j) => {
       const sources: unknown[] = [], clips: { source: number; start: number; end: number; muted: boolean; speed: number; look: Look }[] = []
-      const cues: TextCue[] = [], tracks: Layer[] = []
+      const cues: TextCue[] = [], tracks: Layer[] = [], markers: { id: string; atMs: number; label: string }[] = []
       let at = 0, n = 0
       const count = list.reduce((s, g) => s + g.pictures.length, 0)
       const meter = new Loudness()
       const cut = await this.cut(list.flatMap((g) => g.pictures).map((code) => codes.find((c) => c.code === code)!), fw, fh, probe, j)
       for (const [gi, g] of list.entries()) {
-        const text = reply.lines.get(g.code)!, take = takes.get(g.code), last = gi === list.length - 1
+        if (g.opens && parts.length > 1) markers.push({ id: 'marker-' + crypto.randomUUID(), atMs: at, label: g.opens })
+        const text = lines.get(g.code)!, take = takes.get(g.code), last = gi === list.length - 1
         const spoken = take?.duration ?? readingMs(text)
         // Nobody can read a picture that flashes by.
         const span = Math.max(spoken + (last ? 1200 : prefs.pause), g.pictures.length * 1000)
@@ -970,27 +999,33 @@ class Recap {
       const gain = matchGain(meter.integrated(), meter.peakDb())
       for (const t of tracks) t.gain = Math.max(0.05, Math.min(4, 10 ** (gain / 20)))
       const old = layers.tracks.filter((t) => t.panel)
-      if (this.music) {
-        j.report(0.85, 'Adding music')
+      const songs: { id: string; length: number; gain: number }[] = []
+      for (const [i, file] of this.music.entries()) {
+        j.report(0.85 + (i / this.music.length) * 0.1, 'Adding music')
         const id = crypto.randomUUID()
-        await addFile(layers, this.music, 'audio', 0, id, true)
-        const item = layers.library.get(id)!, m = new Loudness()
-        await eachBlock(this.music, 0, Math.min(item.duration, 180000), j.signal, (L, R) => m.push(L, R))
+        await addFile(layers, file, 'audio', 0, id, true)
+        const { duration } = layers.library.get(id)!, m = new Loudness()
+        await eachBlock(file, 0, Math.min(duration, 180000), j.signal, (L, R) => m.push(L, R))
         const parts = m.shortTerm().sort((a, b) => a - b),
           loud = parts[Math.floor(parts.length * 0.95)] ?? m.integrated()
         // The loud parts of the music sit well under the voice.
-        const level = Number.isFinite(loud) ? 10 ** (((tracks.length ? -14 - 23.5 : -20) - loud) / 20) : 0.1
-        for (let from = 0; from < at; from += item.duration + 2000) {
-          const t = sound(id, from, 0, Math.min(item.duration, at - from), 1)
-          t.gain = Math.max(0.005, Math.min(2, level))
-          t.look = { v: { fadeIn: from ? 600 : 0, fadeOut: 1500 } }
-          tracks.push(t)
-        }
+        const level = Number.isFinite(loud) ? 10 ** (((tracks.some((t) => t.lane === 0) ? -14 - 23.5 : -20) - loud) / 20) : 0.1
+        songs.push({ id, length: duration, gain: Math.max(0.005, Math.min(2, level)) })
+      }
+      // From the first song again when the video is longer than all of them.
+      for (let i = 0, from = 0; songs.length && from < at; i++) {
+        const { id, length, gain } = songs[i % songs.length], t = sound(id, from, 0, Math.min(length, at - from), 1)
+        t.gain = gain
+        t.look = { v: { fadeIn: from ? 600 : 0, fadeOut: 1500 } }
+        tracks.push(t)
+        from += length + 2000
       }
       layers.tracks = [...old, ...tracks]
-      return { sources, clips, cues, markers: [], replace: true, frame: prefs.frame }
+      return { sources, clips, cues, markers, replace: true, frame: prefs.frame }
     })
     if (!result) return
+    this.manga.times = result.markers.map((m) => `${clock(m.atMs)} ${m.label}`).join('\n')
+    this.store()
     emit('timeline', result)
     this.show(5)
     toast('The video is on the timeline')
@@ -1073,11 +1108,13 @@ class Recap {
     area.onchange = () => put({ ...upload, titles, description: area.value })
     const line = el('div', '', 'line')
     line.append(
-      button('Save titles and description', () => save(new Blob([titles.map((t, i) => `Title ${'ABC'[i]}: ${t}`).join('\n') + '\n\n' + area.value + '\n'], { type: 'text/plain' }), 'upload.txt')),
+      button('Save titles and description', () => save(new Blob([[titles.map((t, i) => `Title ${'ABC'[i]}: ${t}`).join('\n'), area.value, this.manga.times].filter(Boolean).join('\n\n') + '\n'], { type: 'text/plain' }), 'upload.txt')),
       button('Open the timeline', () => this.close()),
       button('Export the video', () => (this.close(), emit('cmd', 'export')), true),
     )
-    main.append(area, line)
+    main.append(area)
+    if (this.manga.times) main.append(el('p', 'These times are saved with the description. YouTube turns them into chapters.'), el('pre', this.manga.times))
+    main.append(line)
   }
   /** Let someone pick another panel for a thumbnail. */
   choose() {
@@ -1096,6 +1133,16 @@ class Recap {
       }, true).then(() => resolve(picked))
     })
   }
+}
+/** The number in the codes of a chapter. 2.1 and 2.2 are two chapters. */
+export function chapterNumber(title: string, index: number) {
+  const named = /(\d+)(?:\.(\d+))?/.exec(title)
+  return !named ? index + 1 : (named[2] ? Number(named[1]) * 100 + Number(named[2]) : Number(named[1])) % 1000
+}
+/** 1:02:03, the way YouTube reads times in a description. */
+function clock(ms: number) {
+  const s = Math.floor(ms / 1000), two = (n: number) => String(n).padStart(2, '0'), h = Math.floor(s / 3600)
+  return (h ? h + ':' + two(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + two(s % 60)
 }
 const sound = (assetId: string, start: number, from: number, to: number, lane: number): Layer => ({
   id: crypto.randomUUID(), assetId, start, from, to, gain: 1, panel: '', locked: false, muted: false, solo: false, hidden: false, lane, x: 50, y: 50, width: 50, opacity: 1, fade: 0,

@@ -264,6 +264,8 @@ The first clip sets the output shape unless you choose one under **Frame shape**
 
 WebM uses VP9 or VP8 video and Opus audio. MP4 uses H.264 and AAC. Audio is stereo at 48 kHz when any unmuted source has audio. Mono is copied to both channels. For multichannel sources the first two channels are used. Export includes silence for muted or silent segments. A fully muted timeline produces a video-only file.
 
+The graphics card draws every picture. Where the browser cannot also encode on it, several software encoders share the work on computers with enough processor cores and memory. From about 200 MB on, the video is written to the disk of the browser while it is made, so length is not limited by memory.
+
 Keep the app visible during export. Use **Cancel export** to stop. The result is available until the download dialog closes. On iOS choose **Share or save** when available, then select Files or another destination.
 
 GIF, WAV and PNG stills are also available. **Check the finished file** measures loudness and looks for silence, black or frozen pictures and sound that ends early.

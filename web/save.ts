@@ -12,6 +12,48 @@ export function remember(blob: Blob) {
   movie = blob
   return URL.createObjectURL(blob)
 }
+const DRAFT = /^export-.*\.(mp4|webm)$/
+type Folder = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> }
+/**
+ * A place on the disk of this browser for a long video. Browsers refuse very large files that were
+ * put together in memory, and phones run out of it. Undefined where the browser has no such place,
+ * or not enough room in it for `size` bytes, as in a private window.
+ */
+export async function draft(format: string, size: number) {
+  try {
+    const folder = (await navigator.storage.getDirectory()) as Folder
+    // An earlier export may still be on its way to the downloads, so only old ones go.
+    for await (const [name, handle] of folder.entries())
+      if (DRAFT.test(name) && Date.now() - (await (handle as FileSystemFileHandle).getFile()).lastModified > 3600000) await folder.removeEntry(name).catch(() => {})
+    const { quota = 0, usage = 0 } = await navigator.storage.estimate()
+    if (quota - usage < size * 1.3) return undefined
+    const name = `export-${crypto.randomUUID()}.${format}`,
+      handle = await folder.getFileHandle(name, { create: true }),
+      stream = await handle.createWritable()
+    return {
+      stream,
+      async done() {
+        await stream.close()
+        return handle.getFile()
+      },
+      async drop() {
+        await stream.abort().catch(() => {})
+        await folder.removeEntry(name).catch(() => {})
+      },
+    }
+  } catch {
+    return undefined
+  }
+}
+/** A video the browser could not keep looks fine until somebody saves it, so read its end first. */
+export async function sound(blob: Blob) {
+  try {
+    await blob.slice(-64).arrayBuffer()
+    return blob
+  } catch {
+    throw Error('The video is too large for the memory of this browser. Choose a lower bitrate, or export it in parts with In and Out marks.')
+  }
+}
 export function forget() { movie = undefined }
 export const finished = () => movie
 export function shareable() {

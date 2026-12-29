@@ -1128,6 +1128,11 @@ impl App {
             return false;
         }
         if self.loading && matches!(msg, OpenProject(_) | Reset | SaveProject | ImportManga(_)) {
+            // Somebody who asked to save has to know that it did not happen.
+            if matches!(msg, SaveProject) {
+                self.error = "Media is still loading. Save again when it is done.".into();
+                return true;
+            }
             return false;
         }
         match &msg {

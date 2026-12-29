@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { Loudness, silences, beats, sceneCuts } from '../web/dsp.ts'
 import { framePanel } from '../web/framing.ts'
+import { avc, shares } from '../web/encoders.ts'
 import { runnerImport } from 'vite'
 const load = async (path) => (await runnerImport(path, { logLevel: 'error', configFile: false })).module
 const { spanOf, Warp } = await load('./web/warp.ts')
@@ -301,3 +302,13 @@ const Y = await import('../web/lyrics.ts')
   assert.deepEqual(old, { s: { fx: 'spark' }, v: {} })
 }
 console.log('Lyric clean-up, timing files and alignment')
+
+// Several encoders share a long export, but only where the processor and the memory allow it.
+assert.deepEqual(shares(12, 8, 1920, 1080), { count: 4, length: 26 })
+assert.equal(shares(4, 8, 1920, 1080), undefined, 'a small processor keeps one')
+assert.equal(shares(12, 4, 1920, 1080), undefined, 'little memory keeps one')
+assert.equal(shares(16, 8, 3840, 2160), undefined, '4K pictures are too large to wait in memory')
+assert.equal(avc(1920, 1080, 30, 6e6), 'avc1.640028')
+assert.equal(avc(1920, 1080, 60, 12e6), 'avc1.64002a')
+assert.equal(avc(3840, 2160, 60, 50e6), 'avc1.640034')
+console.log('Shared encoders')

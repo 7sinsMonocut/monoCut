@@ -11,8 +11,10 @@ Six steps, saved with the project. You can close the window and carry on later.
 1. **Pages** — Add images, a CBZ or a ZIP. Long webtoon slices are joined and cut again at the gaps between panels.
 2. **Panels** — Panels are found and numbered in reading order, including leaning ones and ones where a figure crosses the gap. Pages drawn as one montage come out as a single panel, so look through them. Drag on a page to add one, drag corners to adjust, press Delete to remove.
 3. **Script** — Save a PDF of numbered panels and a prompt, and give both to an AI chat you already use. monoCut does not contact any AI service itself. Paste the answer back. It is checked for missing panels, wrong numbers, repeated lines and wording that talks about the page. If something is wrong you get a short request to paste into the same chat. You can also write every line yourself.
-4. **Voice** — Add one file per line, or one long reading that is split at the pauses. With [Local Tools](../companion/README.md#cloned-voice) running, a built-in voice or a copy of your own voice can read the lines. Lines it may have misread are marked.
+4. **Voice** — Add one file per line, or one long reading that is split at the pauses. With [Local Tools](../companion/README.md#cloned-voice) running, a built-in voice or a copy of your own voice can read the lines. Lines it may have misread are marked, and **Read again** repeats one line without touching the others.
 5. **Video** — Choose the shape, captions, framing and music. Voices are matched to −14 LUFS and music sits below them.
+   - **Chapters** makes one video of every chapter that has a script, with a marker where each begins. It shows up once two chapters are written. **Publish** then adds the chapter times to the description.
+   - Several songs play one after another, each at the same loudness.
    - **Whole panel, still** shows every panel complete and centered on a dimmed, blurred copy of itself, with a margin. A small panel is enlarged at most three times, so it stays smaller instead of turning soft.
    - **Slow zoom, tall panels scroll** moves the picture instead.
    - **Sharpen small panels** redraws panels that would be stretched to twice their size with a model on your computer. It needs [Local Tools](../companion/README.md#panel-enlarger).

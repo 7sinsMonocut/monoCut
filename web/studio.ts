@@ -20,6 +20,7 @@ import { visualNames } from './visualize'
 import { el, button, row, num, check, select, picker, toggle, hint } from './controls'
 import { encode } from './export'
 import { clipSpan } from './sequence'
+import { undisturbed } from './peaks'
 import type { TextCue } from './project'
 
 function styleOf(c: TextCue): Style {
@@ -679,7 +680,7 @@ export function studio(d: Draft, views: Views, files: Map<string, File>): Promis
         try {
           progress.value = 0
           progress.hidden = false
-          await encode(plan, files, signal, data, undefined, stream)
+          await undisturbed(() => encode(plan, files, signal, data, undefined, stream))
           signal.throwIfAborted()
           await stream.close()
           status.textContent = 'Export saved to ' + handle.name

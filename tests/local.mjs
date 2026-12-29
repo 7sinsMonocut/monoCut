@@ -36,10 +36,11 @@ import json, os, subprocess, zipfile
 name = json.load(open('options'))['name']
 assert os.path.getsize(os.path.expanduser('~/.monocut/voice/voices/' + name + '/voice.wav')) > 100000
 with zipfile.ZipFile('result.zip', 'w') as out:
-    for i, text in enumerate(json.load(open('input'))):
+    lines = json.load(open('input'))
+    for i, text in enumerate(lines):
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=300:r=24000:d=' + str(len(text.split()) / 2), 'line.wav'], check=True)
         out.write('line.wav', str(i))
-    out.writestr('doubtful.json', '[1]')
+    out.writestr('doubtful.json', '[1]' if len(lines) > 1 else '[]')
 `)
 await chmod(join(home, '.monocut/voice/env/bin/python'), 0o755)
 // A stand-in composer: each take is a tone, and what it was asked is written beside it.
@@ -113,6 +114,11 @@ try {
     await page.locator('.panel-line audio').nth(1).waitFor()
     assert.deepEqual((await page.locator('.panel-line small').allInnerTexts()).map(parseFloat), [2.5, 3])
     assert.match(await page.locator('.panel-line').nth(1).innerText(), /listen to this one/)
+    // Only the marked line is read again, and its mark goes away.
+    await t.click('Read marked lines again')
+    await page.waitForFunction(() => document.querySelectorAll('.panel-line audio').length === 2 && !document.querySelector('.recap')?.innerText.includes('listen to this one'))
+    assert.equal(await page.getByRole('button', { name: 'Read marked lines again' }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Read again', exact: true }).count(), 2)
     await t.click('Next: video')
     await page.getByRole('button', { name: 'Get MangaJaNai' }).waitFor()
     await page.getByLabel('Sharpen small panels').selectOption('anime')

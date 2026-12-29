@@ -102,4 +102,51 @@ await run(async (t, page, dir) => {
   assert.equal(await page.getByLabel('Narration for 001_001_03').inputValue(), 'He meets a wolf on the road.')
   assert.equal(await page.getByLabel('Use of 001_002_02').inputValue(), 'credits')
   console.log('Editable timeline, thumbnail, export and reopening')
+
+  // Two more parts of one chapter: their codes differ, and all of them fit in one video with two songs.
+  for (const [i, name] of ['Chapter 2.1', 'Chapter 2.2'].entries()) {
+    await page.locator('.steps').getByText('Pages').click()
+    await t.click('+ New chapter')
+    await page.getByLabel('Chapter name').fill(name)
+    await page.getByLabel('Chapter name').press('Tab')
+    await t.pick(() => t.click('Add pages or a CBZ'), pages[i])
+    await page.locator('.page-edit .box').nth(2).waitFor()
+    await page.locator('.steps').getByText('Script').click()
+    const code = `20${i + 1}_001_0`
+    await area.fill(JSON.stringify({ narration: { chapter: name, panels: { [code + 1]: `The smith reaches town number ${i + 1}.`, [code + 2]: 'skip merged_prev', [code + 3]: 'The wolf waits outside.' } } }))
+    await t.click('Check the answer')
+    await page.waitForFunction(() => !document.querySelector('.issues'))
+  }
+  await page.locator('.steps').getByText('Video').click()
+  await page.locator('dialog.sheet').getByText(/^2 lines over 3 panels/).waitFor()
+  await page.getByLabel('Chapters').selectOption('all')
+  await page.locator('dialog.sheet').getByText(/^7 lines over 11 panels/).waitFor()
+  const songs = [220, 330].map((hz) => {
+    const file = join(dir, `song ${hz}.wav`)
+    ffmpeg('-f', 'lavfi', '-i', `sine=${hz}:d=4`, file)
+    return file
+  })
+  await t.pick(() => t.click('Choose background music'), songs)
+  await page.getByText('song 220.wav, song 330.wav').waitFor()
+  await page.getByLabel('Soft change between panels').check()
+  await t.click('Build the video')
+  await page.locator('.wide-field input').first().waitFor()
+  const [upload] = await Promise.all([page.waitForEvent('download'), t.click('Save titles and description')])
+  await upload.saveAs(join(dir, 'upload.txt'))
+  assert.match(await readFile(join(dir, 'upload.txt'), 'utf8'), /\n0:00 Chapter 1\n0:\d\d Chapter 2\.1\n0:\d\d Chapter 2\.2\n$/)
+  await t.click('Open the timeline')
+  assert.equal(await page.locator('.clip').count(), 11, 'every chapter is in the video')
+  const pins = await page.locator('.marker-pin').evaluateAll((m) => m.map((x) => x.title.split(' · ')[0]))
+  assert.deepEqual(pins, ['Chapter 1', 'Chapter 2.1', 'Chapter 2.2'], 'a marker where each chapter begins')
+  const bars = await page.locator('.mt-sound .mt-bar').allInnerTexts()
+  assert.ok(bars.filter((b) => b.includes('song 220')).length >= 2 && bars.some((b) => b.includes('song 330')), 'songs take turns: ' + bars)
+  // On a cut with a soft change the old panel is still on screen, so no outline may claim to be around it.
+  const second = await page.locator('.marker-pin').nth(1).evaluate((m) => (m.click(), m.title.match(/· (.*)\. Double/)[1]))
+  const outline = page.locator('#gizmo .frame').first()
+  await page.locator('.clip[aria-pressed=true]').waitFor()
+  await outline.waitFor({ state: 'detached' })
+  const cut = second.split(':').reduce((n, x) => n * 60 + Number(x), 0) * 1000
+  await t.seek(cut + 400)
+  await outline.waitFor()
+  console.log('Chapters 2.1 and 2.2 apart, all chapters in one video, songs one after another')
 })

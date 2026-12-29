@@ -146,6 +146,11 @@ const KEPT = 6
 
 /** Settings that change nothing, to build on. */
 const plain = (): Pixels => ({ n: neutral(), curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1] })
+/** How far a clip has come in through its transition, from 0 to 1. */
+export function arrival(c: SeqClip, ms: number) {
+  const kind = text(c.look, 'trans'), length = Math.min(value(c.look, 'transMs', 0), c.dur)
+  return !kind || isFlow(kind) || !length ? 1 : Math.min(1, (ms - c.at) / length)
+}
 export class Renderer {
   private heard: Heard = SILENCE
   private paused = false
@@ -414,10 +419,8 @@ export class Renderer {
     if (i < 0) return
     const b = seq.clips[i],
       a = seq.clips[i - 1]
-    const kind = text(b.look, 'trans')
-    const length = Math.min(value(b.look, 'transMs', 0), b.dur)
-    const u = (ms - b.at) / length
-    if (!kind || isFlow(kind) || u >= 1) return this.clip(ctx, b, ms, frames, group)
+    const kind = text(b.look, 'trans'), u = arrival(b, ms)
+    if (u >= 1) return this.clip(ctx, b, ms, frames, group)
     const { width: W, height: H } = ctx.canvas
     const A = this.scratch('from', W, H),
       B = this.scratch('to', W, H)

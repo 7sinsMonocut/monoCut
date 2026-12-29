@@ -7,6 +7,16 @@ import { openInput } from './layers'
 const done = new Map<string, string>()
 const queue: { id: string; file: File }[] = []
 let working: AbortController | undefined
+let resting = 0, wake: (() => void)[] = [], told = 0
+/** Leave the computer to something more important, such as an export or a save. */
+export async function undisturbed<T>(work: () => Promise<T>): Promise<T> {
+  resting++
+  try {
+    return await work()
+  } finally {
+    if (!--resting) wake.splice(0).forEach((go) => go())
+  }
+}
 /** URL of the picture, or empty while it is being made. */
 export function waveform(id: string, file?: File) {
   const known = done.get(id)
@@ -28,12 +38,18 @@ async function run() {
   const { signal } = working
   try {
     while (queue.length && !signal.aborted) {
+      if (resting) await new Promise<void>((go) => wake.push(go))
+      if (signal.aborted || !queue.length) return
       const { id, file } = queue.shift()!
       try {
         const url = await picture(file, signal)
         if (signal.aborted) return
         done.set(id, url)
-        emit('refit')
+        // Every new picture draws the whole timeline again, which is slow with hundreds of sounds.
+        if (!queue.length || performance.now() - told > (queue.length > 20 ? 3000 : 300)) {
+          emit('refit')
+          told = performance.now()
+        }
       } catch {
         // Files without sound simply have no waveform.
       }

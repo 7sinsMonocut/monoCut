@@ -4,6 +4,7 @@ import {
   Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
   AudioBufferSource, canEncodeVideo, type Input, type InputVideoTrack,
 } from 'mediabunny'
+import { Crew } from './encoders'
 import { soundCodec } from './codec'
 import { mix, rate } from './audio'
 import { CUT, Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
@@ -40,6 +41,8 @@ interface Picture {
   source: (ms: number) => number
   video?: InputVideoTrack
   image?: ImageBitmap
+  /** A still that is unpacked shortly before it is shown. */
+  still?: File
   max: number
 }
 /** Largest scale this look ever reaches, so decoding keeps enough detail. */
@@ -50,17 +53,39 @@ class Decoder {
   private open = new Map<Picture, { stream?: ReturnType<CanvasSink['canvasesAtTimestamps']>; frame?: Frame }>()
   private waiting: Picture[]
   private now = new Map<string, Frame>()
+  /** Unpacked stills with the pictures that use them. One still takes many times the size of its file. */
+  private stills = new Map<File, { image: Promise<ImageBitmap>; users: Set<Picture> }>()
   constructor(pictures: Picture[], private fps: number, private origin: number, private end: number) {
     this.waiting = pictures.slice().sort((a, b) => a.start - b.start)
   }
   get = (id: string) => this.now.get(id)
+  private unpack(t: Picture) {
+    let still = this.stills.get(t.still!)
+    if (!still) {
+      still = { image: createImageBitmap(t.still!), users: new Set() }
+      still.image.catch(() => {})
+      this.stills.set(t.still!, still)
+    }
+    still.users.add(t)
+    return still.image
+  }
+  private pack(t: Picture) {
+    const still = t.still && this.stills.get(t.still)
+    if (!still || !still.users.delete(t) || still.users.size) return
+    this.stills.delete(t.still!)
+    void still.image.then((image) => image.close(), () => {})
+  }
   async advance(frame: number) {
     const ms = this.origin + (frame * 1000) / this.fps
     while (this.waiting.length && this.waiting[0].start <= ms) {
       const t = this.waiting.shift()!
-      if (t.end <= ms) continue
-      if (t.image) {
-        this.open.set(t, { frame: { image: t.image, w: t.image.width, h: t.image.height } })
+      if (t.end <= ms) {
+        this.pack(t)
+        continue
+      }
+      const image = t.image ?? (t.still && (await this.unpack(t)))
+      if (image) {
+        this.open.set(t, { frame: { image, w: image.width, h: image.height } })
         continue
       }
       const video = t.video!
@@ -81,11 +106,14 @@ class Decoder {
       })
       this.open.set(t, { stream: sink.canvasesAtTimestamps(times()) })
     }
+    // The next few are unpacked while this one is on screen.
+    for (const t of this.waiting.slice(0, 4)) if (t.still && t.start - ms < 20000) void this.unpack(t)
     this.now.clear()
     for (const [t, state] of this.open) {
       if (ms >= t.end) {
         await state.stream?.return(undefined)
         this.open.delete(t)
+        this.pack(t)
         continue
       }
       if (state.stream) {
@@ -99,6 +127,8 @@ class Decoder {
   }
   async close() {
     for (const { stream } of this.open.values()) await stream?.return(undefined)
+    for (const { image } of this.stills.values()) void image.then((i) => i.close(), () => {})
+    this.stills.clear()
   }
 }
 export let exportNote = ''
@@ -125,7 +155,6 @@ export async function encode(
     height = Math.max(2, Math.round((plan.height * ratio) / 2) * 2)
   const bitrate = (preview ? 1 : plan.settings.mbps) * 1000000
   const inputs = new Map<File, Input>()
-  const bitmaps: ImageBitmap[] = []
   function source(file?: File) {
     if (!file) throw Error('Source media unavailable. Reopen the project.')
     if (!inputs.has(file)) inputs.set(file, openInput(file))
@@ -145,7 +174,7 @@ export async function encode(
   const pages = new SceneRenderer(files)
   const renderer = new Renderer()
   renderer.fine = 48
-  let decoder: Decoder | undefined, blocks: ReturnType<typeof mix> | undefined
+  let crew: Crew | undefined, decoder: Decoder | undefined, blocks: ReturnType<typeof mix> | undefined
   try {
     const scenes = plan.mangaScenes ?? []
     // Panel-linked recordings start where their scene starts.
@@ -166,11 +195,7 @@ export async function encode(
         max: Math.max(width, height) * largest(c.look) * (text(c.look, 'fit') === 'cover' ? 1.8 : 1),
       }
       if (c.kind === 'image') {
-        if (showPrimary) {
-          const image = await createImageBitmap(file)
-          bitmaps.push(image)
-          pictures.push({ ...range, image })
-        }
+        if (showPrimary) pictures.push({ ...range, still: file })
         continue
       }
       if (showPrimary) {
@@ -222,12 +247,16 @@ export async function encode(
     const lo = preview ? Math.min(previewStart, total - 1) : Math.max(0, Math.min(plan.range?.[0] ?? 0, total - 1)),
       hi = preview ? Math.min(total, lo + 5000) : Math.max(lo + 1, Math.min(plan.range?.[1] ?? total, total))
     const began = performance.now()
-    let told = 0
+    let told = 0, moved = 0
     /** Move the bar and say how much longer it takes, about once a second. */
     const report = (share: number) => {
+      const now = performance.now()
+      // Each step paints the page again, and with a long timeline that costs more than the video.
+      if (now - moved < 250) return
+      moved = now
       const bar = document.querySelector<HTMLProgressElement>('[role=dialog] progress'), text = document.querySelector('.export-left')
       if (bar) bar.value = Math.min(1, share)
-      const now = performance.now(), left = ((now - began) / share) * (1 - share)
+      const left = ((now - began) / share) * (1 - share)
       if (!text || now - told < 1000 || now - began < 3000 || !(share > 0)) return
       told = now
       text.textContent = `${Math.floor(share * 100)}%, ${left < 55000 ? 'less than a minute' : `about ${Math.round(left / 60000)} min`} left`
@@ -264,8 +293,9 @@ export async function encode(
             ? 'vp9'
             : 'vp8'
       if (!(await canEncodeVideo(codec, size))) throw Error('Video encoder unavailable. Try a smaller size or another format.')
-      video = new CanvasSource(canvas, { codec, bitrate })
-      output.addVideoTrack(video, { frameRate: fps })
+      crew = mp4 && !preview ? await Crew.gather(canvas, fps, bitrate) : undefined
+      if (!crew) video = new CanvasSource(canvas, { codec, bitrate })
+      output.addVideoTrack(crew?.source ?? video!, { frameRate: fps })
       if (blocks) {
         const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 160000 }
         const chosen = await soundCodec(mp4, options)
@@ -315,9 +345,10 @@ export async function encode(
       if (writer) {
         writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))
         if (frame % 4 === 0) await new Promise((r) => setTimeout(r))
-      } else await video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000))
+      } else await (crew ? crew.add(canvas, frame / fps, Math.min(1 / fps, (hi - ms) / 1000)) : video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000)))
       if (frame % 5 === 0) report((ms - lo) / (hi - lo))
     }
+    await crew?.finish()
     if (blocks && audio) for await (const rest of blocks) await audio.add(rest)
     signal.throwIfAborted()
     if (renderer.missing) exportNote = 'Pixel effects were skipped because WebGL2 is unavailable on this device.'
@@ -333,10 +364,10 @@ export async function encode(
     throw error
   } finally {
     await blocks?.return(undefined)
+    crew?.close()
     await decoder?.close()
     renderer.close()
     pages.close()
-    for (const image of bitmaps) image.close()
     for (const item of inputs.values()) item.dispose()
   }
 }

@@ -1,7 +1,7 @@
 // Handles over the preview: click to select, drag to move, corners to resize,
 // the round handle to rotate. Shapes and masks can be drawn point by point.
 import { emit } from './bus'
-import { drawOrder, findClip, Renderer } from './draw'
+import { arrival, drawOrder, findClip, Renderer } from './draw'
 import { captionsVisible, layers, type Layer } from './layers'
 import { frameOf, isPlaying, monitorTime, onFrame, sequence } from './monitor'
 import { ClipTarget, choose, CueTarget, LayerTarget, onSelection, selection, target, type Target } from './target'
@@ -85,7 +85,9 @@ export function drawGizmo() {
   const t = selection.kind ? target() : undefined
   setStage(v)
   const deep = t && !isPlaying() && !tool && is3d(t) ? handleKey(t) : undefined
-  const box = t && !isPlaying() && !tool && !isFree() ? boxOf(t) : undefined
+  // At the start of a transition the picture on screen is still the clip before this one.
+  const coming = t instanceof ClipTarget && arrival(t.clip, monitorTime()) < 0.5 && sequence().clips[0] !== t.clip
+  const box = t && !isPlaying() && !tool && !isFree() && !coming ? boxOf(t) : undefined
   // A clip that simply fills the frame needs no outline until it is moved.
   const quiet = t instanceof ClipTarget && box && !t.look
   const key = JSON.stringify([v.x, v.y, v.k, box, quiet, tool?.hint, points, guides, deep])

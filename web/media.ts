@@ -8,7 +8,7 @@ import { autosave, flush, localProject, localProjects, localRevision, removeLoca
 import { emit, toast } from './bus'
 import { parseCube, luts } from './fx'
 import { panels } from './panels'
-import { stopPeaks, waveform } from './peaks'
+import { stopPeaks, undisturbed, waveform } from './peaks'
 import {
   createProject,
   writeProject,
@@ -20,7 +20,7 @@ import {
   unregisterSource,
   unregisterSources,
 } from './project'
-import { remember, forget, shareable, share } from './save'
+import { draft, remember, sound, forget, shareable, share } from './save'
 import { browse, pageFiles } from './chapters'
 import { agent, local } from './local'
 import { studio } from './studio'
@@ -630,8 +630,10 @@ export const media = {
   releaseSource,
   async saveProject(json: string) {
     try {
-      const { project, files: assets } = await buildProject(json)
-      return remember(await writeProject(project, assets))
+      return await undisturbed(async () => {
+        const { project, files: assets } = await buildProject(json)
+        return remember(await writeProject(project, assets))
+      })
     } catch (e) {
       throw String(e)
     }
@@ -659,7 +661,16 @@ export const media = {
     try {
       const plan = JSON.parse(json)
       if (plan.pages) plan.mangaScenes = scenesFor(plan.pages, mangaViews)
-      return remember(await encode(plan, files, controller.signal))
+      const { format, mbps } = plan.settings, seconds = Math.max(lengthOf(layers.tracks), plan.clips.reduce((n: number, c: { start: number; end: number; speed?: number }) => n + (c.end - c.start) / (c.speed || 1), 0)) / 1000
+      // From about 200 MB on, the video is written to the disk while it is made.
+      const disk = ['mp4', 'webm'].includes(format) && (seconds * mbps) / 8 > 200 ? await draft(format, (seconds * (mbps + 0.2) * 1e6) / 8) : undefined
+      try {
+        const made = await undisturbed(() => encode(plan, files, controller!.signal, undefined, undefined, disk?.stream))
+        return remember(await sound(disk ? await disk.done() : made))
+      } catch (e) {
+        await disk?.drop()
+        throw e
+      }
     } catch (e) {
       throw controller.signal.aborted ? '' : String(e)
     } finally {
