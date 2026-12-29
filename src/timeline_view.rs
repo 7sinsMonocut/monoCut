@@ -267,6 +267,7 @@ impl App {
                 <i class="divider"/>
                 <button title={tip("Snap to clips, markers and text","snap")} aria-pressed={self.snap.to_string()} onclick={link.callback(|_|Msg::ToggleSnap)}>{icon("magnet")}<span>{"Snap"}</span></button>
                 <button title="Keep overlays, music and text attached to the footage while cutting" aria-pressed={self.ripple.to_string()} onclick={cmd("ripple")}>{icon("link")}<span>{"Follow cuts"}</span></button>
+                <button id="graph-button" title={tip("Motion graph: shape keyframes as curves","graph")} disabled={empty} onclick={cmd("graph")}>{icon("graph")}<span>{"Graph"}</span></button>
                 <div class="space"/>
                 <button title="Add video overlay track" onclick={link.callback(|_|Msg::AddTimelineTrack("video"))}>{"+V"}</button>
                 <button title="Add audio track" onclick={link.callback(|_|Msg::AddTimelineTrack("audio"))}>{"+A"}</button>
@@ -352,6 +353,7 @@ impl App {
             </div>
             </div>
             </div>
+            <section class="graph" id="graph" aria-label="Motion graph" hidden=true/>
         </section>
         }
     }

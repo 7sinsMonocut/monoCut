@@ -14,6 +14,8 @@
 | `web/look.ts` | Every animatable setting with its default and limits, keyframes and easing |
 | `web/audio.ts`, `web/dsp.ts` | Sound processing shared by preview and export, loudness, silence, beats and scene cuts |
 | `web/vowels.ts`, `web/lips.ts`, `web/face.ts` | Lip sync. `vowels.ts` measures a voice, `lips.ts` writes keyframes, `face.ts` draws mouths and picks pictures from `mouthOpen`, `mouthWide` and `blink` |
+| `web/graph.ts` | Motion graph. A key may carry two handles (`Handles` in `look.ts`), which `src/warp.rs` reads as well |
+| `web/before.ts` | Before and after. A second `Renderer` draws the same moment from looks without colors and effects |
 | `web/mixer.ts`, `web/tone.ts` | Mixer of the Audio workspace, equalizer curve, dynamics and ready-made sounds. A channel is a look too, on timeline time |
 | `web/monitor.ts`, `web/export.ts` | Live playback, and encoding through Mediabunny and WebCodecs |
 | `web/inspector.ts`, `web/shelf.ts`, `web/gizmo.ts`, `web/palette.ts` | Settings, left-hand tabs, handles on the preview, command search |

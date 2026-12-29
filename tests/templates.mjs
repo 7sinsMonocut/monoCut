@@ -97,10 +97,13 @@ await run(async (t, page, dir) => {
   await (await wait).saveAs(project)
   await page.keyboard.press('Escape')
   await page.locator('input[type=file][accept*=".monocut"]').first().setInputFiles(project)
-  await page.waitForTimeout(1500)
-  await t.seek(2000)
-  // Opening may still be under way, and it puts the playhead back to the start.
-  for (let n = 0; n < 20 && (await t.color(0.5, 0.86))[0] > 60; n++) await t.seek(2000)
+  // Until it is open the old project is still there and looks the same. Opening clears what could be undone
+  // and puts the playhead back to the start.
+  await page.waitForFunction(() => document.querySelector('.editor-header button[aria-label^="Undo"], .editor-header button[title^="Undo"]')?.disabled)
+  for (let n = 0; n < 20; n++) {
+    await t.seek(2000)
+    if ((await t.color(0.5, 0.86))[0] < 60) break
+  }
   near(await t.color(0.5, 0.86), [32, 192, 192], 'after opening it again')
 })
 console.log('Templates of After Effects and Fusion, grades, words and colors from outside, undo, export, saving')

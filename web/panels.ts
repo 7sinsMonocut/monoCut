@@ -2,6 +2,7 @@
 import { emit } from './bus'
 import { mountGizmo } from './gizmo'
 import { gradePanel } from './grade'
+import { graphPanel } from './graph'
 import { inspector } from './inspector'
 import { mixerPanel } from './mixer'
 import { draw, monitorCanvas } from './monitor'
@@ -35,6 +36,7 @@ export function panels(kind: string, id: string, tab: string) {
   inspector()
   shelf(tab)
   gradePanel()
+  graphPanel()
   mixerPanel()
 }
 let resize = 0

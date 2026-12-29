@@ -1,9 +1,8 @@
 // Letter animators: a change, such as "lower and see-through", and pickers that say how strongly every letter
 // gets it at each moment. A picker is a part of the text that moves along, chance, or a formula.
 import { COMMON, formula, num, type Formula } from './nle/formula'
-import { along } from './nle/model'
 import { drift, list, TOOLS } from './nle/tools'
-import { interpolate, type Key } from './look'
+import { along, goodHandles, interpolate, type Key } from './look'
 
 export type Value = number | Key[]
 export type Tone = string | { t: number; c: string; e?: Key['e'] }[]
@@ -297,7 +296,7 @@ export function reach(list: Animator[] | undefined): number {
 
 const EASY = [undefined, 'linear', 'smooth', 'in', 'out', 'hold', 'overshoot', 'bounce']
 export function goodAnimators(all: unknown): all is Animator[] {
-  const row = (v: unknown, one: (k: Record<string, unknown>) => boolean) => Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && typeof k === 'object' && Number.isSafeInteger(k.t) && k.t >= 0 && (!i || k.t > v[i - 1].t) && EASY.includes(k.e) && one(k))
+  const row = (v: unknown, one: (k: Record<string, unknown>) => boolean) => Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && typeof k === 'object' && Number.isSafeInteger(k.t) && k.t >= 0 && (!i || k.t > v[i - 1].t) && EASY.includes(k.e) && (k.h === undefined || goodHandles(k.h)) && one(k))
   const within = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi, val = (v: unknown, lo: number, hi: number) => v === undefined || within(v, lo, hi) || row(v, (k) => within(k.v, lo, hi))
   const fields = (o: Record<string, unknown>, list: Field[]) => list.every(([n, , lo, hi]) => val(o[n], lo, hi)), hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v), tone = (v: unknown) => v === undefined || hex(v) || row(v, (k) => hex(k.c)), yes = (v: unknown) => v === undefined || v === true
   return Array.isArray(all) && all.length <= 32 && all.every((a) =>

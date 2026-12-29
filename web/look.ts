@@ -18,7 +18,14 @@ export interface Key {
   t: number
   v: number
   e?: Ease
+  /** A curve of its own on the way to the next key, used instead of `e`. See `Handles`. */
+  h?: Handles
 }
+/**
+ * The two handles of a curve: where the first one is, as a share of the time between the keys and how far
+ * its value lies from this key, and the same for the second one, whose value counts from the next key.
+ */
+export type Handles = [number, number, number, number]
 export type Curve = [number, number][]
 export interface Look {
   v?: Record<string, number>
@@ -400,6 +407,45 @@ export function ease(u: number, kind: Ease = 'smooth') {
       return u * u * (3 - 2 * u)
   }
 }
+/** Place on a handle curve, from 0 to 1, at a share of its time. src/warp.rs holds the same steps. */
+export function along(x1: number, x2: number, x: number) {
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  let lo = 0,
+    hi = 1
+  for (let i = 0; i < 40; i++) {
+    const u = (lo + hi) / 2,
+      w = 1 - u
+    if (3 * w * w * u * x1 + 3 * w * u * u * x2 + u * u * u < x) lo = u
+    else hi = u
+  }
+  return (lo + hi) / 2
+}
+export function bent(from: number, to: number, [x1, y1, x2, y2]: Handles, x: number) {
+  const u = along(x1, x2, x),
+    w = 1 - u
+  return w * w * w * from + 3 * w * w * u * (from + y1) + 3 * w * u * u * (to + y2) + u * u * u * to
+}
+/** The same movement drawn with handles. Hold and bounce have none, so they become a plain curve. */
+export function handles(a: Key, b: Key): Handles {
+  if (a.h) return a.h
+  const d = b.v - a.v
+  const [y1, y2] = { linear: [1 / 3, -1 / 3], in: [0, -1], out: [1, 0], overshoot: [4.70158 / 3, 0], smooth: [0, 0], hold: [0, 0], bounce: [0, 0] }[a.e ?? 'smooth']
+  return [1 / 3, y1 * d, 2 / 3, y2 * d]
+}
+/** Cut a curve in two at a share of its time without changing its shape. */
+export function halved(a: Key, b: Key, x: number): { v: number; before: Handles; after: Handles } {
+  const [x1, y1, x2, y2] = handles(a, b),
+    u = along(x1, x2, x),
+    mix = (p: number[], q: number[]) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u],
+    p = [0, a.v], q = [x1, a.v + y1], r = [x2, b.v + y2], s = [1, b.v],
+    pq = mix(p, q), qr = mix(q, r), rs = mix(r, s), l = mix(pq, qr), m = mix(qr, rs), mid = mix(l, m)
+  return {
+    v: mid[1],
+    before: [pq[0] / x, pq[1] - a.v, l[0] / x, l[1] - mid[1]],
+    after: [(m[0] - x) / (1 - x), m[1] - mid[1], (rs[0] - x) / (1 - x), rs[1] - b.v],
+  }
+}
 export function interpolate(keys: Key[], t: number) {
   if (t <= keys[0].t) return keys[0].v
   const last = keys[keys.length - 1]
@@ -413,11 +459,16 @@ export function interpolate(keys: Key[], t: number) {
   }
   const a = keys[lo],
     b = keys[hi]
-  return a.v + (b.v - a.v) * ease((t - a.t) / Math.max(1, b.t - a.t), a.e)
+  const u = (t - a.t) / Math.max(1, b.t - a.t)
+  return a.h ? bent(a.v, b.v, a.h, u) : a.v + (b.v - a.v) * ease(u, a.e)
 }
 export function value(look: Look | null | undefined, name: string, t: number, base?: number) {
   const keys = look?.k?.[name]
-  return keys?.length ? interpolate(keys, t) : (look?.v?.[name] ?? base ?? PROPS[name].def)
+  if (!keys?.length) return look?.v?.[name] ?? base ?? PROPS[name].def
+  // A curve may swing past its keys, but not past what the setting can be.
+  const v = interpolate(keys, t),
+    p = PROPS[name]
+  return p ? Math.max(p.min, Math.min(p.max, v)) : v
 }
 export const text = (look: Look | null | undefined, name: string, base = '') => look?.s?.[name] ?? base
 export const animated = (look: Look | null | undefined, name: string) => !!look?.k?.[name]?.length
@@ -432,16 +483,50 @@ export function putKey(look: Look, name: string, t: number, v: number, e?: Ease)
   const found = keys.find((k) => Math.abs(k.t - time) <= 8)
   if (found) {
     found.v = clampProp(name, v)
-    if (e) found.e = e
+    if (e) {
+      found.e = e
+      delete found.h
+    }
   } else {
+    const next = keys.findIndex((k) => k.t > time),
+      a = keys[next - 1]
+    if (a?.h) {
+      // The curve goes on through the new key.
+      const cut = halved(a, keys[next], (time - a.t) / (keys[next].t - a.t))
+      keys.splice(next, 0, { t: time, v: clampProp(name, v), e: e ?? a.e ?? 'smooth', ...(!e && { h: cut.after }) })
+      a.h = cut.before
+      return
+    }
     keys.push({ t: time, v: clampProp(name, v), e: e ?? 'smooth' })
     keys.sort((a, b) => a.t - b.t)
+  }
+}
+/** Put a key onto a curve without changing the movement. */
+export function pinned(keys: Key[], t: number): Key[] {
+  const i = keys.findIndex((k) => k.t >= t),
+    a = keys[i - 1]
+  if (!a?.h || keys[i].t === t) return keys
+  const cut = halved(a, keys[i], (t - a.t) / (keys[i].t - a.t))
+  return [...keys.slice(0, i - 1), { ...a, h: cut.before }, { ...a, t, v: cut.v, h: cut.after }, ...keys.slice(i)]
+}
+/** Curves go over the gap that a missing key leaves, with the handles that are still there. */
+export function mend(all: Key[], left: Key[]) {
+  for (let i = 0; i < left.length - 1; i++) {
+    const from = all.indexOf(left[i]),
+      to = all.indexOf(left[i + 1])
+    if (to - from < 2 || !all.slice(from, to).some((k) => k.h)) continue
+    const [a, z, b] = [all[from], all[to - 1], all[to]],
+      first = handles(a, all[from + 1]),
+      last = handles(z, b),
+      long = b.t - a.t
+    a.h = [(first[0] * (all[from + 1].t - a.t)) / long, first[1], 1 - ((1 - last[2]) * (b.t - z.t)) / long, last[3]]
   }
 }
 export function dropKey(look: Look, name: string, t: number) {
   const keys = look.k?.[name]
   if (!keys) return
   const left = keys.filter((k) => Math.abs(k.t - t) > 8)
+  mend(keys, left)
   if (left.length) look.k![name] = left
   else {
     // Keep the visible value when the last key goes away.
@@ -465,6 +550,8 @@ export function tidy(look: Look): Look | undefined {
   if (look.a?.length) out.a = look.a
   return Object.keys(out).length ? out : undefined
 }
+export const goodHandles = (h: unknown): h is Handles =>
+  Array.isArray(h) && h.length === 4 && h.every((x) => typeof x === 'number' && Math.abs(x) <= 1e9) && [h[0], h[2]].every((x) => x >= 0 && x <= 1)
 export function validateLook(look: unknown): asserts look is Look | undefined | null {
   if (look === undefined || look === null) return
   const fail = (): never => {
@@ -486,6 +573,7 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
     for (const key of keys) {
       if (!key || !good(n, key.v) || !Number.isSafeInteger(key.t) || key.t <= before) fail()
       if (key.e !== undefined && !EASES.some((e) => e[0] === key.e)) fail()
+      if (key.h !== undefined && !goodHandles(key.h)) fail()
       before = key.t
     }
   }

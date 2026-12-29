@@ -7,7 +7,7 @@ import { ready, type Extension } from './extensions'
 import { job, sheet, type Job } from './jobs'
 import { addFile, layers } from './layers'
 import { connected, local } from './local'
-import { interpolate, type Look } from './look'
+import { interpolate, pinned, type Look } from './look'
 import { ClipTarget, LayerTarget, target } from './target'
 import { unzip } from './unzip'
 import { rateAt, spanOf } from './warp'
@@ -37,7 +37,8 @@ function piece(files: Map<string, File>): Piece {
 /** Keyframes after the part from `by` to `end` became a file of its own. */
 export function moved(look: Look | null | undefined, by: number, end: number): Look {
   const out = structuredClone(look ?? {}) as Look
-  for (const [name, keys] of Object.entries(out.k ?? {})) {
+  for (const [name, all] of Object.entries(out.k ?? {})) {
+    const keys = pinned(pinned(all, by), end)
     const inside = keys.filter((k) => k.t >= by && k.t <= end).map((k) => ({ ...k, t: Math.round(k.t - by) }))
     // What a key outside of the part did at its edges is kept there.
     if (keys[0].t < by && inside[0]?.t !== 0) inside.unshift({ ...keys.filter((k) => k.t < by).pop()!, t: 0, v: interpolate(keys, by) })

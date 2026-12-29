@@ -1,7 +1,7 @@
 // Drawings: groups of lines with their colors, and steps that change the lines on the way, such as a line
 // that draws itself or a repeater. Everything may move over time. The list of a group is read from the top:
 // a color paints all lines above it, and what stands higher lies in front.
-import { interpolate, type Ease, type Key } from './look'
+import { goodHandles, interpolate, type Ease, type Key } from './look'
 import { lineAt, type OutlineAt } from './outlines'
 
 export type Value = number | Key[]
@@ -561,7 +561,7 @@ export function goodDrawing(d: unknown): d is Drawing {
   const EASY = [undefined, 'linear', 'smooth', 'in', 'out', 'hold', 'overshoot', 'bounce']
   let left = 50000, room = 3e6
   const num = (v: unknown, lo = -1e6, hi = 1e6) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
-  const row = (v: unknown, one: (k: Record<string, unknown>) => boolean) => Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && typeof k === 'object' && Number.isSafeInteger(k.t) && k.t >= 0 && (!i || k.t > v[i - 1].t) && EASY.includes(k.e) && one(k))
+  const row = (v: unknown, one: (k: Record<string, unknown>) => boolean) => Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && typeof k === 'object' && Number.isSafeInteger(k.t) && k.t >= 0 && (!i || k.t > v[i - 1].t) && EASY.includes(k.e) && (k.h === undefined || goodHandles(k.h)) && one(k))
   const val = (v: unknown, lo?: number, hi?: number) => v === undefined || num(v, lo, hi) || row(v, (k) => num(k.v, lo, hi))
   const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
   const many = (p: unknown, by: number, least: number, hi: number) => Array.isArray(p) && p.length >= least && p.length % by === 0 && (room -= p.length) > 0 && p.every((v) => num(v, -hi, hi))

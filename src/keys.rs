@@ -94,6 +94,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("zoom-in", "Zoom in", &["=", "+"]),
         both("zoom-out", "Zoom out", &["-"]),
         cmd("fit", "Fit the timeline", &["Shift Z"], &["\\", "Shift Z"]),
+        both("graph", "Motion graph: shape keyframes as curves", &["G"]),
         both("maximize", "Fill the window with the panel under the pointer", &["`"]),
         plain("add-video-track", "Add a video track"),
         plain("add-audio-track", "Add an audio track"),
@@ -136,6 +137,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("grade-matte", "Show the color selection", &["Shift H"]),
         both("grade-off", "Grade on or off, to compare", &["Shift G"]),
         both("grade-still", "Grab a still with its grade", &["Ctrl Alt G"]),
+        both("before-after", "Before and after: compare with the picture without colors and effects", &["Shift B"]),
         plain("grade-all", "Copy the grade to every clip"),
         plain("grade-each", "Balance every clip by itself"),
     ]),
@@ -204,12 +206,12 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "unnest"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "clean-sound", "duck", "score", "loudness", "revoice", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
-    ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "scopes", "-", "grade-still", "grade-all", "grade-each"]),
+    ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "before-after", "scopes", "-", "grade-still", "grade-all", "grade-each"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
     ("Create", &["song", "beatcut", "craft", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
-    ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "scopes"]),
+    ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes"]),
 ];
 
 /// A menu without the commands in `hidden`, and without lines that separate nothing.

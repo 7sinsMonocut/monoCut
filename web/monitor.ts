@@ -412,6 +412,11 @@ function compose() {
   lastDraw = performance.now()
   for (const hook of hooks) hook(ctx)
 }
+/** The picture of this moment made by another renderer, or from other data. */
+export function composeWith(own: Renderer, ctx: CanvasRenderingContext2D, plan: Sequence, data: typeof layers) {
+  own.fine = renderer.fine
+  own.render(ctx, plan, data, position, frames, { heard, paused: !playing })
+}
 /** Compose on the next animation frame once the needed pictures are decoded. */
 Space.later = () => draw()
 export function draw() {

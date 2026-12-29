@@ -27,6 +27,8 @@ import './act'
 import './stream'
 import './rec/ui'
 import './slow'
+// After everything else that reads the finished picture.
+import './before'
 import { media } from './media'
 import init from '../pkg/monocut'
 

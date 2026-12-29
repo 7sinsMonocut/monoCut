@@ -88,7 +88,7 @@ export function pickOne(label: string, options: [string, string][], get: () => s
   line.append(el('span', label), input)
   syncs.push(() => {
     const v = get()
-    if (![...input.options].some((o) => o.value === v)) input.add(new Option('Custom', v))
+    if (![...input.options].some((o) => o.value === v)) input.add(new Option(v === 'own' ? 'Own curve' : 'Custom', v))
     input.value = v
   })
   return line
@@ -348,14 +348,17 @@ function easing() {
     () => {
       const t = target(),
         list = t.look?.k?.[names()[0]] ?? []
-      return (list.filter((k) => k.t <= t.time + 8).pop() ?? list[0])?.e ?? 'smooth'
+      const key = list.filter((k) => k.t <= t.time + 8).pop() ?? list[0]
+      return key?.h ? 'own' : (key?.e ?? 'smooth')
     },
     (v) =>
-      target().change((look) => {
+      v !== 'own' && target().change((look) => {
         const time = target().time
         for (const keys of Object.values(look.k ?? {})) {
           const key = keys.filter((k) => k.t <= time + 8).pop() ?? keys[0]
-          if (key) key.e = v as Ease
+          if (!key) continue
+          key.e = v as Ease
+          delete key.h
         }
       }),
   )
@@ -368,7 +371,7 @@ function easing() {
     else if (t instanceof LayerTarget) emit('seek', t.layer.start + timeOf(t.layer, next) + 1)
     else if (t instanceof CueTarget) emit('seek', t.cue.startMs + next)
   }
-  const tools = line(press('Previous key', () => step(-1)), press('Next key', () => step(1)), press('Remove all keys', () => target().change((look) => {
+  const tools = line(press('Previous key', () => step(-1)), press('Next key', () => step(1)), press('Motion graph', () => emit('cmd', 'graph'), 'Show the movement as curves and shape them'), press('Remove all keys', () => target().change((look) => {
     const now = target()
     for (const n of Object.keys(look.k ?? {})) (look.v ??= {})[n] = now.get(n)
     delete look.k

@@ -3,7 +3,7 @@
 // account of what is the same, what is only close and what is left out.
 import { CHANGES, PICKS, told, type Animator } from '../animator'
 import type { Layer } from '../layers'
-import { BLENDS, interpolate, type Key, type Look } from '../look'
+import { BLENDS, interpolate, type Handles, type Key, type Look } from '../look'
 import type { Nest } from '../nest'
 import { lineAt, type Outline, type OutlineAt } from '../outlines'
 import type { Project, ProjectAsset, ProjectClip, TextCue } from '../project'
@@ -1028,10 +1028,12 @@ function stopped(look: Look, at: number): Look {
   for (const [n, k] of Object.entries(look.k ?? {})) v[n] = interpolate(k, at)
   return { ...look, v, k: undefined, ...(look.d && { d: { ...look.d, list: remade(look.d.list, (x) => (typeof x === 'number' ? x : interpolate(x, at)), (c) => c, (p) => [{ t: 0, p: lineAt(p, at) }], (g) => [{ t: 0, p: lineAt(g, at) }]) } }), ...(look.m && { m: look.m.map((o) => ({ ...o, lines: [{ t: 0, p: lineAt(o.lines, at) }] })) }) }
 }
+/** The curve that led to a key now leads away from it. */
+const backwards = (k?: { h?: Handles }) => ({ h: k?.h && ([1 - k.h[2], k.h[3], 1 - k.h[0], k.h[1]] as Handles) })
 /** A layer of a nest that runs backwards. */
 function mirrored(l: Layer, length: number): Layer {
-  const span = spanOf(l), start = Math.max(0, Math.round(length - l.start - span)), turn = l.from + l.to, flip = <K extends { t: number; e?: string }>(keys: K[]): K[] =>
-    keys.map((k, i) => ({ ...k, t: Math.max(0, turn - k.t), e: ({ in: 'out', out: 'in' } as Record<string, string>)[keys[i - 1]?.e ?? ''] ?? keys[i - 1]?.e })).reverse().filter((k, i, all) => !i || k.t > all[i - 1].t) as K[]
+  const span = spanOf(l), start = Math.max(0, Math.round(length - l.start - span)), turn = l.from + l.to, flip = <K extends { t: number; e?: string; h?: Handles }>(keys: K[]): K[] =>
+    keys.map((k, i) => ({ ...k, t: Math.max(0, turn - k.t), e: ({ in: 'out', out: 'in' } as Record<string, string>)[keys[i - 1]?.e ?? ''] ?? keys[i - 1]?.e, ...backwards(keys[i - 1]) })).reverse().filter((k, i, all) => !i || k.t > all[i - 1].t) as K[]
   if (!l.gen || !l.look) return { ...l, start }
   const { look } = l
   return { ...l, start, look: { ...look, ...(look.k && { k: Object.fromEntries(Object.entries(look.k).map(([n, k]) => [n, flip(k)])) }), ...(look.m && { m: look.m.map((o) => ({ ...o, lines: flip(o.lines) })) }), ...(look.d && { d: { ...look.d, list: remade(look.d.list, (x) => (typeof x === 'number' ? x : flip(x)), (c) => (typeof c === 'string' ? c : flip(c)), flip, flip) } }) } }

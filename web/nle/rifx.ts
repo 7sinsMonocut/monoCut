@@ -1,6 +1,7 @@
 // The file format of After Effects projects: a tree of chunks, big end first. This part knows chunks,
 // groups of properties and values with their keyframes, but not what any of them mean.
-import { along, Curve, curve, type Knot, type Num } from './model'
+import { along } from '../look'
+import { Curve, curve, type Knot, type Num } from './model'
 
 const letters = new TextDecoder()
 export class Chunk {

@@ -1,6 +1,6 @@
 // Masks made of curved lines. An item can have several. Each adds to what is shown, takes away from it
 // or keeps only what lies inside, and its line, softness, size and strength may move over time.
-import { ease, interpolate, type Ease, type Key } from './look'
+import { ease, goodHandles, interpolate, type Ease, type Key } from './look'
 
 export interface OutlineAt {
   t: number
@@ -101,7 +101,7 @@ export function cutOut(list: Outline[], t: number, w: number, h: number, sheet: 
 export function goodOutlines(list: unknown): list is Outline[] {
   const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
   const moving = (v: unknown, lo: number, hi: number) =>
-    v === undefined || num(v, lo, hi) || (Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && Number.isSafeInteger(k.t) && k.t > (i ? v[i - 1].t : -1) && num(k.v, lo, hi) && known(k.e)))
+    v === undefined || num(v, lo, hi) || (Array.isArray(v) && v.length > 0 && v.length <= 20000 && v.every((k, i) => k && Number.isSafeInteger(k.t) && k.t > (i ? v[i - 1].t : -1) && num(k.v, lo, hi) && known(k.e) && (k.h === undefined || goodHandles(k.h))))
   const known = (e: unknown) => e === undefined || ['linear', 'smooth', 'in', 'out', 'hold', 'overshoot', 'bounce'].includes(e as string)
   let total = 0
   return (

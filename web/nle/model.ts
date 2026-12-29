@@ -3,7 +3,7 @@
 // source time, so it stays on its frame when the item is trimmed or moved.
 import type { Step } from '../drawing'
 import type { Ease, Key } from '../look'
-import { ease } from '../look'
+import { along, bent, ease, type Handles } from '../look'
 import type { RawAnimator } from './letters'
 
 export class Curve {
@@ -151,16 +151,6 @@ const bezier = (a: number, b: number, c: number, d: number, u: number) => {
   const w = 1 - u
   return w * w * w * a + 3 * w * w * u * b + 3 * w * u * u * c + u * u * u * d
 }
-/** Place along a handle curve from 0 to 1 at a share of its time. */
-export function along(x1: number, x2: number, x: number) {
-  let lo = 0, hi = 1
-  for (let i = 0; i < 40; i++) {
-    const u = (lo + hi) / 2
-    if (bezier(0, x1, x2, 1, u) < x) lo = u
-    else hi = u
-  }
-  return (lo + hi) / 2
-}
 export function curve(knots: Knot[]): Num {
   knots = knots.filter((k) => Number.isFinite(k.t) && Number.isFinite(k.v)).sort((a, b) => a.t - b.t).filter((k, i, all) => i === all.length - 1 || all[i + 1].t - k.t > 1e-6)
   if (!knots.length) return 0
@@ -185,13 +175,45 @@ export function curve(knots: Knot[]): Num {
 }
 
 const EASES: Ease[] = ['linear', 'smooth', 'in', 'out', 'overshoot']
+const LONG = [0.03, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 1]
+/** One piece of a movement as a curve with two handles, or nothing when it is not one. */
+function bend(c: Curve, a: number, b: number, near: number): Handles | undefined {
+  const d = b - a, from = c.at(a), to = c.at(b), tiny = 1e-5, want = Array.from({ length: 15 }, (_, i) => c.at(a + (d * (i + 1)) / 16))
+  // It leaves and arrives in the directions of the original. Only the length of the handles is searched.
+  const first = (c.at(a + d * tiny) - from) / tiny, last = (to - c.at(b - d * tiny)) / tiny
+  const made = (p: number, q: number): Handles => [p, first * p, 1 - q, -last * q]
+  const off = (p: number, q: number, least: number) => {
+    const h = made(p, q)
+    let far = 0
+    for (let i = 0; i < 15 && far < least; i++) far = Math.max(far, Math.abs(bent(from, to, h, (i + 1) / 16) - want[i]))
+    return far
+  }
+  const starts: [number, number, number][] = []
+  for (const u of LONG) for (const v of LONG) starts.push([off(u, v, Infinity), u, v])
+  starts.sort((x, y) => x[0] - y[0])
+  let [least, p, q] = starts[0]
+  // The way down can be a narrow valley, so it is looked for from a few places.
+  for (const at of starts.slice(0, 5)) {
+    let [far, u, v] = at
+    for (let step = 0.08; step > 1e-3 && least > near / 2; ) {
+      let better = false
+      for (let i = 0; i < 16; i++) {
+        const x = Math.max(0.001, Math.min(1, u + step * Math.cos((i * Math.PI) / 8))), y = Math.max(0.001, Math.min(1, v + step * Math.sin((i * Math.PI) / 8))), now = off(x, y, far)
+        if (now < far) ([far, u, v] = [now, x, y]), (better = true)
+      }
+      if (far < least) [least, p, q] = [far, u, v]
+      if (!better) step /= 2
+    }
+  }
+  return least <= near ? (made(p, q).map((x) => Math.round(x * 1e5) / 1e5) as Handles) : undefined
+}
 /** A movement as monoCut's keys: the fewest that stay within `near` of it. */
 export function keysOf(c: Curve, near: number, step = 34): Key[] {
   const out: Key[] = []
-  const put = (t: number, v: number, e: Ease) => {
+  const put = (t: number, v: number, e: Ease, h?: Handles) => {
     const time = Math.max(0, Math.round(t)), last = out[out.length - 1]
-    if (last && time <= last.t) Object.assign(last, { v, e })
-    else out.push({ t: time, v, e })
+    if (last && time <= last.t) (delete last.h, Object.assign(last, { v, e, ...(h && { h }) }))
+    else out.push({ t: time, v, e, ...(h && { h }) })
   }
   const part = (a: number, b: number, deep: number) => {
     const from = c.at(a), to = c.at(b), size = Math.abs(to - from)
@@ -202,6 +224,8 @@ export function keysOf(c: Curve, near: number, step = 34): Key[] {
       if (off < least - 1e-9) (least = off), (best = e)
     }
     if (least <= Math.max(near, size * 0.004) || deep <= 0 || b - a < step) return put(a, from, best)
+    const h = bend(c, a, b, Math.max(near, size * 0.004))
+    if (h) return put(a, from, 'smooth', h)
     // Cut where it turns around, otherwise in the middle.
     let turn = (a + b) / 2, far = Math.max(from, to), low = Math.min(from, to)
     for (let i = 1; i < 16; i++) {

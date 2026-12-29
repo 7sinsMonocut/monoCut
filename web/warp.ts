@@ -60,7 +60,7 @@ export function warpOf(t: Timed): Warp | undefined {
     keys = t.look?.k?.speed?.length ? t.look.k.speed : still === undefined ? undefined : [{ t: 0, v: still }]
   if (!keys) return
   let id = `${t.from} ${t.to} ${t.speed ?? 1}`
-  for (const k of keys) id += ` ${k.t} ${k.v} ${k.e ?? ''}`
+  for (const k of keys) id += ` ${k.t} ${k.v} ${k.h ?? k.e ?? ''}`
   let found = recent.get(id)
   if (!found) {
     if (recent.size >= 64) recent.delete(recent.keys().next().value!)

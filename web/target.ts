@@ -96,6 +96,7 @@ export abstract class Target {
       // The curve belongs to the key before the playhead.
       const key = keys.filter((k) => k.t <= this.time + 8).pop() ?? keys[0]
       key.e = e
+      delete key.h
     })
   }
   reset(names: string[]) {

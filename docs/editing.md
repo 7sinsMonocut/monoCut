@@ -79,6 +79,18 @@ On a Mac use Command in place of Ctrl.
 
 Drag a slider, drag the blue number sideways, or click the number to type. Hold **Shift** while dragging for ten times faster and **Ctrl** for ten times finer. Double-click a name to reset it. Each drag is one undo step. The diamond beside a setting adds a keyframe at the playhead. After that, every change at another time adds the next one, and the value moves between them. Choose the kind of movement under **Motion between keyframes**. **Previous key** and **Next key** jump between them.
 
+### Motion graph
+
+Press **G**, or **Graph** above the timeline, to see the keyframes of the selected item as curves. The settings that move are on the left. The chosen one is drawn in blue, the others lie thin behind it. **Animate…** begins with another setting.
+
+- Drag a key to change its time and value. **Shift** keeps one of the two. Click with Shift, or drag a box, to choose several. A double-click on the curve adds a key without changing the movement, a double-click on a key removes it, and so does **Delete**.
+- The orange handles of a chosen key bend the curve. Both sides stay in line where the curve has no corner. **Alt** moves one side alone, **Shift** keeps the handle level.
+- The small pictures at the top are ready-made ways from the chosen key to the next, from linear to very strong, swinging and bouncing. **Round** leads the curve through the keys without corners.
+- **Speed** shows how fast the value changes. Raise a handle there to pass a key faster, pull it sideways to slow down over a longer time.
+- Click the numbers at the top to move the playhead, turn the wheel to zoom, and use **Show all** to see everything again.
+
+Curves of After Effects, Premiere Pro and DaVinci Resolve projects come in with their handles where monoCut can keep them as they are.
+
 Drag the picture in the preview to move it, its corners to scale it and the top handle to turn it.
 
 ## Speed, slow motion and reverse
@@ -233,7 +245,7 @@ Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades ever
 - **Camera** — Turns flat S-Log3, LogC3 and V-Log pictures into ordinary ones before the first node.
 - **Gallery** — **Grab a still** keeps the picture with its grade. **Apply** uses the grade on another clip, **Match** finds one that makes the clip look like the still, **Compare** lays the still over half of the preview. Stills stay on this device and are not part of the project file.
 
-**To all clips** copies the grade, and Shift+G shows the picture without it. The diamond beside a wheel or number adds a keyframe, so a grade can change over time.
+**To all clips** copies the grade, and Shift+G shows the picture without it. **Shift+B**, or the button with the divided picture under the preview, compares before and after: split with an edge to drag, side by side, or only before. It leaves out all colors and effects of every item, also while playing, and never changes the export. The diamond beside a wheel or number adds a keyframe, so a grade can change over time.
 
 **Color → Balance every clip by itself** gives all clips the same middle brightness, contrast and color balance, each with a correction of its own. Use it when clips come from different places, before you give them one look.
 

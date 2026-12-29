@@ -7,8 +7,8 @@ The current release is the [0.8.0 preview](https://github.com/7sinsMonocut/monoC
 | Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, whole-document undo, autosave | Nested sequences, multicamera, sync by sound, grouping, source monitor, bins |
 | Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal and filling of areas by model, adjustment layers, motion parents | Combining several masks, motion blur, stabilization |
 | 3D | Objects, 3D text and files, lights, shadows, camera with lens and focus, ready-made moves, free view with handles | Editing single points of a mesh, bones, particles |
-| Motion | Keyframes with easing on every number, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Graph editor, motion paths, saved presets |
-| Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
+| Motion | Keyframes with easing on every number, motion graph with handles and speed view, own presets, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Motion paths |
+| Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, before and after view, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
 | Sound | Mixer with buses, graphic EQ, compressor, gate, de-esser, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Sends, noise reduction by model |
 | Characters | Lip sync for drawn mouths and sets of pictures, drawn and VRM avatars, gestures and moods, live control with mouse and webcam, acting from captions, a window for streaming programs | Avatar from one picture, drawing frame by frame |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |

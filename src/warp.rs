@@ -10,6 +10,8 @@ struct Key {
     t: f64,
     v: f64,
     ease: Ease,
+    /// A curve of its own with two handles, see `Handles` in web/look.ts.
+    bend: Option<[f64; 4]>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ease {
@@ -64,6 +66,28 @@ impl Ease {
     }
 }
 
+fn bent(from: f64, to: f64, [x1, y1, x2, y2]: [f64; 4], x: f64) -> f64 {
+    let u = if x <= 0. {
+        0.
+    } else if x >= 1. {
+        1.
+    } else {
+        let (mut lo, mut hi) = (0., 1.);
+        for _ in 0..40 {
+            let u: f64 = (lo + hi) / 2.;
+            let w = 1. - u;
+            if 3. * w * w * u * x1 + 3. * w * u * u * x2 + u * u * u < x {
+                lo = u;
+            } else {
+                hi = u;
+            }
+        }
+        (lo + hi) / 2.
+    };
+    let w = 1. - u;
+    w * w * w * from + 3. * w * w * u * (from + y1) + 3. * w * u * u * (to + y2) + u * u * u * to
+}
+
 fn read(look: &Value) -> Vec<Key> {
     if let Some(keys) = look["k"]["speed"].as_array().filter(|k| !k.is_empty()) {
         return keys
@@ -73,11 +97,12 @@ fn read(look: &Value) -> Vec<Key> {
                     t: k["t"].as_f64()?,
                     v: k["v"].as_f64()?,
                     ease: Ease::read(k["e"].as_str()),
+                    bend: k["h"].as_array().and_then(|h| h.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?.try_into().ok()),
                 })
             })
             .collect();
     }
-    let still = look["v"]["speed"].as_f64().map(|v| Key { t: 0., v, ease: Ease::Linear });
+    let still = look["v"]["speed"].as_f64().map(|v| Key { t: 0., v, ease: Ease::Linear, bend: None });
     still.into_iter().collect()
 }
 
@@ -90,7 +115,11 @@ fn percent(keys: &[Key], t: f64) -> f64 {
     let Some(b) = keys.get(next) else {
         return a.v;
     };
-    a.v + (b.v - a.v) * a.ease.at((t - a.t) / (b.t - a.t).max(1.))
+    let u = (t - a.t) / (b.t - a.t).max(1.);
+    match a.bend {
+        Some(bend) => bent(a.v, b.v, bend, u),
+        None => a.v + (b.v - a.v) * a.ease.at(u),
+    }
 }
 
 /// Timeline milliseconds for every small step through a part of the source.
@@ -207,6 +236,8 @@ mod tests {
         assert_eq!(span(&ramp(json!([{"t": 0, "v": 100}])), 0, 4000, 1.), 4000);
         assert_eq!(span(&json!({"v": {"speed": 50}}), 0, 4000, 1.), 8000);
         assert_eq!(span(&json!(null), 0, 4000, 2.), 2000);
+        let own = ramp(json!([{"t": 500, "v": 100, "h": [0.6, 0, 0.2, 40]}, {"t": 3000, "v": 400, "h": [0.1, -350, 0.9, 0]}, {"t": 5000, "v": 60}]));
+        assert_eq!(span(&own, 500, 5500, 1.), 4077);
         let w = warp(&hero, 500, 5500, 1.).unwrap();
         for t in [0., 700., 1900., 3200.] {
             assert!((w.time(w.source(t)) - t).abs() < 1e-6);

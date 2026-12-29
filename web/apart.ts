@@ -6,7 +6,7 @@ import type { Job } from './jobs'
 import { addFile, layers, openInput, type Layer } from './layers'
 import { layer } from './layouts'
 import { local } from './local'
-import type { Look } from './look'
+import type { Handles, Look } from './look'
 import { moved } from './slow'
 import { unzip } from './unzip'
 
@@ -14,7 +14,7 @@ import { unzip } from './unzip'
 export function spread(near: Look, far: Look, a: [number, number], b: [number, number]) {
   const grow = (look: Look, by: [number, number], [from, to]: [number, number]) => {
     const have = look.k?.scale, base = look.v?.scale ?? 100, at = (v: number, t: number) => Math.round(v * (by[0] + ((by[1] - by[0]) * (t - from)) / Math.max(1, to - from))) / 100
-    ;(look.k ??= {}).scale = have?.length ? have.map((k) => ({ ...k, v: at(k.v, k.t) })) : [{ t: Math.round(from), v: at(base, from), e: 'linear' }, { t: Math.round(to), v: at(base, to), e: 'linear' }]
+    ;(look.k ??= {}).scale = have?.length ? have.map((k) => ({ ...k, v: at(k.v, k.t), ...(k.h && { h: [k.h[0], at(k.h[1], k.t), k.h[2], at(k.h[3], k.t)] as Handles }) })) : [{ t: Math.round(from), v: at(base, from), e: 'linear' }, { t: Math.round(to), v: at(base, to), e: 'linear' }]
   }
   grow(near, [100, 109], a)
   // What is painted in shows less when it is a little out of focus.

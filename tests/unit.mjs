@@ -10,6 +10,8 @@ const { pulses, RAMPS, shaped } = await load('./web/shapes.ts')
 const rate = 48000
 {
   // The same numbers as in src/warp.rs.
+  const own = { k: { speed: [{ t: 500, v: 100, h: [0.6, 0, 0.2, 40] }, { t: 3000, v: 400, h: [0.1, -350, 0.9, 0] }, { t: 5000, v: 60 }] } }
+  assert.equal(spanOf({ from: 500, to: 5500, look: own }), 4077)
   const hero = { k: { speed: [{ t: 1000, v: 300, e: 'smooth' }, { t: 2500, v: 30, e: 'out' }, { t: 4000, v: 250 }] } }
   assert.equal(spanOf({ from: 500, to: 5500, look: hero }), 3280)
   assert.equal(spanOf({ from: 500, to: 5500, speed: 1.5, look: hero }), 2186)
@@ -321,6 +323,31 @@ const Y = await import('../web/lyrics.ts')
   assert.deepEqual(old, { s: { fx: 'spark' }, v: {} })
 }
 {
+  // Curves with handles: the named ways are the same curves, and a new or a missing key keeps the movement.
+  const L = await load('./web/look.ts')
+  const keys = (e) => [{ t: 200, v: 40, e }, { t: 1200, v: -60 }]
+  for (const e of ['linear', 'smooth', 'in', 'out', 'overshoot']) {
+    const plain = keys(e), drawn = [{ ...plain[0], h: L.handles(...plain) }, plain[1]]
+    for (let t = 150; t <= 1250; t += 13) assert.ok(Math.abs(L.interpolate(plain, t) - L.interpolate(drawn, t)) < 1e-4, `${e} at ${t}`)
+  }
+  const old = () => [{ t: 0, v: 10, h: [0.8, 0, 0.3, 30] }, { t: 1000, v: 90, h: [0.2, -60, 0.6, 5] }, { t: 1700, v: 20 }]
+  for (const at of [120, 640, 990, 1300]) {
+    const look = { k: { x: old() } }
+    L.putKey(look, 'x', at, L.interpolate(old(), at))
+    L.validateLook(look)
+    const cut = L.pinned(old(), at)
+    assert.equal(look.k.x.length, 4)
+    for (let t = 0; t <= 1700; t += 17) for (const now of [look.k.x, cut]) assert.ok(Math.abs(L.interpolate(now, t) - L.interpolate(old(), t)) < 0.01, `a key at ${at} changes ${t}`)
+    L.dropKey(look, 'x', at)
+    L.validateLook(look)
+    // It leaves and arrives in the same direction as before.
+    const lean = (list, t) => (L.interpolate(list, t + 0.5) - L.interpolate(list, t)) * 2
+    for (const t of [0, 1000, 1699]) assert.ok(Math.abs(lean(look.k.x, t) - lean(old(), t)) < 0.03, `another direction at ${t} without ${at}`)
+  }
+  assert.equal(L.value({ k: { opacity: [{ t: 0, v: 0, h: [0.3, 300, 0.3, 300] }, { t: 100, v: 100 }] } }, 'opacity', 50), 100, 'never past what a setting can be')
+  for (const h of [[0, 0, 0], [2, 0, 1, 0], [0, NaN, 1, 0], 'x', [0, 0, 1, '3']]) assert.throws(() => L.validateLook({ k: { x: [{ t: 0, v: 1, h }] } }))
+}
+{
   // Projects of other editors: movements become keys, retimed items stretches, files are found by their name.
   const M = await load('./web/nle/model.ts'), B = await load('./web/nle/build.ts'), O = await load('./web/nle/find.ts'), P = await load('./web/nle/paint.ts'), X = await load('./web/nle/xml.ts'), Fx = await load('./web/nle/fxmap.ts'), L = await load('./web/look.ts')
   const line = M.curve([{ t: 100, v: 0 }, { t: 1100, v: 50 }])
@@ -328,7 +355,7 @@ const Y = await import('../web/lyrics.ts')
   // Handles of any shape are followed as closely as the length of a frame allows.
   const bent = M.curve([{ t: 0, v: 0, out: [700, 0] }, { t: 1000, v: 300, in: [100, 200] }, { t: 1500, v: 300, hold: true }, { t: 2000, v: -40 }]), keys = M.keysOf(bent, 0.5)
   for (let ms = 0; ms <= 2000; ms += 7) if (Math.abs(ms - 2000) > 1) assert.ok(Math.abs(L.interpolate(keys, ms) - bent.at(ms)) < 4, `at ${ms}: ${L.interpolate(keys, ms)} instead of ${bent.at(ms)}`)
-  assert.ok(keys.length < 24, keys.length + ' keys')
+  assert.deepEqual([keys.length, keys.filter((k) => k.h).length], [4, 1], 'the handles are kept: ' + JSON.stringify(keys))
   assert.equal(L.interpolate(keys, 1900), 300, 'stands still until the next key')
   const S = P.traced((x) => x * x * (3 - 2 * x))
   assert.ok(S.length <= 16 && S.every(([x], i) => !i || x > S[i - 1][0]))

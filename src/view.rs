@@ -275,6 +275,7 @@ impl App {
                             if self.rate != 1. {<small>{format!("{}×",self.rate)}</small>}
                             <canvas id="meter" width="90" height="14" aria-label="Sound level"/>
                             <button title="Loop playback" aria-label="Loop playback" aria-pressed={self.settings.repeat.to_string()} class="icon" onclick={link.callback(move |_|Msg::Config(looping.clone()))}>{icon("loop")}</button>
+                            <button class="icon" id="before-button" title={tip("Before and after: compare with the picture without colors and effects","before-after")} aria-label="Before and after" disabled={empty} onclick={link.callback(|_|Msg::Cmd("before-after"))}>{icon("compare")}</button>
                             {tool("Save this frame as a picture","camera",empty,link.callback(|_|Msg::Cmd("still")))}
                             {tool("Full screen (F)","full",empty,link.callback(|_|Msg::Cmd("fullscreen")))}
                         </div>
