@@ -81,7 +81,7 @@ function form(body: HTMLElement, close: () => void, list: Extension[], files: Ma
       pic.alt = 'The picture that is changed'
       from.append(pic, el('span', 'This picture is changed.'), button('Make a new one instead', () => use()))
     } else {
-      const chosen = selected(files)
+      const chosen = chosenPicture(files)
       if (chosen) from.append(button('Change the selected picture', () => use(chosen)))
       from.append(button(chosen ? 'Change another picture…' : 'Change a picture…', () => void askFiles('Change a picture', 'image/*').then(([f]) => f && use(f), fail)))
       if (sequence().total) from.append(button('Change this frame', () => void frame().then(use, fail)))
@@ -211,7 +211,7 @@ async function trimmed(file: Blob): Promise<Blob> {
   image.close()
   return new Promise((ok, bad) => c.toBlob((x) => (x ? ok(x) : bad(Error('The picture could not be saved.'))), 'image/png'))
 }
-function selected(files: Map<string, File>) {
+export function chosenPicture(files: Map<string, File>) {
   const t = target(),
     item = t instanceof LayerTarget ? layers.library.get(t.layer.assetId) : undefined
   const file = t instanceof ClipTarget && t.clip.kind === 'image' ? files.get(t.clip.url) : item?.image ? item.file : undefined

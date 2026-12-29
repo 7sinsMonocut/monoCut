@@ -1,0 +1,80 @@
+{
+ "id": "triposg",
+ "kind": "avatar",
+ "engine": "triposg",
+ "name": "TripoSG and ViTPose",
+ "version": "1.5B",
+ "by": "VAST AI Research, the ViTPose authors",
+ "license": "MIT and Apache-2.0",
+ "link": "https://github.com/VAST-AI-Research/TripoSG",
+ "about": "Makes a 3D avatar from one picture of a character: a VRM file that speaks, blinks and moves. It also needs FLUX.2 klein for the drawings.",
+ "rank": 80,
+ "needs": {
+  "graphics": 8,
+  "graphicsFull": 12,
+  "memory": 16
+ },
+ "options": {},
+ "files": [
+  {
+   "to": "triposg/model_index.json",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/model_index.json",
+   "sha256": "750af638d10fc67a5f43d19ef0a0d1d3d446174e24b73bddd0a49226016c80c2",
+   "size": 0.0
+  },
+  {
+   "to": "triposg/image_encoder_dinov2/config.json",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/image_encoder_dinov2/config.json",
+   "sha256": "8ed81b0d5ffd2c8b2cecd7dc1326d3eefa409bc9d525537b6b2a3c70a992fd02",
+   "size": 0.0
+  },
+  {
+   "to": "triposg/image_encoder_dinov2/model.safetensors",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/image_encoder_dinov2/model.safetensors",
+   "sha256": "399fba97a95f22c36834418bc69373364a99af3a1153da1c0fb31db567c92e23",
+   "size": 1161.1
+  },
+  {
+   "to": "triposg/transformer/config.json",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/transformer/config.json",
+   "sha256": "54ad779e68f9bc7303122cdf291f6db48dec7c67e41d28c05ac359daf914128a",
+   "size": 0.0
+  },
+  {
+   "to": "triposg/transformer/diffusion_pytorch_model.safetensors",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/transformer/diffusion_pytorch_model.safetensors",
+   "sha256": "9192b5923f7b605b394192809aa2ceb73bf0f4009674d8e3b999b45bb97d4bf2",
+   "size": 5491.5
+  },
+  {
+   "to": "triposg/vae/config.json",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/vae/config.json",
+   "sha256": "2fb6ba9b364d42c9681879dca0f7edcb978f2db974a1ca4b15d28f9b15a5baed",
+   "size": 0.0
+  },
+  {
+   "to": "triposg/vae/diffusion_pytorch_model.safetensors",
+   "url": "https://huggingface.co/VAST-AI/TripoSG/resolve/2c1c516d22d58db486a058d98d31bb6177344e06/vae/diffusion_pytorch_model.safetensors",
+   "sha256": "a2e667c24927a5a35e5f19fcb4c75890e9399aa966b6db8131d7df733a750c8b",
+   "size": 925.7
+  },
+  {
+   "to": "vitpose/config.json",
+   "url": "https://huggingface.co/usyd-community/vitpose-base-simple/resolve/a93ac0c67e0b7e2c55287d21d4c460c8f3c54d45/config.json",
+   "sha256": "72fc2f0fc29eef43e87aa0ddd4c1269c5226ae157a99d0057019dd40129fed7c",
+   "size": 0.0
+  },
+  {
+   "to": "vitpose/preprocessor_config.json",
+   "url": "https://huggingface.co/usyd-community/vitpose-base-simple/resolve/a93ac0c67e0b7e2c55287d21d4c460c8f3c54d45/preprocessor_config.json",
+   "sha256": "9b11cadc98c30b968a70cc1658ce1fbd74b721b0f21402a2ff8bc1dc9d1474a0",
+   "size": 0.0
+  },
+  {
+   "to": "vitpose/model.safetensors",
+   "url": "https://huggingface.co/usyd-community/vitpose-base-simple/resolve/a93ac0c67e0b7e2c55287d21d4c460c8f3c54d45/model.safetensors",
+   "sha256": "85375373893ddd3641f3912821073e53f5435f9e966e1dca59d004454bfe4fdf",
+   "size": 327.8
+  }
+ ]
+}

@@ -295,3 +295,53 @@ export const TITLE = `{ Tools = ordered() { Bar_Title = GroupOperator {
 export const EFFECT = `{ Tools = ordered() { Small = Transform { Inputs = { MainInput1 = InstanceInput { SourceOp = "Small", Source = "Input", }, Size = ${input2(0.5)}, } } } }`
 export const JOINS = `{ Tools = ordered() { Mix = GroupOperator { Inputs = { MainInput1 = InstanceInput { SourceOp = "M", Source = "Background", }, MainInput2 = InstanceInput { SourceOp = "M", Source = "Foreground", } },
   Outputs = { MainOutput1 = InstanceOutput { SourceOp = "M", Source = "Output", } }, Tools = { M = Merge { Inputs = { Blend = ${input2(0.5)} } } } } } }`
+/** A doll of boxes in plain colors. Its left side is at the right of the picture. */
+export function doll() {
+  const J = { hips: [0, 0.9, 0], spine: [0, 0.1, 0], head: [0, 0.4, 0] }
+  const parent = { spine: 'hips', head: 'spine' }
+  for (const [side, s] of [['left', 1], ['right', -1]]) {
+    Object.assign(J, { [side + 'UpperArm']: [s * 0.17, 0.33, 0], [side + 'LowerArm']: [s * 0.24, 0, 0], [side + 'Hand']: [s * 0.22, 0, 0], [side + 'UpperLeg']: [s * 0.09, 0, 0], [side + 'LowerLeg']: [0, -0.42, 0], [side + 'Foot']: [0, -0.42, 0] })
+    Object.assign(parent, { [side + 'UpperArm']: 'spine', [side + 'LowerArm']: side + 'UpperArm', [side + 'Hand']: side + 'LowerArm', [side + 'UpperLeg']: 'hips', [side + 'LowerLeg']: side + 'UpperLeg', [side + 'Foot']: side + 'LowerLeg' })
+  }
+  const names = Object.keys(J), nodes = names.map((name) => ({ name, translation: J[name], children: [] }))
+  for (const [c, p] of Object.entries(parent)) nodes[names.indexOf(p)].children.push(names.indexOf(c))
+  const COLORS = { skin: [1, 0.8, 0], shirt: [0, 0, 1], left: [0, 1, 0], right: [1, 0, 0], mouth: [1, 0, 1], mark: [0, 1, 1] }, paint = Object.keys(COLORS)
+  const meshes = []
+  // `flat` boxes open with their first morph target.
+  const box = (bone, color, at, size, flat = false) => {
+    meshes.push({ primitives: [{ attributes: { POSITION: flat ? 1 : 0 }, indices: 3, material: paint.indexOf(color), ...(flat ? { targets: [{ POSITION: 2 }] } : {}) }], ...(flat ? { weights: [0] } : {}) })
+    nodes.push({ name: 'box' + meshes.length, mesh: meshes.length - 1, translation: at, scale: size })
+    nodes[names.indexOf(bone)].children.push(nodes.length - 1)
+    return nodes.length - 1
+  }
+  box('head', 'skin', [0, 0.13, 0], [0.22, 0.26, 0.2])
+  box('spine', 'shirt', [0, 0.15, 0], [0.3, 0.5, 0.16])
+  for (const [side, s] of [['left', 1], ['right', -1]]) {
+    box(side + 'UpperArm', side, [s * 0.12, 0, 0], [0.24, 0.07, 0.07])
+    box(side + 'LowerArm', side, [s * 0.14, 0, 0], [0.28, 0.07, 0.07])
+    box(side + 'UpperLeg', 'shirt', [0, -0.2, 0], [0.1, 0.42, 0.1])
+    box(side + 'LowerLeg', 'shirt', [0, -0.22, 0], [0.1, 0.44, 0.1])
+  }
+  const mouth = box('head', 'mouth', [0, 0.07, 0.11], [0.12, 0.09, 0.02], true),
+    mark = box('head', 'mark', [0, 0.2, 0.11], [0.1, 0.05, 0.02], true)
+  const cube = [], flat = [], open = []
+  for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) (cube.push(x, y, z), flat.push(x, y * 0.02, z), open.push(0, y * 0.98, 0))
+  const index = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
+  const bin = Buffer.concat([...[cube, flat, open].map((a) => Buffer.from(Float32Array.from(a).buffer)), Buffer.from(Uint16Array.from(index).buffer)])
+  const range = (y) => ({ min: [-0.5, -y, -0.5], max: [0.5, y, 0.5] })
+  const face = (node) => ({ morphTargetBinds: [{ node, index: 0, weight: 1 }], isBinary: false })
+  const json = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: nodes.map(({ children, ...n }) => (children?.length ? { ...n, children } : n)), meshes,
+    materials: paint.map((name) => ({ name, pbrMetallicRoughness: { baseColorFactor: [...COLORS[name], 1] }, extensions: { KHR_materials_unlit: {} } })),
+    accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', ...range(0.5) }, { bufferView: 1, componentType: 5126, count: 8, type: 'VEC3', ...range(0.01) }, { bufferView: 2, componentType: 5126, count: 8, type: 'VEC3', min: [0, -0.49, 0], max: [0, 0.49, 0] }, { bufferView: 3, componentType: 5123, count: 36, type: 'SCALAR' }],
+    bufferViews: [[0, 96], [96, 96], [192, 96], [288, 72]].map(([byteOffset, byteLength]) => ({ buffer: 0, byteOffset, byteLength })),
+    buffers: [{ byteLength: bin.length }],
+    extensionsUsed: ['KHR_materials_unlit', 'VRMC_vrm'],
+    extensions: { VRMC_vrm: { specVersion: '1.0', meta: { name: 'Doll', version: '1', authors: ['monoCut test'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, humanoid: { humanBones: Object.fromEntries(names.map((n, node) => [n, { node }])) }, expressions: { preset: { aa: face(mouth), happy: face(mark) }, custom: { Surprised: face(mark) } } } },
+  }
+  let text = Buffer.from(JSON.stringify(json))
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 32)])
+  const head = (n, tag) => { const b = Buffer.alloc(8); b.writeUInt32LE(n, 0); b.write(tag, 4, 'latin1'); return b }
+  const all = Buffer.alloc(12); all.write('glTF', 0); all.writeUInt32LE(2, 4); all.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8)
+  return Buffer.concat([all, head(text.length, 'JSON'), text, head(bin.length, 'BIN\0'), bin])
+}

@@ -325,6 +325,13 @@ The **Avatar** tab brings a VTuber character into the timeline as a normal layer
 
 **Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.
 
+**Make one from a picture** turns one drawing of a character into a VRM avatar that speaks, blinks, waves and swings its hair and clothes. It runs on your computer through [monoCut Local Tools](../companion/README.md) and takes some minutes. The first time, install the two models it names in **Extensions**; a graphics card with 8 GB or more is needed.
+
+- Choose a picture with one character, best seen from the front. If only the upper body is visible, the rest is drawn for you.
+- The same picture again gives another try. **Make a picture first** lets you describe a character in words.
+- **Save the character as a file** in its settings gives you the VRM for other projects and programs.
+- Sides and hidden places are guessed from the front and the back, so they are simpler than a character made by hand. The hands have no single fingers to move.
+
 - **Framing** — **Whole body**, **Upper body** or **Face** in the settings. Position, size, rotation, camera, lights, masks and effects work as on other layers.
 - **Gestures and moods** — Click a card to wave, nod, think, bow or be happy at the playhead. They are keyframes on top of what the character does already.
 - **By hand** — Head, eyes, brows, mouth, body, arms and fists each have a setting with keyframes. Left and right are meant as seen in the picture.

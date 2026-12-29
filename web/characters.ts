@@ -1,5 +1,5 @@
 // The Avatar tab and the settings of a character: framing, moods, gestures, voice and live control.
-import { addLayer } from './actions'
+import { addLayer, save } from './actions'
 import { emit, toast } from './bus'
 import { button, el, picker } from './controls'
 import { camera, hides } from './device'
@@ -230,6 +230,9 @@ export function avatarTab(root: HTMLElement) {
             if (f) await addCharacter(f)
           }),
           el('small', 'VRM is the open format for VTuber avatars. The free VRoid Studio makes one with sliders.', 'shelf-note'),
+          hides('portrait')
+            ? el('small', 'With Local Tools on a computer, monoCut can also make one from a single picture.', 'shelf-note')
+            : button('Make one from a picture…', () => emit('cmd', 'portrait')),
         ]),
     heading('Control it'),
     ...(hides('perform') ? [] : [button(camera ? 'Live, with mouse or webcam…' : 'Live, with the pointer…', () => emit('cmd', 'perform'))]),
@@ -256,6 +259,7 @@ export function avatarPanel(t: LayerTarget) {
     ...(a ? [el('small', [a.name, a.by && 'by ' + a.by].filter(Boolean).join(' '))] : []),
     frame,
     line(press('Control live…', () => emit('cmd', 'perform'), 'Steer it while the timeline runs'), press('Act out…', () => emit('cmd', 'act'), 'Moods and gestures that fit the captions'), press('With a voice…', () => emit('cmd', 'lips'), 'The mouth follows a voice on the timeline')),
+    ...(a ? [press('Save the character as a file', () => save(layers.library.get(t.layer.assetId)!.file, a.name + '.vrm'), 'A VRM file, for other projects and programs')] : []),
     line(flag('Blink and look around by itself', 'lively')), prop('breath', 'Breathing'), prop('hop', 'Talking hops'),
     pickOne('Gesture here', [['', 'Choose…'], ...Object.entries(GESTURES).map(([id, g]): [string, string] => [id, g.name])], () => '', (id) => id && doGesture(id)),
     pickOne('Mood here', [['none', 'Choose…'], ...MOODS], () => 'none', (id) => id !== 'none' && mood(id)),

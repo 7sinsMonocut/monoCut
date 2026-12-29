@@ -408,6 +408,7 @@ function tools() {
     ['compose', 'Song maker', 'Write a song, or remake one as lofi, piano, jazz and more.'],
     ['score', 'Music for every scene', 'Finds the scenes of your story and gives each one music that fits its mood.'],
     ['images', 'Make a picture', 'From your words, or change a picture or frame you have.'],
+    ['portrait', 'A 3D character from a picture', 'One drawing becomes an avatar that speaks, blinks and moves.'],
     ['fill', 'Fill an area', 'Draw around something to remove it, put something there, or fill empty edges.'],
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],

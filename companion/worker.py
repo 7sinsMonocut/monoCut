@@ -144,6 +144,9 @@ def work(task, opts):
     if task == "smooth":
         import smooth
         return smooth.job(opts)
+    if task == "avatar":
+        import character
+        return character.job(opts)
     if task in ("search", "chapters", "pages"):
         from providers import fetch
         return fetch(task, opts)
