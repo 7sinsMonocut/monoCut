@@ -28,7 +28,7 @@ AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
 # Which kind of extension a job uses.
-KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "song": "song", "speak": "voice", "upscale": "upscale"}
+KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "revoice": "revoice", "song": "song", "speak": "voice", "upscale": "upscale"}
 
 
 def content_length(headers, maximum):
@@ -234,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
             "upscale", "upscale-setup", "upscale-state",
             "speak", "voices-state", "voices-setup", "voices-add", "voices-remove",
             "song", "song-state", "song-setup",
-            "extensions-state", "extensions-install", "extensions-remove", "stems", "cutout", "image", "smooth", "avatar"
+            "extensions-state", "extensions-install", "extensions-remove", "stems", "cutout", "image", "smooth", "avatar",
+            "revoice", "revoice-state", "revoice-add", "revoice-remove",
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))

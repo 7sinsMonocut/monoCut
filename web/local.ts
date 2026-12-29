@@ -12,6 +12,14 @@ if (loopback && fragment.has('local')) {
 }
 const token = loopback ? sessionStorage.getItem('monocut-local') : null
 export const connected = !!token
+/** Local Tools send their messages as JSON. */
+const plain = (text: string) => {
+  try {
+    return String(JSON.parse(text))
+  } catch {
+    return text
+  }
+}
 /** `report` gets the share that is done, or NaN when it is unknown, and a line about what happens. */
 export async function local(task: string, options: object, signal: AbortSignal, bytes: Blob | string = '', report?: (done: number, text?: string) => void) {
   if (!token) throw Error('Launch monoCut Local Tools on your desktop to run this job.')
@@ -42,7 +50,7 @@ export async function local(task: string, options: object, signal: AbortSignal, 
       body: new Blob([JSON.stringify(options) + '\n', bytes]),
     })
     const result = await response.blob()
-    if (!response.ok) throw Error((await result.text()).slice(0, 600))
+    if (!response.ok) throw Error(plain(await result.text()).slice(0, 600))
     return result
   } finally {
     over = true

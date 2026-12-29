@@ -21,10 +21,11 @@ Open **Extensions** on the left to install, choose and remove models. monoCut lo
 | Removing backgrounds | ToonOut for drawings, BiRefNet, BiRefNet lite |
 | Smooth slow motion | RIFE 4.26 |
 | Pictures | FLUX.2 klein 4B, Z-Anime, Animagine XL 4 |
+| Another voice for speech and songs | RVC with ContentVec and RMVPE |
 | 3D avatar from a picture | TripoSG with ViTPose, together with FLUX.2 klein |
 | Songs, voices, larger pictures | ACE-Step, Qwen3-TTS, MangaJaNai, Real-ESRGAN |
 
-The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Separate voice and instruments*, *Smooth slow motion*, *Make a picture*, *A 3D character from a picture*, *Fill an area* and *Song maker*. Filling needs a model with `"fill": true` in its options, at the moment FLUX.2 klein.
+The details of each model show its maker, licence, size and needs. In the editor they are under **Tools**: *Remove the background*, *Change the voice*, *Separate voice and instruments*, *Smooth slow motion*, *Make a picture*, *A 3D character from a picture*, *Fill an area* and *Song maker*. Filling needs a model with `"fill": true` in its options, at the moment FLUX.2 klein.
 
 - One model works at a time. Each job is a program of its own, so its model leaves the memory when the job ends or is cancelled.
 - A job is stopped before the computer runs out of memory. **Settings → Local models** changes how much of the computer may be used.

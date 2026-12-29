@@ -713,6 +713,7 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .sheet .problem, .sheet .warning, .ext-list .warning { margin:0; padding:8px 11px; border-left:3px solid var(--line-strong); border-radius:4px; background:var(--raised); font-size:13px; line-height:1.45; color:var(--white) }
 .sheet .problem { border-left-color:var(--bad) }
 .sheet .warning, .ext-list .warning { border-left-color:var(--marker) }
+.sheet .warning:empty { display:none }
 .beat { margin:0; padding:8px 12px; border-bottom:1px solid var(--line) }
 
 /* Pictures */

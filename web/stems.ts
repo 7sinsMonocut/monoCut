@@ -1,6 +1,7 @@
 // Take a song apart: each part becomes a sound layer exactly under the original.
 import { extra, soundLayer, type Context } from './actions'
 import { emit, toast } from './bus'
+import type { SeqClip } from './draw'
 import { button, check, el, select } from './controls'
 import { openExtensions, ready } from './extensions'
 import { job, sheet, type Job } from './jobs'
@@ -20,6 +21,27 @@ export async function takeApart(file: File, model: string, j: Job) {
   }
   if (!out.size) throw Error('The model returned nothing.')
   return out
+}
+/** Sounds made from a sound layer or a clip take its place, trim and speed. The original is muted. */
+export async function beside(made: [name: string, file: File][], song: Layer | undefined, clip: SeqClip | undefined) {
+  for (const [name, part] of made) {
+    const id = crypto.randomUUID()
+    await addFile(layers, part, 'audio', 0, id, true)
+    const from = song?.from ?? clip!.from,
+      to = Math.min(song?.to ?? clip!.to, layers.library.get(id)!.duration),
+      speed = song?.speed ?? clip?.speed ?? 1
+    if (to - from < 50) continue
+    const layer: Layer = {
+      ...(song ? structuredClone(song) : { gain: 1, panel: '', locked: false, x: 50, y: 50, width: 50, opacity: 1, fade: 0, link: clip!.id, sync: true }),
+      id: crypto.randomUUID(), assetId: id, name, start: Math.round(song?.start ?? clip!.at), from, to, muted: false, ...(speed !== 1 ? { speed } : {}),
+      ...(!song && clip!.look?.k?.speed ? { look: { k: { speed: structuredClone(clip!.look.k.speed) } } } : {}),
+    }
+    layer.lane = freeLane(layers, true, layer.start, layer.start + layerSpan(layer))
+    layers.tracks.push(layer)
+  }
+  if (song) song.muted = true
+  else emit('clip', { id: clip!.id, muted: true })
+  emit('edit')
 }
 let model = '',
   fine = false
@@ -67,24 +89,7 @@ async function dialog(_: Context, files: Map<string, File>) {
   if (!made) return
   const keep = [...made].filter(([name]) => (name === 'voice' ? wanted.voice : name === 'backing' ? !split && wanted.backing : split))
   if (!keep.length) return
-  for (const [name, part] of keep) {
-    const id = crypto.randomUUID()
-    await addFile(layers, part, 'audio', 0, id, true)
-    const from = song?.from ?? clip!.from,
-      to = Math.min(song?.to ?? clip!.to, layers.library.get(id)!.duration),
-      speed = song?.speed ?? clip?.speed ?? 1
-    if (to - from < 50) continue
-    const layer: Layer = {
-      ...(song ? structuredClone(song) : { gain: 1, panel: '', locked: false, x: 50, y: 50, width: 50, opacity: 1, fade: 0, link: clip!.id, sync: true }),
-      id: crypto.randomUUID(), assetId: id, name: NAMES[name] ?? name, start: Math.round(song?.start ?? clip!.at), from, to, muted: false, ...(speed !== 1 ? { speed } : {}),
-      ...(!song && clip!.look?.k?.speed ? { look: { k: { speed: structuredClone(clip!.look.k.speed) } } } : {}),
-    }
-    layer.lane = freeLane(layers, true, layer.start, layer.start + layerSpan(layer))
-    layers.tracks.push(layer)
-  }
-  if (song) song.muted = true
-  else emit('clip', { id: clip!.id, muted: true })
-  emit('edit')
+  await beside(keep.map(([name, part]) => [NAMES[name] ?? name, part]), song, clip)
   toast('The parts are on their own tracks')
 }
 extra.stems = (c, files) => dialog(c, files)

@@ -143,6 +143,7 @@ const onMain = (c: Context) => !!c.url && sources.get(c.url)?.kind !== 'image' &
 const NEEDS: Record<string, Need> = {
   cutout: { what: ['image', 'video'], title: 'Remove the background of…', local: true },
   stems: { what: ['audio', 'video'], title: 'Take apart the sound of…', local: true, ready: () => !!soundLayer() },
+  revoice: { what: ['audio', 'video'], title: 'Change the voice in…', local: true, ready: () => !!soundLayer() },
   fill: { what: ['image', 'video'], title: 'Fill an area in…', local: true, ready: () => findClip(sequence().clips, monitorTime()) >= 0 || here().some((i) => i.what === 'image' || i.what === 'video') },
   silence: { what: ['video'], title: 'Remove silent parts from…', main: true, ready: onMain },
   scenes: { what: ['video'], title: 'Find scene changes in…', main: true, ready: onMain },

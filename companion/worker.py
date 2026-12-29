@@ -144,6 +144,11 @@ def work(task, opts):
     if task == "smooth":
         import smooth
         return smooth.job(opts)
+    if task.startswith("revoice"):
+        import revoice
+        if task == "revoice-state":
+            return revoice.state()
+        return {"revoice": revoice.job, "revoice-add": revoice.add, "revoice-remove": revoice.remove}[task](opts)
     if task == "avatar":
         import character
         return character.job(opts)

@@ -297,6 +297,16 @@ Pieces from the song model are checked before they reach your timeline: single c
 
 The strips of the mixer have the same section. There the noise is guessed while it plays, which is enough for a steady hiss.
 
+### Change a voice
+
+**Change the voice…** in **Audio** and **Sequence** lets another voice say or sing a recording. Words, timing, feeling and melody stay. It runs on your computer through [monoCut Local Tools](../companion/README.md); install **RVC** in **Extensions** once.
+
+- Select a clip or a sound, choose a voice and press **Listen to 8 seconds**. When you like it, press **Change the voice**. The new voice gets its own track in the same place, and the original is muted.
+- **Move the pitch to where this voice is at home** makes a low voice high or a high voice low when the new voice needs it. **Higher or lower** changes it further, in half tones.
+- For a song, turn on **There is music with the voice**. Voice and instruments are taken apart, the voice is changed, and the music comes back under it. The song stays in its key.
+- Eight studio voices come with it. **Add a voice…** takes RVC voices from elsewhere, as `.pth` or `.zip`. Only the numbers in the file are kept; a file that holds anything else is refused. Use only voices whose owner agreed.
+- One part can be up to 20 minutes long. It also works without a graphics card, but slower.
+
 ### Mixer
 
 The **Audio** workspace (**Alt 4**) adds a mixer with a strip for each track with sound and one for the whole mix. Each strip has a fader, a level meter, pan, mute and solo. Click the name of a strip to give the whole track an equalizer, dynamics and effects.
