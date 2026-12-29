@@ -207,6 +207,13 @@ const Y = await import('../web/lyrics.ts')
       assert.match(S.sfxId(r), /^[-a-z0-9]{1,80}$/i)
     }
   }
+  // Crickets chirp without ticks: nothing in them starts or stops at once.
+  for (const sfxPower of [50, 100, 200]) {
+    const [L] = S.sfxSound({ ...S.recipeOf({ s: { sfx: 'night' }, v: { sfxPower } }), room: 0, ms: 6000 }, 48000), fine = L.map((v, i) => (i > 2 && i < L.length - 2000 ? Math.abs(v - 3 * L[i - 1] + 3 * L[i - 2] - L[i - 3]) : 0))
+    let worst = 0
+    for (let i = 2000; i < fine.length - 2000; i++) if (fine[i] > 0.05) worst = Math.max(worst, fine[i] / (1e-3 + Math.max(...fine.subarray(i - 200, i - 20)) + Math.max(...fine.subarray(i + 72, i + 250))))
+    assert.ok(worst < 4, 'ticks in the night: ' + worst)
+  }
   assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: -1 } })))
   assert.notEqual(S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 1.5 } })), S.sfxId(S.recipeOf({ s: { sfx: 'pop' }, v: { sfxPitch: 15 } })))
 }

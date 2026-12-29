@@ -40,14 +40,14 @@ export class Maker {
       this.R[i] += v * r
     }
   }
-  /** A tone. `shape` turns the phase (0 to 1) into a value. */
-  tone(from: number, dur: number, hz: Curve, gain: Curve, { shape = sine, pan = 0 }: { shape?: (p: number) => number; pan?: Curve } = {}) {
+  /** A tone. `shape` turns the phase (0 to 1) and its step into a value. */
+  tone(from: number, dur: number, hz: Curve, gain: Curve, { shape = sine, pan = 0 }: { shape?: (p: number, d: number) => number; pan?: Curve } = {}) {
     let p = 0
     this.each(from, dur, gain, pan, (t) => {
       const f = of(hz, t) * this.pitch
       p += f / this.sr
       p -= Math.floor(p)
-      return f > this.sr / 2.1 ? 0 : shape(p)
+      return f > this.sr / 2.1 ? 0 : shape(p, f / this.sr)
     })
   }
   /** Noise through a filter whose frequency may move. */
@@ -83,8 +83,10 @@ export class Maker {
   }
 }
 const sine = (p: number) => Math.sin(p * TAU),
-  saw = (p: number) => p * 2 - 1,
-  square = (p: number) => (p < 0.5 ? 0.7 : -0.7),
+  /** What to add to an upward step at phase 0, so that it takes two samples. A sharp one rings at false pitches. */
+  edge = (p: number, d: number) => (p < d ? 2 * (p / d) - (p / d) ** 2 - 1 : p > 1 - d ? ((p - 1) / d + 1) ** 2 : 0),
+  saw = (p: number, d = 0) => p * 2 - 1 - edge(p, d),
+  square = (p: number, d = 0) => (p < 0.5 ? 0.7 : -0.7) + 0.7 * (edge(p, d) - edge((p + 0.5) % 1, d)),
   triangle = (p: number) => 1 - 4 * Math.abs(p - 0.5)
 const hit = (attack: number, decay: number, gain = 1) => (t: number) => Math.min(1, t / attack) * Math.exp(-Math.max(0, t - attack) / decay) * gain,
   /** Up to the middle and down again. */
@@ -152,7 +154,7 @@ export const SFX: Record<string, Sfx> = {
   }, 30),
   braam: fx('Hits', 'Cinema horn', 'The large brass sound from trailers', 3, (m) => {
     for (const [f, g] of [[55, 1], [55.4, 1], [82.4, 0.6], [110.3, 0.6], [164.8, 0.3]])
-      m.tone(0, m.length, f, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 1.1) * g * 0.4, { shape: (p) => soft(saw(p) * (1 + 2 * m.k)) })
+      m.tone(0, m.length, f, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 1.1) * g * 0.4, { shape: (p, d) => soft(saw(p, d) * (1 + 2 * m.k)) })
     m.noise(0, 0.4, 'low', 900, hit(0.002, 0.1, 0.8))
     // The brightness opens with the attack and closes again.
     for (const c of [m.L, m.R]) {
@@ -385,7 +387,7 @@ export const SFX: Record<string, Sfx> = {
     for (let t = 0, i = 0; t < m.length; t += 0.5, i++) m.bell(t, i % 2 ? 1750 : 2150, 0.012 * m.k, 0.7, [1, 1.6, 2.4])
   }, 10),
   engine: fx('Devices', 'Engine', 'A car stands and runs', 4, (m) => {
-    m.tone(0, m.length, (t) => 31 + 1.2 * Math.sin(t * 5), 0.6, { shape: (p) => soft(saw(p) * 3) })
+    m.tone(0, m.length, (t) => 31 + 1.2 * Math.sin(t * 5), 0.6, { shape: (p, d) => soft(saw(p, d) * 3) })
     m.noise(0, m.length, 'low', 260, (t) => 0.7 * (0.6 + 0.4 * Math.sin(t * TAU * 31)) * m.k)
     let a = 0
     for (const c of [m.L, m.R]) for (let i = 0; i < m.n; i++) c[i] = a += (c[i] - a) * 0.06
@@ -427,8 +429,10 @@ export const SFX: Record<string, Sfx> = {
     place(m)
   }),
   night: fx('Places', 'Summer night', 'Crickets', 8, (m) => {
+    // Whole pulses only: a chirp that is cut in the middle ticks.
+    const chirp = Math.max(1, Math.round(8.4 * m.k)) / 28
     for (const [f, rate, pan, g] of [[4300, 0.62, -0.7, 0.2], [4720, 0.81, 0.6, 0.15], [3900, 1.13, 0.1, 0.1]])
-      m.tone(0, m.length, f, (t) => (t % rate < 0.3 * m.k ? Math.max(0, Math.sin((t % rate) * TAU * 28)) : 0) * g, { pan })
+      m.tone(0, m.length, f, (t) => (t % rate < Math.min(chirp, Math.floor(rate * 28) / 28) ? Math.max(0, Math.sin((t % rate) * TAU * 28)) : 0) * g, { pan })
     m.noise(0, m.length, 'low', 400, 0.05, { wide: true })
     place(m)
   }, 14),
