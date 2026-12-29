@@ -22,9 +22,11 @@ export interface Plan {
   kbps: number
   sounds: { name: string; tape: Tape }[]
 }
+/** Where the growing file goes: into the store of recordings, or out to a broadcast. */
+export interface Sink { stream: WritableStream<{ data: Uint8Array<ArrayBuffer>; position: number }>; size: number; failed?: Error; rest(): Promise<unknown> }
 export class Reel {
   readonly spans = new Spans()
-  readonly pieces: Pieces
+  readonly pieces: Sink
   private output: Output
   private video: EncodedVideoPacketSource
   private audio: { source: AudioSampleSource; tape: Tape }[] = []
@@ -37,8 +39,8 @@ export class Reel {
   private written = 0
   private closing = false
   failed?: Error
-  private constructor(readonly plan: Plan, codec: Awaited<ReturnType<typeof soundCodec>>, private meta?: EncodedVideoChunkMetadata) {
-    this.pieces = new Pieces(plan.info.id)
+  private constructor(readonly plan: Plan, codec: Awaited<ReturnType<typeof soundCodec>>, private meta?: EncodedVideoChunkMetadata, sink?: Sink) {
+    this.pieces = sink ?? new Pieces(plan.info.id)
     this.output = new Output({ format: growing(plan.container), target: new StreamTarget(this.pieces.stream) })
     this.video = new EncodedVideoPacketSource(WEBCODEC[plan.codec])
     this.output.addVideoTrack(this.video, { frameRate: plan.fps })
@@ -52,10 +54,10 @@ export class Reel {
     this.output.setMetadataTags({ title: plan.info.name, date: new Date(plan.info.at) })
     this.queue = this.output.start()
   }
-  static async open(plan: Plan, meta?: EncodedVideoChunkMetadata) {
+  static async open(plan: Plan, meta?: EncodedVideoChunkMetadata, sink?: Sink) {
     const codec = plan.sounds.length ? await soundCodec(plan.container !== 'webm', { numberOfChannels: 2, sampleRate: RATE, bitrate: plan.kbps * 1000 }) : undefined
-    await shelf.put(plan.info).catch(() => {})
-    return new Reel(plan, codec, meta)
+    if (!sink) await shelf.put(plan.info).catch(() => {})
+    return new Reel(plan, codec, meta, sink)
   }
   private later(fn: () => Promise<unknown>) {
     this.queue = this.queue.then(() => (this.failed ? undefined : fn())).catch((e) => (this.failed ??= this.pieces.failed ?? (e instanceof Error ? e : Error(String(e)))))
@@ -114,6 +116,12 @@ export class Reel {
       }
     }
     this.heard = Math.max(this.heard, until)
+  }
+  /** Ends a file that is not kept. */
+  async close() {
+    this.closing = true
+    this.later(() => this.output.finalize())
+    await this.queue
   }
   /** Ends the file. `undefined` when nothing was recorded. */
   async finish(): Promise<Take | undefined> {

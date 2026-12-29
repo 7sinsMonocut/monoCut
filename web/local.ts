@@ -49,6 +49,13 @@ export async function local(task: string, options: object, signal: AbortSignal, 
     signal.removeEventListener('abort', cancel)
   }
 }
+/** A short question to Local Tools, or a stream from them. */
+export async function post(task: string, body: Blob | string = '{}', how: { headers?: Record<string, string>; signal?: AbortSignal } = {}) {
+  if (!token) throw Error('Open monoCut through monoCut Local Tools on this computer for this.')
+  const r = await fetch('/local/' + task, { method: 'POST', body, signal: how.signal, headers: { 'X-MonoCut': token, ...how.headers } })
+  if (!r.ok) throw Error(String(await r.json().catch(() => 'Local Tools do not answer.')))
+  return r
+}
 /** Read the settings file, or write it when `text` is given. */
 export async function settingsFile(text?: string): Promise<{ text: string; problem: string }> {
   const r = await fetch('/local/settings', { method: 'POST', headers: { 'X-MonoCut': token! }, body: JSON.stringify(text === undefined ? {} : { text }) })

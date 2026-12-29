@@ -22,6 +22,22 @@ registerProcessor('rec-gate', class extends AudioWorkletProcessor {
     return true
   }
 })
+registerProcessor('rec-pipe', class extends AudioWorkletProcessor {
+  // Plays samples that come in bursts. It waits for a little store first and drops what makes it late.
+  constructor() { super(); this.list = []; this.at = 0; this.held = 0; this.on = false
+    this.port.onmessage = (e) => { this.list.push(e.data); this.held += e.data.length / 2; while (this.held > 9600 && this.list.length > 1) { this.held -= this.list.shift().length / 2 - this.at; this.at = 0 } } }
+  process(_, [output]) {
+    if (!this.on && this.held >= 1920) this.on = true
+    for (let i = 0; this.on && i < output[0].length; i++) {
+      const block = this.list[0]
+      if (!block) { this.on = false; break }
+      output[0][i] = block[this.at * 2]; output[1][i] = block[this.at * 2 + 1]
+      this.held--
+      if (++this.at * 2 >= block.length) { this.list.shift(); this.at = 0 }
+    }
+    return true
+  }
+})
 registerProcessor('rec-tape', class extends AudioWorkletProcessor {
   constructor() {
     super(); this.size = 1024; this.fill = 0; this.data = []; this.near = new Float32Array(256); this.at = 0; this.gain = 1; this.goal = 1; this.slope = 0; this.wait = 0
@@ -163,11 +179,16 @@ export class Desk {
     s.even.threshold.value = c.even ? -14 - c.even * 0.22 : 0
     s.even.ratio.value = c.even ? 1.5 + c.even * 0.055 : 1
   }
-  feed(c: Channel, from: MediaStream | HTMLMediaElement) {
+  /** A source for sound that arrives as samples. */
+  pipe() {
+    const node = new AudioWorkletNode(this.ctx, 'rec-pipe', { numberOfInputs: 0, outputChannelCount: [2] })
+    return { node, put: (data: Float32Array<ArrayBuffer>) => node.port.postMessage(data, [data.buffer]) }
+  }
+  feed(c: Channel, from: MediaStream | HTMLMediaElement | AudioNode) {
     const s = this.add(c)
     s.source?.disconnect()
-    s.source = from instanceof MediaStream ? new MediaStreamAudioSourceNode(this.ctx, { mediaStream: from }) : this.elements.get(from) ?? new MediaElementAudioSourceNode(this.ctx, { mediaElement: from })
-    if (!(from instanceof MediaStream)) this.elements.set(from, s.source as MediaElementAudioSourceNode)
+    s.source = from instanceof AudioNode ? from : from instanceof MediaStream ? new MediaStreamAudioSourceNode(this.ctx, { mediaStream: from }) : this.elements.get(from) ?? new MediaElementAudioSourceNode(this.ctx, { mediaElement: from })
+    if (from instanceof HTMLMediaElement) this.elements.set(from, s.source as MediaElementAudioSourceNode)
     s.source.connect(s.input)
   }
   private elements = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()

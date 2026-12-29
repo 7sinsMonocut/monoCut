@@ -81,9 +81,15 @@ await run(async (t, page, dir) => {
   await (await wait).saveAs(project)
   await page.keyboard.press('Escape')
   await page.locator('input[type=file][accept*=".monocut"]').first().setInputFiles(project)
-  await page.waitForTimeout(1500)
-  await t.seek(6000)
-  const again = await bright(0.5, 1)
-  assert.ok(again.n > 50 && again.red > again.n * 0.6, 'after opening it again: ' + JSON.stringify(again))
+  let again
+  const good = () => again.n > 50 && again.red > again.n * 0.6
+  // Reading the project and its pictures takes longer on a busy computer.
+  for (const end = Date.now() + 15000; ; ) {
+    await page.waitForTimeout(1000)
+    await t.seek(6000)
+    again = await bright(0.5, 1)
+    if (good() || Date.now() > end) break
+  }
+  assert.ok(good(), 'after opening it again: ' + JSON.stringify(again))
 })
 console.log('Presets of Premiere Pro and After Effects, letter animators, keys on other lengths, export')

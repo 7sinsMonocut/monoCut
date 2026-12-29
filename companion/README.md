@@ -31,6 +31,14 @@ The details of each model show its maker, licence, size and needs. In the editor
 
 **Add your own model:** put a JSON file in `~/.monocut/extensions`. It names one of the engines `roformer`, `hdemucs`, `birefnet`, `rife` or `diffusers` and the files to use, either as an `https` address with its SHA-256 or as a `path` on your computer. The files in [extensions](extensions) are examples, and the start of [extensions.py](extensions.py) explains each entry. An entry never holds program code.
 
+## Screen recorder
+
+With Local Tools running, the recorder of monoCut can do more:
+
+- On Linux it records the sound of the whole computer. This uses `pw-record` or `parec`, which desktops with PipeWire or PulseAudio already have.
+- **Go live…** sends the picture and sound to an RTMP or SRT server through `ffmpeg`. The stream key is never written to a log.
+- `monocut-tools press record` starts or stops a recording from outside, so a shortcut of your desktop works in front of every program. The other words are `pause`, `mark`, `replay`, `mute`, `zoom`, `swap` and `scene1` to `scene9`. From the unpacked zip, use `python3 start.py press record`.
+
 ## Cloned voice
 
 Manga recap can read the script in a voice copied from a short recording. Open monoCut through Local Tools, go to the **Voice** step and choose **Get voice cloning**. Nothing is downloaded until you do. `python3 clone.py setup` does the same from a terminal.

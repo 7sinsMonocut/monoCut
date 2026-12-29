@@ -129,3 +129,4 @@
   .rec-thumb { grid-row:auto }
 }
 @media (max-width:900px) and (orientation:landscape) { .rec-stage { height:46vh } }
+.rec.air .rec-info:not(.bad) { color:#ff6b61; font-weight:600 }

@@ -11,7 +11,7 @@ export { assert }
 export const ffmpeg = (...args) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { maxBuffer: 1 << 28 })
 export const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]))
 
-export async function run(work, { viewport = { width: 1440, height: 860 }, start = true, network = false, args = [], ...context } = {}) {
+export async function run(work, { viewport = { width: 1440, height: 860 }, start = true, network = false, args = [], /** Messages of the browser that belong to the test. */ expected, ...context } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'monocut-'))
   const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: [...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean), ...args] })
   const errors = []
@@ -27,7 +27,7 @@ export async function run(work, { viewport = { width: 1440, height: 860 }, start
     await page.goto(pathToFileURL(resolve('dist/monoCut.html')).href)
     if (start) await t.click('Create project')
     await work(t, page, dir)
-    assert.deepEqual(errors, [])
+    assert.deepEqual(errors.filter((e) => !expected?.test(e)), [])
   } catch (error) {
     if (page && process.env.SHOT) await page.screenshot({ path: process.env.SHOT }).catch(() => {})
     if (errors.length) console.error('Page errors:\n' + errors.join('\n'))

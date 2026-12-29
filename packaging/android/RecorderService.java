@@ -42,10 +42,12 @@ public final class RecorderService extends Service {
     private File file;
     private int videoTrack = -1, audioTrack = -1, width, height;
     private MediaFormat videoFormat, audioFormat;
-    private boolean started, wantsKey = true, ended, hasAudio;
+    private boolean started, wantsKey = true, ended, hasAudio, allSeen;
     private volatile boolean paused, stopping;
     /** All times in microseconds of the clock that never jumps. */
-    private long origin = -1, lost, pausedAt, lastVideo = -1, lastAudio = -1;
+    private long origin = -1, pausedAt, lastVideo = -1, lastAudio = -1, finish, stopAt = Long.MAX_VALUE, askedKey;
+    /** From when to when nothing was recorded. */
+    private final List<long[]> breaks = new ArrayList<>();
 
     static File folder(Context c) {
         File f = new File(c.getFilesDir(), "recordings");
@@ -70,6 +72,17 @@ public final class RecorderService extends Service {
     }
 
     private static long now() { return System.nanoTime() / 1000; }
+    /** Where a moment lies in the file, or -1 when it was not recorded. Encoders deliver late, so the moment
+        decides and not the time of delivery. Called with the lock held. */
+    private long place(long at) {
+        if (origin < 0 || at < origin || at > stopAt || (paused && at >= pausedAt)) return -1;
+        long gone = 0;
+        for (long[] b : breaks) {
+            if (at >= b[1]) gone += b[1] - b[0];
+            else if (at >= b[0]) return -1;
+        }
+        return at - origin - gone;
+    }
 
     private void begin(int result, Intent data) throws Exception {
         boolean useMic = wish.optBoolean("mic"), useInner = wish.optBoolean("inner") && Build.VERSION.SDK_INT >= 29;
@@ -162,6 +175,7 @@ public final class RecorderService extends Service {
     private void key() {
         Bundle b = new Bundle();
         b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+        askedKey = now();
         try { video.setParameters(b); } catch (IllegalStateException ignored) { }
     }
 
@@ -170,16 +184,21 @@ public final class RecorderService extends Service {
             synchronized (lock) {
                 boolean key = (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
                 boolean config = (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
-                if (started && !ended && !paused && !config && info.size > 0 && (key || !wantsKey)) {
-                    if (origin < 0) origin = info.presentationTimeUs;
+                if (started && origin < 0 && key) origin = info.presentationTimeUs;
+                long at = config || info.size == 0 ? -1 : place(info.presentationTimeUs);
+                // After a left out picture the next ones have nothing to build on until a whole one comes.
+                if (at < 0 && !config) wantsKey = true;
+                // A slow encoder may have spent the last request on a picture from the break.
+                if (at >= 0 && wantsKey && !key && now() - askedKey > 300000) key();
+                if (started && !ended && at >= 0 && (key || !wantsKey)) {
                     wantsKey = false;
-                    long at = Math.max(info.presentationTimeUs - origin - lost, lastVideo + 1);
-                    info.presentationTimeUs = lastVideo = at;
+                    info.presentationTimeUs = lastVideo = Math.max(at, lastVideo + 1);
                     ByteBuffer data = c.getOutputBuffer(i);
                     if (data != null) muxer.writeSampleData(videoTrack, data, info);
                 }
             }
             c.releaseOutputBuffer(i, false);
+            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) synchronized (lock) { allSeen = true; lock.notifyAll(); }
         } catch (IllegalStateException e) {
             // Stopping and the last pictures can meet here.
             if (!stopping) new Handler(Looper.getMainLooper()).post(() -> end(e));
@@ -224,13 +243,14 @@ public final class RecorderService extends Service {
         ByteBuffer out = ByteBuffer.allocateDirect(BLOCK * 4).order(java.nio.ByteOrder.nativeOrder());
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         AudioTimestamp stamp = new AudioTimestamp();
-        long count = 0, base = Long.MIN_VALUE;
+        long count = 0, base = Long.MIN_VALUE, at = 0;
         try {
             if (other != null) other.startRecording();
             lead.startRecording();
-            while (!stopping) {
+            // Sound arrives a little after it was heard, so the last bit is still fetched after the stop.
+            while (!stopping || (at < stopAt && now() < stopAt + 1000000)) {
                 int got = 0;
-                while (got < a.length && !stopping) {
+                while (got < a.length) {
                     int n = lead.read(a, got, a.length - got);
                     if (n <= 0) throw new IllegalStateException("The sound stopped (" + n + ")");
                     got += n;
@@ -243,7 +263,7 @@ public final class RecorderService extends Service {
                 long even = base + (count - BLOCK) * 1000000L / RATE;
                 // Small wobbles are measuring errors, a large difference is real.
                 if (base == Long.MIN_VALUE || Math.abs(heard - even) > 60000) base = heard - (count - BLOCK) * 1000000L / RATE;
-                long at = base + (count - BLOCK) * 1000000L / RATE;
+                at = base + (count - BLOCK) * 1000000L / RATE;
                 out.clear();
                 float peak = 0;
                 float[] mix = new float[BLOCK * 2];
@@ -261,13 +281,10 @@ public final class RecorderService extends Service {
                     out.putShort((short) Math.max(-32767, Math.min(32767, mix[i] * g)));
                 }
                 out.flip();
-                boolean on;
                 long time;
-                synchronized (lock) {
-                    // Before the first picture there is nothing the sound could belong to.
-                    on = !paused && origin >= 0 && at - origin - lost >= 0 && at >= quietUntil;
-                    time = at - origin - lost;
-                }
+                // Before the first picture there is nothing the sound could belong to.
+                synchronized (lock) { time = place(at); }
+                boolean on = time >= 0;
                 // The encoder has to describe itself before the file can begin, so it hears silence first.
                 if (on || !started) {
                     int in = audio.dequeueInputBuffer(20000);
@@ -280,13 +297,15 @@ public final class RecorderService extends Service {
                 }
                 drain(info);
             }
+            Thread.sleep(40);
+            drain(info);
+        } catch (InterruptedException ignored) {
         } catch (IllegalStateException e) {
             if (!stopping) tell("note", "The sound ended: " + e.getMessage());
         } finally {
             try { lead.stop(); if (other != null) other.stop(); } catch (IllegalStateException ignored) { }
         }
     }
-    private long quietUntil = Long.MIN_VALUE;
     private void drain(MediaCodec.BufferInfo info) {
         for (int i; (i = audio.dequeueOutputBuffer(info, 0)) != MediaCodec.INFO_TRY_AGAIN_LATER; ) {
             if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -312,10 +331,7 @@ public final class RecorderService extends Service {
                 paused = true;
                 pausedAt = now();
             } else {
-                long back = now();
-                lost += back - pausedAt;
-                quietUntil = back;
-                wantsKey = true;
+                breaks.add(new long[]{pausedAt, now()});
                 paused = false;
                 key();
             }
@@ -324,21 +340,40 @@ public final class RecorderService extends Service {
         tell(paused ? "paused" : "going", null);
     }
     void mark() {
-        synchronized (lock) { if (!paused && origin >= 0) marks.add((now() - origin - lost) / 1000); }
+        synchronized (lock) {
+            long at = place(now());
+            if (at < 0) return;
+            marks.add(at / 1000);
+        }
         tell("marked", null);
     }
-    long length() { return Math.max(0, lastVideo) / 1000; }
+    /** In milliseconds. A still screen sends no pictures, so the clock counts. */
+    long length() {
+        synchronized (lock) { return Math.max(0, ended ? finish : Math.max(lastVideo, place(paused ? pausedAt - 1 : now()))) / 1000; }
+    }
 
     private void fail(Exception e) { end(e); }
     /** Closes the file. Safe to call more than once. */
     void end(Exception why) {
         if (stopping) return;
+        long asked = now();
+        synchronized (lock) { stopAt = asked; }
         stopping = true;
         try { if (sound != null) sound.join(1500); } catch (InterruptedException ignored) { }
         boolean good;
+        // Pictures from before the stop may still be on their way through the encoder.
+        try { if (video != null && started) video.signalEndOfInputStream(); } catch (IllegalStateException e) { allSeen = true; }
         synchronized (lock) {
+            try { for (long left; started && !allSeen && (left = asked + 2000000 - now()) > 0; ) lock.wait(left / 1000 + 1); } catch (InterruptedException ignored) { }
+            finish = Math.max(Math.max(lastVideo, lastAudio), place(paused ? pausedAt - 1 : asked));
             ended = true;
             good = started && lastVideo >= 0;
+            // The last picture stays until the end, also when nothing moved for a long time.
+            if (good && finish > lastVideo) {
+                MediaCodec.BufferInfo last = new MediaCodec.BufferInfo();
+                last.set(0, 0, finish, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                try { muxer.writeSampleData(videoTrack, ByteBuffer.allocateDirect(0), last); } catch (RuntimeException ignored) { }
+            }
             try { if (muxer != null) { if (started) muxer.stop(); muxer.release(); } }
             catch (IllegalStateException e) { good = false; if (why == null) why = e; }
         }

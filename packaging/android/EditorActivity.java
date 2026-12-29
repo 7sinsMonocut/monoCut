@@ -8,8 +8,11 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Base64;
+import android.view.Gravity;
 import android.webkit.*;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
 import java.io.FileInputStream;
@@ -32,6 +35,10 @@ public final class EditorActivity extends Activity {
     private ValueCallback<Uri[]> picker;
     private WebView view;
     private final Writer writer = new Writer();
+    /** How often the page ended shortly after another. Loading it for ever would only heat the phone. */
+    private static int ends;
+    private static long lastEnd;
+    private final RecorderService.Listener ear = this::news;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,6 +55,14 @@ public final class EditorActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setSupportMultipleWindows(false);
         view.setWebViewClient(new WebViewClient() {
+            /** Android ends the page when memory runs out. The autosaved project comes back with a new one. */
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                long now = SystemClock.elapsedRealtime();
+                ends = now - lastEnd < 60000 ? ends + 1 : 1;
+                lastEnd = now;
+                if (ends < 4) recreate(); else unable();
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return true;
             }
@@ -99,10 +114,22 @@ public final class EditorActivity extends Activity {
         });
         view.addJavascriptInterface(writer,"MonoCutFiles");
         view.addJavascriptInterface(new Screen(),"MonoCutScreen");
-        RecorderService.listener = this::news;
+        RecorderService.listener = ear;
         view.loadUrl(HOME);
     }
 
+    private void unable() {
+        view.destroy();
+        view = null;
+        ends = 0;
+        TextView text = new TextView(this);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(60,60,60,60);
+        text.setTextSize(18);
+        text.setText("The editor was closed by Android several times. Close other apps, update “Android System WebView” in the Play Store, then tap here to try again.");
+        text.setOnClickListener(v -> recreate());
+        setContentView(text);
+    }
     /** A finished recording. The name comes from the page, so nothing but digits is accepted. */
     private File recording(String name) {
         File f = name.matches("[0-9]{1,20}\\.mp4") ? new File(RecorderService.folder(this),name) : null;
@@ -233,8 +260,8 @@ public final class EditorActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (writer.stream != null) writer.finish(false);
-        RecorderService.listener = null;
-        view.destroy();
+        if (RecorderService.listener == ear) RecorderService.listener = null;
+        if (view != null) view.destroy();
         view = null;
         super.onDestroy();
     }

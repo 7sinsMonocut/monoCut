@@ -164,6 +164,9 @@ class Handler(BaseHTTPRequestHandler):
                 if process:
                     stop(process)
             return self.respond({})
+        if task.startswith("live/"):
+            import live
+            return live.handle(self, task[5:], content_length)
         if task.startswith("agent/"):
             return self.agent(task)
         # Asking what is installed is quick, so it never waits for, or blocks, a real job.
@@ -288,6 +291,10 @@ def listen():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["press"]:
+        import live
+        live.command(" ".join(sys.argv[2:]))
+        sys.exit()
     if not EDITOR.exists():
         sys.exit("Build the editor or put monoCut.html next to start.py.")
     config_dir = Path.home() / ".monocut"
@@ -311,6 +318,8 @@ if __name__ == "__main__":
             running = [entry["process"] for entry in ACTIVE.values()]
         for process in running:
             stop(process)
+        if "live" in sys.modules:
+            sys.modules["live"].end()
         server.server_close()
         if session.exists() and json.loads(session.read_text())["token"] == TOKEN:
             session.unlink()

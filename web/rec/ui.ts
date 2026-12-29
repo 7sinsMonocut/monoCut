@@ -11,6 +11,8 @@ import { canCamera, canScreen, Recorder, voice } from './recorder'
 import { collect, native, phoneScreen } from './phone'
 import { shelf, type Take } from './shelf'
 import { soundOf, wrap } from './take'
+import { COMPUTER, presses, tools } from './tools'
+import { connected } from '../local'
 
 const ICONS: Record<string, string> = {
   screen: 'M3 5h18v11H3zM9 20h6M12 16v4', camera: 'M4 7h11v10H4zM15 11l5-3v8l-5-3', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', video: 'M5 4l14 8-14 8z', text: 'M5 6V4h14v2M12 4v16M9 20h6', color: 'M12 3a9 9 0 1 0 0 18c2 0 1-3 3-3h3a3 3 0 0 0 3-3c0-7-4-12-9-12z',
@@ -105,8 +107,12 @@ class Studio {
     }
     this.frameId = requestAnimationFrame(loop)
     void this.rescue()
+    if (connected) this.unpress = presses((what) => (what.startsWith('scene') ? this.r.setup.scenes[Number(what[5]) - 1] && this.r.go(this.r.setup.scenes[Number(what[5]) - 1].id) : this.does(what)))
+    void tools().then((can) => ((this.can = can), this.draw()))
     if (!this.r.setup.sources.length && !this.r.setup.channels.length) void this.first()
   }
+  private can = { sound: false, stream: false }
+  private unpress?: () => void
   private wrapOf(canvas: HTMLCanvasElement, name: string) {
     const w = el('div', '', 'rec-screen')
     w.append(canvas, el('span', name, 'rec-tag'))
@@ -122,7 +128,8 @@ class Studio {
     if (this.r.busy) e.preventDefault()
   }
   close() {
-    if (this.r.busy) return this.say('Stop the recording first.')
+    if (this.r.busy) return this.say(this.r.air ? 'End the broadcast first.' : 'Stop the recording first.')
+    this.unpress?.()
     cancelAnimationFrame(this.frameId)
     removeEventListener('keydown', this.key, true)
     removeEventListener('beforeunload', this.leaving)
@@ -335,7 +342,7 @@ class Studio {
   private mixer() {
     const { r } = this, d = this.docks.mixer
     this.meters = []
-    this.title(d, 'Sound', tool('add', 'Add a microphone', () => this.try(r.addMic())))
+    this.title(d, 'Sound', ...(this.can.sound && !r.setup.channels.some((c) => c.device === COMPUTER) ? [tool('screen', 'Add the sound of the whole computer', () => this.try(r.addComputer()))] : []), tool('add', 'Add a microphone', () => this.try(r.addMic())))
     const list = el('div', '', 'rec-mix')
     const strip = (name: string, idOf: string | undefined, ...parts: HTMLElement[]) => {
       const line = el('div', '', 'rec-strip'), bar = el('i', '', 'rec-meter'), top = el('div', '', 'rec-title')
@@ -350,7 +357,7 @@ class Studio {
       level.querySelector('input')!.setAttribute('aria-label', 'Volume of ' + c.name)
       const again = button('Open', () => this.try(c.mic ? r.openMic(c) : r.source(c.id) && r.open(r.source(c.id)!)), true)
       again.classList.add('tiny')
-      strip(c.name, c.id, level, ...(on ? [] : [again]), tool(c.muted ? 'mute' : 'mic', (c.muted ? 'Unmute ' : 'Mute ') + c.name, () => ((c.muted = !c.muted), r.desk?.set(c), r.sync()), !c.muted), tool('ear', 'Listen to ' + c.name, () => ((c.listen = !c.listen), r.desk?.set(c), r.sync()), c.listen), tool('gear', 'Settings of ' + c.name, () => void this.channelSheet(c)))
+      strip(c.name, c.id, level, ...(on ? [] : [again]), tool(c.muted ? 'mute' : 'mic', (c.muted ? 'Unmute ' : 'Mute ') + c.name, () => ((c.muted = !c.muted), r.desk?.set(c), r.sync()), !c.muted), ...(c.device === COMPUTER ? [] : [tool('ear', 'Listen to ' + c.name, () => ((c.listen = !c.listen), r.desk?.set(c), r.sync()), c.listen)]), tool('gear', 'Settings of ' + c.name, () => void this.channelSheet(c)))
     }
     if (r.setup.channels.length > 1) strip('Mix', undefined)
     if (!r.setup.channels.length) list.append(el('p', 'No sound yet. A screen or tab brings its own sound when you allow it.', 'rec-empty'), button('Add a microphone', () => this.try(r.addMic()), true))
@@ -360,7 +367,7 @@ class Studio {
     const { r } = this, devices = c.mic ? (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((x) => x.kind === 'audioinput') : []
     return sheet(c.name, (body, close) => {
       const set = () => (r.desk?.set(c), r.sync()), anew = () => (r.sync(false), this.try(r.openMic(c)))
-      if (c.mic) {
+      if (c.mic && c.device !== COMPUTER) {
         body.append(
           select('Microphone', c.device, devices.map((x, i): [string, string] => [x.deviceId, x.label || 'Microphone ' + (i + 1)]), (v) => ((c.device = v), anew())),
           check('Remove background noise', c.noise, (v) => ((c.noise = v), anew())),
@@ -374,7 +381,7 @@ class Studio {
         slide('Silence below (0 is off)', c.gate, -80, 0, 1, (v) => ((c.gate = v), set()), ' dB'),
         check('Cut rumble and desk bumps', c.low, (v) => ((c.low = v), set())),
         slide('Sound comes too early: delay it by', c.delay, 0, 1000, 5, (v) => ((c.delay = v), set()), ' ms'),
-        check('Hear it in my headphones', c.listen, (v) => ((c.listen = v), set())),
+        ...(c.device === COMPUTER ? [] : [check('Hear it in my headphones', c.listen, (v) => ((c.listen = v), set()))]),
         row(button('Rename', () => (close(), void this.rename(c, 'channel'))), ...(c.mic ? [button('Remove', () => (r.removeChannel(c), close()))] : [])),
       )
     })
@@ -387,6 +394,7 @@ class Studio {
     const line = el('div', '', 'rec-buttons')
     line.append(go, button('Pause', () => r.pause()), button('Marker', () => r.mark()))
     d.append(line)
+    if (this.can.stream || r.air) d.append(button(r.air ? 'End the broadcast' : 'Go live…', () => (r.air ? this.try(r.offAir()) : void this.live())))
     if (s.replay) d.append(button(`Save the last ${s.replay} s`, () => this.try(r.saveReplay())))
     d.append(
       select('Change of scene', s.transition, TRANSITIONS, (v) => ((s.transition = v), r.sync(false))),
@@ -398,6 +406,44 @@ class Studio {
       }),
     )
     if (s.studio) d.append(button('Bring on air', () => this.onAir(), true))
+  }
+  /** Asks where to and starts. The private key is only kept when the person wants that. */
+  private live() {
+    const { r } = this, STORE = 'monocut-recorder-live'
+    const at: [string, string, string][] = [['twitch', 'Twitch', 'rtmp://live.twitch.tv/app/'], ['youtube', 'YouTube', 'rtmps://a.rtmps.youtube.com:443/live2/'], ['facebook', 'Facebook', 'rtmps://live-api-s.facebook.com:443/rtmp/'], ['own', 'Another service or server', '']]
+    let s = { to: 'youtube', address: '', mbps: 6, key: '', keep: false }
+    try {
+      s = { ...s, ...JSON.parse(localStorage.getItem(STORE) ?? '{}') }
+    } catch {
+      // Nothing was kept.
+    }
+    return sheet('Go live', (body, close) => {
+      const text = (label: string, value: string, set: (v: string) => void, secret = false) => {
+        const i = el('input')
+        i.type = secret ? 'password' : 'text'
+        i.autocomplete = 'off'
+        i.value = value
+        i.oninput = () => set(i.value.trim())
+        return field(label, i)
+      }
+      const fill = () =>
+        body.replaceChildren(
+          select('Service', s.to, at.map(([k, n]): [string, string] => [k, n]), (v) => ((s.to = v), fill())),
+          ...(s.to === 'own' ? [text('Server address (rtmp, rtmps or srt)', s.address, (v) => (s.address = v))] : []),
+          text('Stream key', s.key, (v) => (s.key = v), true),
+          check('Keep the key in this browser', s.keep, (v) => (s.keep = v)),
+          num('Mbit/s', s.mbps, 0.5, 50, (v) => (s.mbps = v), 0.5),
+          el('small', `${r.setup.settings.width} × ${r.setup.settings.height} with ${r.setup.settings.fps} fps. 6 Mbit/s suit Full HD with 60 fps, 4 suit 720p. Your key is on the page of the service where you set up a broadcast. Whoever has it can broadcast on your channel. Everything in the scene is public once you are live.`),
+          row(button('Go live', () => {
+            const base = s.to === 'own' ? s.address : at.find(([k]) => k === s.to)![2]
+            if (!base || (!s.key && s.to !== 'own')) return this.say('The stream key is missing.')
+            localStorage.setItem(STORE, JSON.stringify({ ...s, key: s.keep ? s.key : '' }))
+            close()
+            this.try(r.goLive(s.key ? base.replace(/\/?$/, '/') + s.key : base, s.mbps).then(() => this.say('You are live.')))
+          }, true)),
+        )
+      fill()
+    })
   }
   private onAir() {
     const { r } = this, s = r.setup.settings
@@ -431,13 +477,14 @@ class Studio {
       ;(bar.firstElementChild as HTMLElement).style.clipPath = `inset(0 ${(100 - part * 100).toFixed(1)}% 0 0)`
       bar.classList.toggle('hot', v > -1)
     }
+    this.root.classList.toggle('air', !!r.air)
     const now = performance.now()
     if (now - this.lastInfo < 200) return
     this.lastInfo = now
     this.timer.textContent = clock(r.ms)
     const s = r.stats
-    this.info.textContent = r.state === 'recording' || r.state === 'paused' ? [`${Math.round(s.fps)} fps`, MB(r.bytes), ...(s.lost ? [`${s.lost} skipped`] : []), s.hardware ? 'graphics card' : 'processor'].join(' · ') : `${r.setup.settings.width} × ${r.setup.settings.height}, ${r.setup.settings.fps} fps`
-    this.info.classList.toggle('bad', s.lost > 30 && r.state === 'recording')
+    this.info.textContent = r.state === 'recording' || r.state === 'paused' || r.air ? [...(r.air ? ['LIVE ' + clock(r.air.reel.ms), MB(r.air.feed.size) + (r.air.feed.behind > 3e6 ? ', ' + MB(r.air.feed.behind) + ' behind' : '')] : []), `${Math.round(s.fps)} fps`, MB(r.bytes), ...(s.lost ? [`${s.lost} skipped`] : []), s.hardware ? 'graphics card' : 'processor'].join(' · ') : `${r.setup.settings.width} × ${r.setup.settings.height}, ${r.setup.settings.fps} fps`
+    this.info.classList.toggle('bad', s.lost > 30 && r.busy || (r.air?.feed.behind ?? 0) > 3e6)
     this.floatState()
   }
 

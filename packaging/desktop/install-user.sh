@@ -56,6 +56,6 @@ cat > "$HOME/.local/bin/monocut-tools" <<'LAUNCH'
 tools="${XDG_DATA_HOME:-$HOME/.local/share}/monoCut/tools"
 read -r interpreter < "$tools/python-path"
 if [ ! -x "$interpreter" ]; then interpreter=python3; fi
-exec "$interpreter" "$tools/start.py"
+exec "$interpreter" "$tools/start.py" "$@"
 LAUNCH
 chmod 755 "$HOME/.local/bin/monocut-tools"

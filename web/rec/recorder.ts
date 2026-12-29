@@ -8,6 +8,7 @@ import { bitrate, channel, CODECS, corner, fileName, id, item, KINDS, readSetup,
 import { shelf, type Take } from './shelf'
 import { Desk, SLOTS } from './sound'
 import { MIME, Reel, wrap, type Packet } from './take'
+import { COMPUTER, computerSound, Feed, tools } from './tools'
 
 const wall = () => performance.timeOrigin + performance.now()
 export type State = 'idle' | 'countdown' | 'recording' | 'paused' | 'saving'
@@ -111,7 +112,7 @@ export class Recorder {
     return (this.setup.settings.studio && this.setup.scenes.find((s) => s.id === this.next)) || this.scene
   }
   get busy() {
-    return this.state === 'recording' || this.state === 'paused' || this.state === 'saving' || this.state === 'countdown'
+    return !!this.airBits || this.state === 'recording' || this.state === 'paused' || this.state === 'saving' || this.state === 'countdown'
   }
   get ms() {
     return (this.reel?.ms ?? 0) + this.before
@@ -149,7 +150,7 @@ export class Recorder {
     return (this.turn = this.turn.then(async () => {
       if (this.busy) return
       if (this.running) await this.halt()
-      if (this.setup.settings.replay) await this.begin().catch((e) => say((e as Error).message))
+      if (this.setup.settings.replay || this.airBits) await this.begin().catch((e) => say((e as Error).message))
     }))
   }
   private turn: Promise<unknown> = Promise.resolve()
@@ -291,6 +292,8 @@ export class Recorder {
     live.label = stream.getVideoTracks()[0]?.label
     await this.watch(s, live, stream)
     this.sourceSound(s, stream)
+    // Browsers on Linux bring a screen without its sound.
+    if (!stream.getAudioTracks().length && !s.opts.silent && (await tools()).sound) await this.addComputer().catch((e) => say((e as Error).message))
   }
   private async openCamera(s: Source, live: Live) {
     const size = Number(s.opts.size ?? 1080), device = String(s.opts.device ?? '')
@@ -362,7 +365,7 @@ export class Recorder {
       const fresh = !this.desk
       this.desk ??= await Desk.open()
       if (fresh) {
-        this.desk.heard = () => this.reel?.sound()
+        this.desk.heard = () => (this.reel?.sound(), this.air?.reel.sound())
         this.keepSound()
         if (this.running) this.desk.begin(this.started)
       }
@@ -385,7 +388,37 @@ export class Recorder {
     this.sync()
     return c
   }
+  private pipes = new Map<string, () => void>()
+  /** What the loudspeakers play, through Local Tools. */
+  private async openComputer(c: Channel) {
+    this.pipes.get(c.id)?.()
+    const desk = await this.sounds()
+    if (!desk) return
+    const pipe = desk.pipe(), stop = await computerSound(pipe.put, () => {
+      this.pipes.delete(c.id)
+      this.changed('all')
+      say('The sound of the computer has stopped. Open it again in the mixer.')
+    })
+    this.pipes.set(c.id, () => (stop(), pipe.node.disconnect(), this.pipes.delete(c.id)))
+    desk.feed(c, pipe.node)
+    this.changed('all')
+  }
+  /** Adds the sound of the whole computer once, where Local Tools can bring it. */
+  async addComputer() {
+    if (this.setup.channels.some((c) => c.device === COMPUTER)) return
+    if (this.setup.channels.length >= SLOTS) throw Error(`Up to ${SLOTS} sound channels are possible.`)
+    const c = channel('Computer', { device: COMPUTER, noise: false, low: false })
+    this.setup.channels.push(c)
+    try {
+      await this.openComputer(c)
+    } catch (e) {
+      this.removeChannel(c)
+      throw e
+    }
+    this.sync()
+  }
   async openMic(c: Channel) {
+    if (c.device === COMPUTER) return this.openComputer(c)
     for (const t of this.mics.get(c.id)?.getTracks() ?? []) t.stop()
     const plain = !c.noise && !c.echo && !c.auto
     const stream = await navigator.mediaDevices
@@ -405,10 +438,11 @@ export class Recorder {
     ;(await this.sounds())?.feed(c, stream)
     this.changed('all')
   }
-  micOn = (c: Channel) => (c.mic ? this.mics.has(c.id) : !!this.desk?.strips.get(c.id)?.source && this.live.get(c.id)?.state === 'on')
+  micOn = (c: Channel) => (c.mic ? this.mics.has(c.id) || this.pipes.has(c.id) : !!this.desk?.strips.get(c.id)?.source && this.live.get(c.id)?.state === 'on')
   removeChannel(c: Channel) {
     for (const t of this.mics.get(c.id)?.getTracks() ?? []) t.stop()
     this.mics.delete(c.id)
+    this.pipes.get(c.id)?.()
     this.desk?.drop(c.id)
     this.setup.channels = this.setup.channels.filter((x) => x !== c)
     this.sync()
@@ -542,7 +576,7 @@ export class Recorder {
     this.keepSound()
     const s = this.setup.settings
     this.started = wall() + 40
-    this.host.order({ t: 'run', run: { codec: s.codec, bits: bitrate(s), hardware: s.hardware, keys: s.keys, live: this.host.plays, origin: this.started } })
+    this.host.order({ t: 'run', run: { codec: s.codec, bits: this.airBits || bitrate(s), steady: !!this.airBits, hardware: s.hardware, keys: this.airBits ? Math.min(2, s.keys) : s.keys, live: this.host.plays, origin: this.started } })
     this.desk?.begin(this.started)
   }
   /** Another format when this device cannot encode the wished one at this size. */
@@ -586,7 +620,7 @@ export class Recorder {
     this.awake = await (navigator as Navigator & { wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').catch(() => undefined)
   }
   async record() {
-    if (this.busy && this.state !== 'countdown') return
+    if (this.state !== 'idle' && this.state !== 'countdown') return
     await this.turn
     this.set('recording')
     this.marks = []
@@ -626,7 +660,7 @@ export class Recorder {
     if (this.state !== 'recording' && this.state !== 'paused') return
     this.set('saving')
     const reel = this.reel
-    if (this.setup.settings.replay) await new Promise((r) => setTimeout(r, 250))
+    if (this.setup.settings.replay || this.air) await new Promise((r) => setTimeout(r, 250))
     else await this.halt()
     // The last sound is still on its way through the mixer.
     await new Promise((r) => setTimeout(r, 120))
@@ -675,6 +709,51 @@ export class Recorder {
       say('The folder could not be used. The recording is in the list, save it from there.')
     }
   }
+  // Live streaming
+  air?: { reel: Reel; feed: Feed; since: number }
+  private airBits = 0
+  /** Sends the same picture and sound to a service, with or without a recording beside it. */
+  async goLive(address: string, mbps: number) {
+    if (this.air || this.airBits) return
+    const s = this.setup.settings, joins = this.state !== 'idle'
+    if (s.codec !== 'h264') {
+      if (joins) throw Error('Services for live video want H.264. Stop the recording and choose it first.')
+      if ((await works({ ...s, codec: 'h264', container: 'mp4' }))?.codec !== 'h264') throw Error('This browser cannot encode H.264, which live streaming needs.')
+      Object.assign(s, { codec: 'h264', container: s.container === 'webm' ? 'mp4' : s.container })
+    }
+    if (!this.desk) await this.sounds()
+    if (this.desk?.ctx.state !== 'running') await this.desk?.ctx.resume()
+    const feed = await Feed.open(address, 160, (why) => (say(why), void this.offAir()))
+    this.airBits = mbps * 1e6
+    try {
+      if (!joins) {
+        await this.turn
+        if (this.running) await this.halt()
+        await this.begin()
+      }
+      const info = this.info('live')
+      const reel = await Reel.open({ info, container: 'mkv', codec: 'h264', fps: s.fps, kbps: 160, sounds: this.desk ? [{ name: 'Mix', tape: this.desk.tapes[0] }] : [] }, this.ringMeta, feed)
+      this.air = { reel, feed, since: Date.now() }
+      this.host.order({ t: 'key' })
+      void this.wake()
+    } catch (e) {
+      this.airBits = 0
+      await feed.close()
+      throw e
+    }
+    this.changed('all')
+  }
+  async offAir() {
+    const air = this.air
+    if (!air) return
+    this.air = undefined
+    this.airBits = 0
+    if (this.state === 'idle' && this.running) await this.restart()
+    await air.reel.close()
+    await air.feed.close()
+    this.changed('all')
+  }
+
   /** Writes the last seconds into a file of their own. */
   async saveReplay() {
     const packets = [...this.ring], s = this.setup.settings
@@ -691,6 +770,7 @@ export class Recorder {
   private heard(n: News) {
     if (n.t === 'packet') {
       if (n.meta) this.ringMeta = n.meta
+      this.air?.reel.add(n)
       if (this.setup.settings.replay) {
         this.ring.push(n)
         const old = n.at - (this.setup.settings.replay + this.setup.settings.keys) * 1e6
@@ -721,6 +801,7 @@ export class Recorder {
     say(text)
     this.running = false
     this.halted?.()
+    if (this.air) void this.offAir()
     this.halted = undefined
     if (this.reel) this.ended()
   }
@@ -748,6 +829,7 @@ export class Recorder {
   }
   close() {
     this.closed = true
+    for (const stop of this.pipes.values()) stop()
     document.removeEventListener('visibilitychange', this.hidden)
     for (const s of this.setup.sources) this.closeSource(s.id, false)
     for (const m of this.mics.values()) for (const t of m.getTracks()) t.stop()

@@ -31,11 +31,17 @@ Open it with **Record** on the start page or **File → Record the screen, a cam
 - **Settings** — Size up to 8K, up to 144 pictures a second, MP4, MKV or WebM with H.264, HEVC, AV1 or VP9 as far as the device can encode them, quality or an own bitrate, a new file every few minutes, a time to stop, and a folder that gets every recording.
 - **If something goes wrong** — A recording is stored every few seconds. After a crash the recorder offers to rescue it.
 
+With [monoCut Local Tools](../companion/README.md) running, the recorder can do three more things:
+
+- **Sound of the whole computer on Linux.** Browsers there bring a screen without its sound, so the recorder adds a **Computer** channel by itself.
+- **Go live** on YouTube, Twitch, Facebook or any RTMP or SRT server, with or without a recording beside it. This needs `ffmpeg`. The stream key stays in memory unless you choose to keep it.
+- **Shortcuts that work in front of other programs.** In the keyboard settings of your desktop, add a shortcut with the command `monocut-tools press record`. Other words are `pause`, `mark`, `replay`, `mute`, `zoom`, `swap` and `scene1` to `scene9`.
+
 What works where:
 
 | | Screen | Sound of the computer | Camera and microphone |
 |---|---|---|---|
-| Chrome, Edge | yes | tabs everywhere, the whole computer on Windows and newer macOS | yes |
+| Chrome, Edge | yes | tabs everywhere, the whole computer on Windows and newer macOS, on Linux with Local Tools | yes |
 | Firefox, Safari on a computer | yes | no | yes |
 | Phones and tablets, in the browser | no, browsers there do not allow it | no | yes |
 

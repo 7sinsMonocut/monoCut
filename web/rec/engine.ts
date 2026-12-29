@@ -12,6 +12,8 @@ export interface Run {
   keys: number
   /** For encoders that would hold back many pictures otherwise. */
   live: boolean
+  /** A steady bitrate, as services for live video want it. */
+  steady: boolean
   /** Moment of the first picture, as `performance.timeOrigin + performance.now()`. */
   origin: number
 }
@@ -199,13 +201,13 @@ export class Engine {
     await this.halt(false)
     const { width, height, fps } = this,
       base: VideoEncoderConfig = {
-        codec: codecString(run.codec, width, height, fps, run.bits), width, height, framerate: fps, bitrate: run.bits, bitrateMode: 'variable', latencyMode: 'quality',
+        codec: codecString(run.codec, width, height, fps, run.bits), width, height, framerate: fps, bitrate: run.bits, bitrateMode: run.steady ? 'constant' : 'variable', latencyMode: 'quality',
         ...(run.codec === 'h264' ? { avc: { format: 'avc' } } : run.codec === 'hevc' ? { hevc: { format: 'hevc' } } : {}),
       }
     const ways: HardwareAcceleration[] = run.hardware === 'on' ? ['prefer-hardware'] : run.hardware === 'off' ? ['prefer-software'] : ['prefer-hardware', 'no-preference', 'prefer-software']
     let config: VideoEncoderConfig | undefined
     for (const hardwareAcceleration of ways)
-      for (const extra of run.live ? [{ latencyMode: 'realtime' as const }, {}] : [{}, { latencyMode: 'realtime' as const }]) {
+      for (const extra of run.steady ? [{ latencyMode: run.live ? ('realtime' as const) : ('quality' as const) }, { bitrateMode: 'variable' as const }] : run.live ? [{ latencyMode: 'realtime' as const }, {}] : [{}, { latencyMode: 'realtime' as const }]) {
         const c = { ...base, ...extra, hardwareAcceleration }
         if (!config && (await VideoEncoder.isConfigSupported(c).then((s) => s.supported, () => false))) config = c
       }
