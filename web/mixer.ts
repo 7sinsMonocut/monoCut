@@ -9,6 +9,7 @@ import { inspector, line, pickOne, press, prop, section, tick } from './inspecto
 import { audioTrackCount, isVideoLane, layers, layerTrackId } from './layers'
 import { isPlaying, levels, measure, onFrame } from './monitor'
 import { ChannelTarget, channelSelected, onSelection, selectChannel } from './target'
+import { cleanup } from './cleanup'
 import { dynamics, equalizer, tonePicker } from './tone'
 
 const BUSES = ['Voice', 'Music', 'Effects', 'Ambience']
@@ -298,6 +299,7 @@ export function channelPanel(t: ChannelTarget) {
     line(tick('Mute', () => !!layers.trackFlags?.[id]?.muted, () => flip(id, 'muted')), press('Plain sound', () => t.reset(Object.keys({ ...t.look?.v, ...t.look?.k, ...t.look?.s })), 'Take every setting of this channel away')),
     isBus(id) && press('Remove this bus', () => removeBus(id)),
   )
+  cleanup()
   equalizer()
   dynamics()
   section('Room and tape', ['reverb', 'echo', 'warm', 'wobble', 'crackle'], prop('reverb'), prop('echo'), prop('warm'), prop('wobble'), prop('crackle'))

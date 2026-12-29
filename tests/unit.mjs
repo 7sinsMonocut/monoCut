@@ -482,6 +482,37 @@ console.log('Shared encoders')
   for (let i = 96; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i - 96]) < 1e-6, 'quiet sound passes unchanged')
 }
 {
+  // The cleaner: exact when nothing is asked of it, and always equally late.
+  const { Cleaner, LATE, noiseOf, humOf } = await load('./web/clean.ts'), n = rate * 3, off = { noise: 0, room: 0, clicks: 0, print: '' }
+  let seed = 9
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) | 0) / 2147483648
+  const run = (x, s, c = new Cleaner(rate)) => {
+    const L = new Float32Array(n + LATE), R = new Float32Array(n + LATE)
+    L.set(x), R.set(x.map((v) => -v / 2))
+    for (let i = 0; i < L.length; i += 128) c.process(L, R, i, Math.min(L.length, i + 128), s)
+    for (let i = 0; i < 2000; i++) assert.ok(Math.abs(R[LATE + i] + L[LATE + i] / 2) < 1e-4, 'both sides stay apart')
+    return L.slice(LATE)
+  }
+  const power = (x, a, b) => 10 * Math.log10(x.subarray(a, b).reduce((s, v) => s + v * v, 0) / (b - a) + 1e-12)
+  const tone = Float32Array.from({ length: n }, (_, i) => (i > rate ? 0.2 * Math.sin((i * 2 * Math.PI * 440) / rate) : 0)), noisy = tone.map((v) => v + rnd() * 0.02), same = run(noisy, off)
+  for (let i = 0; i < n; i++) assert.ok(Math.abs(same[i] - noisy[i]) < 1e-5, 'untouched')
+  const c = new Cleaner(rate)
+  c.notes = []
+  run(noisy, off, c)
+  const print = noiseOf(c.notes), clean = run(noisy, { ...off, noise: 0.8, print })
+  assert.match(print, /^[\w-]{96}$/)
+  assert.ok(power(clean, 9600, 38400) < power(noisy, 9600, 38400) - 18, 'noise goes: ' + power(clean, 9600, 38400))
+  assert.ok(Math.abs(power(clean, 72000, 140000) - power(tone, 72000, 140000)) < 0.4, 'the tone stays')
+  assert.equal(noiseOf(c.notes.slice(120)), undefined, 'nothing quiet, nothing learned')
+  const hit = tone.slice()
+  for (let i = 60000; i < n - 5000; i += 9001) for (let k = 0; k < 10; k++) hit[i + k] += 0.4 * Math.exp(-k / 3)
+  const mended = run(hit, { ...off, clicks: 0.5 })
+  for (let i = 60000; i < n - 5000; i++) assert.ok(Math.abs(mended[i] - tone[i]) < 0.05, 'click at ' + i)
+  const hum = (hz) => humOf(Float32Array.from({ length: 14400 }, (_, i) => rnd() * 0.01 + 0.02 * Math.sin((i * 2 * Math.PI * hz) / rate) + 0.01 * Math.sin((i * 6 * Math.PI * hz) / rate)))
+  assert.deepEqual([hum(50), hum(60), hum(437)], [50, 60, 0])
+  console.log('Noise, clicks and hum')
+}
+{
   // One cut, passed on in four ways.
   const T = await import('./swap.mjs'), { readExchange } = await load('./web/nle/exchanged.ts'), near = (a, b, what, by = 0.5) => assert.ok(Math.abs(a - b) < by, `${what}: ${a} instead of ${b}`)
   const read = (kind, code = 3600) => {

@@ -149,6 +149,11 @@ export const PROPS: Record<string, Prop> = {
       [`e${i + 1}q`, prop('bands', `Band ${i + 1} width`, q, 0.1, 12, 0.05)],
     ]),
   ),
+  denoise: prop('clean', 'Noise removal', 0, 0, 100),
+  dereverb: prop('clean', 'Less room echo', 0, 0, 100),
+  declick: prop('clean', 'Click removal', 0, 0, 100),
+  steady: prop('clean', 'Steady volume', 0, 0, 100),
+  hum: prop('clean', 'Hum removal', 0, 0, 60, 10, 'Hz'),
   cT: prop('dynamics', 'Threshold', 0, -60, 0, 0.5, 'dB'),
   cR: prop('dynamics', 'Ratio', 3, 1, 20, 0.1),
   cA: prop('dynamics', 'Attack', 10, 0.1, 200, 0.1, 'ms'),
@@ -308,6 +313,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   pitch: oneOf('keep', 'shift'),
   /** The outer bands are shelves unless set to a bell. */
   e1t: oneOf('', 'bell'),
+  noise: (v) => /^[\w-]{96}$/.test(v),
   e4t: oneOf('', 'bell'),
   /** Red against green and blue, as in paper 3D glasses. Otherwise red and blue move apart. */
   splitWay: oneOf('', 'glasses'),

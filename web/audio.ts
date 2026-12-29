@@ -2,7 +2,8 @@
 // class body: their source text also runs inside the preview's AudioWorklet, so
 // a mix sounds the same while editing and after export.
 import { AudioBufferSink, type InputAudioTrack } from 'mediabunny'
-import { text, value, type Look } from './look'
+import { Cleaner, LATE, type CleanSettings } from './clean'
+import { animated, text, value, type Look } from './look'
 import { sourceAt, warpOf } from './warp'
 
 export const rate = 48000
@@ -27,6 +28,11 @@ export interface StripSettings {
   comp: number[]
   deess: number
   stereo: number
+  /** Mains frequency to take out, 0 for none. */
+  hum: number
+  /** 0 to 1: how much of the way every phrase is brought to one level. */
+  steady: number
+  clean: CleanSettings | null
 }
 type Line = { b: Float32Array; i: number; l: number }
 export class Strip {
@@ -49,8 +55,16 @@ export class Strip {
   tapeAt: number
   phase: number
   dust: { seed: number; hiss: number; pop: number; tone: number }
-  constructor(rate: number) {
+  /** Hands in the class, as the text of this one may not name anything outside. */
+  make: (new (rate: number) => Cleaner) | undefined
+  cleaner: Cleaner | null
+  /** The steady volume: a filter for rumble, the running sum, the level so far and the gain in dB. */
+  even: { lx: number; ly: number; rx: number; ry: number; sum: number; n: number; quick: number; short: number; level: number; most: number; seen: number; gap: number; still: number; mark: number; db: number; g: number; goal: number }
+  constructor(rate: number, make?: new (rate: number) => Cleaner) {
     this.rate = rate
+    this.make = make
+    this.cleaner = null
+    this.even = { lx: 0, ly: 0, rx: 0, ry: 0, sum: 0, n: 0, quick: 0, short: 0, level: 0, most: 0, seen: 0, gap: 0, still: 0, mark: 0, db: 0, g: 1, goal: 1 }
     this.room = []
     this.tape = []
     this.tapeAt = this.phase = 0
@@ -67,11 +81,13 @@ export class Strip {
     this.at = 0
   }
   configure(s: StripSettings) {
-    const key = [s.lowCut, s.bass, s.mid, s.treble, s.highCut, s.bands].join()
+    const key = [s.lowCut, s.bass, s.mid, s.treble, s.highCut, s.bands, s.hum].join()
     if (key !== this.key) {
       this.key = key
       const list: [string, number, number, number?][] = []
       if (s.lowCut > 0) list.push(['cut', s.lowCut, 0])
+      // Hum is the mains and its overtones, each a very thin line.
+      if (s.hum > 0) for (let h = 1; h <= 12; h++) list.push(['notch', s.hum * h, 0, 20 + h * 6])
       if (s.bass) list.push(['low', 200, s.bass])
       if (s.mid) list.push(['peak', 1200, s.mid])
       if (s.treble) list.push(['high', 5000, s.treble])
@@ -91,6 +107,7 @@ export class Strip {
         let n
         if (type === 'cut') n = [(1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al]
         else if (type === 'top') n = [(1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al]
+        else if (type === 'notch') n = [1, -2 * c, 1, 1 + al, -2 * c, 1 - al]
         else if (type === 'peak') n = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A]
         else {
           const k = type === 'low' ? 1 : -1
@@ -119,6 +136,8 @@ export class Strip {
   process(L: Float32Array, R: Float32Array, from: number, to: number) {
     const s = this.s
     if (!s || to <= from) return
+    if (s.clean && this.make) (this.cleaner ??= new this.make(this.rate)).process(L, R, from, to, s.clean)
+    else this.cleaner = null
     for (const f of this.bands)
       for (let ch = 0; ch < 2; ch++) {
         const d = ch ? R : L
@@ -134,6 +153,51 @@ export class Strip {
         f.z[ch * 2] = z1
         f.z[ch * 2 + 1] = z2
       }
+    if (s.steady > 0) {
+      const e = this.even,
+        step = Math.round(this.rate / 100),
+        k = Math.exp((-2 * Math.PI * 110) / this.rate)
+      for (let i = from; i < to; i++) {
+        // Rumble does not count as loud.
+        e.ly = L[i] - e.lx + k * e.ly + 1e-20
+        e.ry = R[i] - e.rx + k * e.ry + 1e-20
+        e.lx = L[i]
+        e.rx = R[i]
+        e.sum += e.ly * e.ly + e.ry * e.ry
+        if (++e.n >= step) {
+          const p = e.sum / e.n / 2
+          e.sum = e.n = 0
+          e.quick += (p - e.quick) * (p > e.quick ? 0.5 : 0.2)
+          // What is always there is the room. It may be loud, but it is nothing to follow.
+          e.still = p < 1e-9 ? e.still : e.still ? Math.min(e.still * 1.004, p) : p
+          // Pauses keep the gain they came with: nobody wants the room to swell up. A voice that goes on
+          // much more quietly is let in after a moment.
+          e.mark *= 0.985
+          if (e.quick > Math.max(3e-6, e.mark * 0.02, e.seen ? e.still * 5 : 0)) {
+            e.mark = Math.max(e.mark, e.level)
+            if (e.gap > 12) {
+              // After a pause a new sentence begins, and maybe another person speaks.
+              e.seen = Math.min(e.seen, 3)
+              e.most = 0
+              e.short = e.quick
+            }
+            e.gap = 0
+            e.short += (e.quick - e.short) * (e.quick > e.short ? 0.12 : 0.06)
+            e.most = Math.max(e.most * 0.97, e.short)
+            e.seen++
+            e.level += (e.short - e.level) * Math.max(e.short > e.level * 2.5 ? 0.05 : e.short < e.level * 0.25 ? 0.035 : 0.014, 1 / e.seen)
+            // A first word starts quietly. Until there is enough to go by, its loudest moment counts.
+            const at = e.seen < 40 ? Math.max(e.level, e.most) : e.level
+            const want = Math.max(-18, Math.min(18, -20 - 10 * Math.log10(at))) * s.steady
+            e.db += (want - e.db) * (e.seen < 6 ? 0.3 : e.seen < 40 ? 0.12 : want < e.db ? 0.09 : 0.04)
+          } else e.gap++
+          e.goal = Math.pow(10, e.db / 20)
+        }
+        e.g += (e.goal - e.g) * 0.002
+        L[i] *= e.g
+        R[i] *= e.g
+      }
+    }
     if (s.warm > 0) {
       // Soft clipping with matched loudness for quiet parts.
       const push = 1 + s.warm * 5,
@@ -366,9 +430,9 @@ export class Limiter {
     }
   }
 }
-export const worklet = () => `const Strip=${Strip.toString()};const Limiter=${Limiter.toString()};
+export const worklet = () => `const Cleaner=${Cleaner.toString()};const Strip=${Strip.toString()};const Limiter=${Limiter.toString()};
 registerProcessor('mc-strip',class extends AudioWorkletProcessor{
-constructor(o){super();this.d=new Strip(sampleRate);this.live=true;this.told=!!(o.processorOptions||{}).meter;this.idle=0;this.n=0;this.l=0;this.r=0;this.port.onmessage=e=>{if(e.data)this.d.configure(e.data);else this.live=false}}
+constructor(o){super();this.d=new Strip(sampleRate,Cleaner);this.live=true;this.told=!!(o.processorOptions||{}).meter;this.idle=0;this.n=0;this.l=0;this.r=0;this.port.onmessage=e=>{if(e.data)this.d.configure(e.data);else this.live=false}}
 process(i,o){const a=i[0],b=o[0];if(!this.d.s)return this.live;
 if(a.length){this.idle=0;b[0].set(a[0]);b[1].set(a[1]||a[0])}else if((this.idle+=b[0].length)>sampleRate*6)return this.live;
 this.d.process(b[0],b[1],0,b[0].length);
@@ -415,8 +479,14 @@ function toneAt(look: Look | null | undefined, t: number): Omit<StripSettings, '
     comp: ['cT', 'cR', 'cA', 'cS', 'cG', 'cK'].map((n) => value(look, n, t)),
     deess: value(look, 'deess', t) / 100,
     stereo: value(look, 'stereo', t) / 100,
+    hum: value(look, 'hum', t),
+    steady: value(look, 'steady', t) / 100,
+    clean: cleans(look) ? { noise: value(look, 'denoise', t) / 100, room: value(look, 'dereverb', t) / 100, clicks: value(look, 'declick', t) / 100, print: text(look, 'noise') } : null,
   }
 }
+/** The cleaner hears ahead. It stays in place for the whole item, so that keyframes from zero do not shift the sound. */
+const cleans = (look: Look | null | undefined) => ['denoise', 'dereverb', 'declick'].some((n) => animated(look, n) || value(look, n, 0) > 0)
+const lateOf = (look: Look | null | undefined) => (cleans(look) ? LATE : 0)
 export function settingsAt(s: Pick<Sound, 'start' | 'end' | 'from' | 'to' | 'speed' | 'gain' | 'fade' | 'look'>, ms: number): StripSettings {
   const t = sourceAt(s, ms - s.start),
     look = s.look
@@ -692,38 +762,55 @@ export class Stretch {
 /** Mix every audible source into quarter-second stereo blocks. */
 export async function* mix(sounds: Sound[], begin: number, end: number, signal: AbortSignal, mixer?: Mixer) {
   const step = rate / 4
-  const waiting = sounds.slice().sort((a, b) => a.start - b.start)
   const active = new Map<Sound, { reader: Reader | Stretch; strip: Strip }>()
   const limiter = new Limiter(rate)
   // Channels without settings of their own cost nothing: their sounds go straight to the next one.
-  const desk = new Map(Object.entries(mixer ?? {}).filter(([, c]) => c.look).map(([id]) => [id, { strip: new Strip(rate), L: new Float32Array(step), R: new Float32Array(step) }]))
+  const desk = new Map(Object.entries(mixer ?? {}).filter(([, c]) => c.look).map(([id]) => [id, { strip: new Strip(rate, Cleaner), L: new Float32Array(step), R: new Float32Array(step) }]))
   const into = (id: string): string => (id === MASTER || desk.has(id) ? id : into(outOf(mixer, id)))
   const order = [...desk.keys()].sort((a, b) => Number(isBus(a)) - Number(isBus(b))).filter((id) => id !== MASTER)
   if (desk.has(MASTER)) order.push(MASTER)
+  // A channel that hears ahead gets its sounds that much earlier, so that everything still ends up on time.
+  const lead = (id: string): number => (desk.has(id) ? lateOf(mixer![id].look) + (id === MASTER ? 0 : lead(into(outOf(mixer, id)))) : 0)
+  const leads = new Map(sounds.map((s) => [s, lead(into(s.channel ?? MASTER))]))
+  const on = (s: Sound) => Math.round(s.start * 48) - leads.get(s)!,
+    off = (s: Sound) => Math.round(s.end * 48) - leads.get(s)!
+  const waiting = sounds.slice().sort((a, b) => on(a) - on(b))
   const L = new Float32Array(step),
     R = new Float32Array(step)
+  const first = Math.round(begin * 48),
+    last = Math.round(end * 48)
   try {
-    for (let base = Math.round(begin * 48); base < Math.round(end * 48); base += step) {
+    for (let base = first - Math.max(0, ...leads.values()), length = 0; base < last; base += length) {
       signal.throwIfAborted()
-      const length = Math.min(step, Math.round(end * 48) - base)
+      const early = base < first
+      length = Math.min(step, (early ? first : last) - base)
       const block = new AudioBuffer({ numberOfChannels: 2, sampleRate: rate, length })
       const outL = block.getChannelData(0),
         outR = block.getChannelData(1)
-      while (waiting.length && Math.round(waiting[0].start * 48) < base + length) {
+      while (waiting.length && on(waiting[0]) < base + length) {
         const s = waiting.shift()!
-        if (Math.round(s.end * 48) <= base) continue
-        const skip = Math.max(0, base / 48 - s.start),
+        if (off(s) <= base) continue
+        const skip = Math.max(0, (base + leads.get(s)!) / 48 - s.start),
           from = sourceAt(s, skip),
           to = sourceAt(s, s.end - s.start)
         const ramp = warpOf(s),
           path: Path | undefined = ramp && ((samples) => ramp.source(skip + samples / 48) - from)
         const stretch = s.keepPitch && (!!ramp || Math.abs(s.speed - 1) > 1e-6)
         const reader = new Reader(s.audio, from, to, stretch ? 1 : s.speed, stretch ? undefined : path)
-        active.set(s, { reader: stretch ? new Stretch(reader, s.speed, path) : reader, strip: new Strip(rate) })
+        const state = { reader: stretch ? new Stretch(reader, s.speed, path) : reader, strip: new Strip(rate, Cleaner) },
+          late = lateOf(s.look)
+        active.set(s, state)
+        if (late) {
+          const a = new Float32Array(late),
+            b = new Float32Array(late)
+          await state.reader.read(a, b, signal)
+          state.strip.configure(settingsAt(s, s.start + skip))
+          state.strip.process(a, b, 0, late)
+        }
       }
       for (const [s, state] of active) {
-        const lo = Math.max(0, Math.round(s.start * 48) - base),
-          hi = Math.min(length, Math.round(s.end * 48) - base)
+        const lo = Math.max(0, on(s) - base),
+          hi = Math.min(length, off(s) - base)
         const a = L.subarray(0, Math.max(0, hi - lo)),
           b = R.subarray(0, Math.max(0, hi - lo))
         if (hi > lo) {
@@ -731,7 +818,7 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
           // Automation is evaluated every 5 ms.
           for (let i = 0; i < a.length; i += 240) {
             const stop = Math.min(a.length, i + 240)
-            state.strip.configure(settingsAt(s, (base + lo + i) / 48))
+            state.strip.configure(settingsAt(s, (base + leads.get(s)! + lo + i) / 48))
             state.strip.process(a, b, i, stop)
           }
           const next = desk.get(into(s.channel ?? MASTER)),
@@ -742,18 +829,19 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
             toR[lo + i] += b[i]
           }
         }
-        if (Math.round(s.end * 48) <= base + length) {
+        if (off(s) <= base + length) {
           await state.reader.close()
           active.delete(s)
         }
       }
       for (const id of order) {
         const c = desk.get(id)!,
+          ahead = lead(id) - lateOf(mixer![id].look),
           next = id === MASTER ? undefined : desk.get(into(outOf(mixer, id))),
           toL = next?.L ?? outL,
           toR = next?.R ?? outR
         for (let i = 0; i < length; i += 240) {
-          c.strip.configure(channelAt(mixer![id], (base + i) / 48))
+          c.strip.configure(channelAt(mixer![id], (base + ahead + i) / 48))
           c.strip.process(c.L, c.R, i, Math.min(length, i + 240))
         }
         for (let i = 0; i < length; i++) {
@@ -763,6 +851,7 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
         c.L.fill(0)
         c.R.fill(0)
       }
+      if (early) continue
       limiter.process(outL, outR)
       yield block
     }

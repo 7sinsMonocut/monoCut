@@ -388,6 +388,7 @@ function audio() {
   root!.append(
     heading('Make it sit right'),
     ...(hides('stems') ? [] : [button('Separate voice and instruments', () => emit('cmd', 'stems'))]),
+    button('Clean up a voice recording', () => emit('cmd', 'clean-sound')),
     button('Lower music under speech', () => emit('cmd', 'duck')),
     button('Mark the beats', () => emit('cmd', 'beats')),
     button('Match loudness', () => emit('cmd', 'loudness')),
@@ -409,6 +410,7 @@ function tools() {
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
     ['world', 'Another world', 'The character of a clip stands in a new place, in one light with it, with snow or sparks around it.'],
+    ['clean-sound', 'Clean up a voice', 'Noise and hum go, every sentence is equally loud.'],
     ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],

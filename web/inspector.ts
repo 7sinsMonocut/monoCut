@@ -29,6 +29,7 @@ import { monitorCanvas, sequence } from './monitor'
 import { soundNames, useSound } from './sounds'
 import { canFollow, followButton } from './point'
 import { ChannelTarget, ClipTarget, CueTarget, LayerTarget, target, type Target } from './target'
+import { cleanup } from './cleanup'
 import { dynamics, equalizer, tonePicker } from './tone'
 import { visualNames } from './visualize'
 
@@ -492,9 +493,10 @@ function sound() {
     tonePicker(),
     line(
       press('Match loudness', () => emit('cmd', 'loudness'), 'Set the volume so this sounds as loud as online video (−14 LUFS)'),
-      press('Clean voice', () => target().setAll({ lowCut: 90, bass: -2, mid: 2, treble: 2, compress: 45, gate: 25 }, ''), 'Less rumble and room noise, steadier level'),
+      press('Clean voice', () => emit('cmd', 'clean-sound'), 'Listens to the recording, then takes away its noise and hum and keeps the voice at one level'),
     ),
   )
+  cleanup()
   equalizer()
   dynamics()
 }

@@ -247,6 +247,19 @@ Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, r
 
 **Equalizer** draws the curve over the frequencies you hear. Drag a dot for frequency and strength, turn the wheel over it for the width, and double-click it to reset it. **Dynamics** has a compressor with threshold, ratio, attack, release, soft knee and makeup gain, a gate and a de-esser. **Ready-made** sets all of this at once, for example for a clear voice, a telephone or music that leaves room for a voice.
 
+### Clean up a recording
+
+**Clean up a voice** in the Audio library, or **Clean voice** in the panel of a clip or recording, listens to the recording and sets everything at once: noise and hum go, clicks are mended when there are any, and every sentence gets about the same volume. The **Clean up** section shows what was set, and every value can be changed.
+
+- **Noise removal** takes away hiss, fans and computers. **Learn the noise** finds the quietest moments of the recording by itself. When there are none, put the playhead where only the noise is heard and press **Noise is here**. 30 to 60 sounds natural; more can make a voice thin.
+- **Steady volume** raises quiet sentences and lowers loud ones. It follows whole sentences, not single words, and does not raise the room in a pause.
+- **Click removal** draws the wave anew where there was a tick, such as mouth clicks or scratches on a record.
+- **Less room echo** shortens the echo of an empty room.
+- **Hum removal** takes out the mains, 50 Hz or 60 Hz, and its overtones.
+- **Same for the whole track** gives these settings to everything else on the track.
+
+The strips of the mixer have the same section. There the noise is guessed while it plays, which is enough for a steady hiss.
+
 ### Mixer
 
 The **Audio** workspace (**Alt 4**) adds a mixer with a strip for each track with sound and one for the whole mix. Each strip has a fader, a level meter, pan, mute and solo. Click the name of a strip to give the whole track an equalizer, dynamics and effects.
