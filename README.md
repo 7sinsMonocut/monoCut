@@ -76,7 +76,7 @@ Preview uses one primary video element and creates additional players only for l
 
 Export requires WebCodecs with working decoders and encoders. A browser may play a file it cannot encode. Try H.264 MP4 sources and WebM output, or MP4 on Apple devices. Use a current OS browser or WebView. Video containers and codecs depend on the browser and operating system; MP4, WebM, MOV and MKV files are accepted, but an accepted file may still contain an unsupported codec. Still images include common browser supported formats such as JPEG, PNG and WebP. Agent Control and online chapter search stay off until you enable them in Settings.
 
-Object tracking, stabilization, nested sequences, multicamera editing and background rendering are not built yet. Windows, macOS, Android and iOS have not been checked on real devices for this version. See the [release plan](docs/roadmap.md).
+Stabilization, multicamera editing and background rendering are not built yet. Windows, macOS, Android and iOS have not been checked on real devices for this version. See the [release plan](docs/roadmap.md).
 
 ## Build from source
 

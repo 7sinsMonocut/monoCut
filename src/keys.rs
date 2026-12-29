@@ -127,6 +127,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("act", "Let an avatar act out the captions…"),
         plain("stream", "Avatar window for streaming (OBS)…"),
         plain("fill", "Fill an area with AI: remove, add or extend"),
+        both("nest", "Put layers into a nest: move and color them as one…", &["Alt G"]),
         plain("unnest", "Take a nest apart into its layers"),
     ]),
     ("Color", &[
@@ -204,7 +205,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 pub const MENUS: &[(&str, &[&str])] = &[
     ("File", &["home", "open", "save", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
-    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "unnest"]),
+    ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "-", "nest", "unnest"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "clean-sound", "duck", "score", "loudness", "revoice", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "before-after", "scopes", "-", "grade-still", "grade-all", "grade-each"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),

@@ -215,6 +215,19 @@ Drop a file onto **Media**, or choose it there:
 
 Select such a layer and change its words and colors under **Words and colors** on the right. This works for every nest. A copy shows the same nest until you choose **Make this one independent**. **Take it apart** puts all of its layers on the timeline. A list says what is only close and what is missing.
 
+### Nests: several layers as one
+
+**Clip → Put layers into a nest** (`Alt+G`, or right-click a layer) opens a list of everything above the main track. Tick what belongs together and give it a name. The nest stands where the layers stood and the picture stays the same, but now you can move, grow, color, mask, blur and animate all of it at once.
+
+- With In and Out set, everything inside the marked range is ticked at the start.
+- Layers that follow or point at each other are always ticked together.
+- The sound of a video goes to an audio track of its own, because a nest is only seen.
+- Blend modes and adjustments inside a nest only reach what is inside with them. 3D items need their camera and lights in the same nest.
+- Copies of a nest show the same layers until you choose **Make this one independent**.
+- **Take it apart** puts the layers back, moved the way the nest was. Change them there and nest them again.
+
+Clips of the main track can go in after **Clip → Move the clip to an overlay track**. Captions stay on their own track.
+
 ### Text styles
 
 **Text** has titles, comic and anime lettering, neon and screen looks, name strips and captions. With text selected, a card restyles it and keeps your words.

@@ -773,6 +773,13 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .sheet .problem { border-left-color:var(--bad) }
 .sheet .warning, .ext-list .warning { border-left-color:var(--marker) }
 .sheet .warning:empty { display:none }
+.nest-list { max-height:44dvh; overflow:auto; border:1px solid var(--line); border-radius:8px }
+.nest-list label { justify-content:flex-start; padding:4px 11px; min-height:40px; cursor:pointer }
+.nest-list label + label { border-top:1px solid var(--line) }
+.nest-list input { flex:none; order:-1 }
+.nest-list b { flex:none; min-width:28px; font-weight:600; color:var(--white) }
+.nest-list span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--white) }
+.nest-list small { flex:none; font-variant-numeric:tabular-nums }
 .beat { margin:0; padding:8px 12px; border-bottom:1px solid var(--line) }
 
 /* Pictures */

@@ -461,6 +461,8 @@ impl App {
                     {item("mute","Mute or unmute")}
                     {item("hide","Hide or show")}
                     {item("lock","Lock or unlock")}
+                    <hr/>
+                    {item("nest","Put into a nest…")}
                 }
                 if !kind.is_empty() {
                     <hr/>

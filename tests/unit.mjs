@@ -513,6 +513,36 @@ assert.equal(shares(16, 8, 3840, 2160), undefined, '4K pictures are too large to
 assert.equal(avc(1920, 1080, 30, 6e6), 'avc1.640028')
 assert.equal(avc(1920, 1080, 60, 12e6), 'avc1.64002a')
 assert.equal(avc(3840, 2160, 60, 50e6), 'avc1.640034')
+{
+  // Layers put into a nest and taken out again are the same layers at the same place.
+  const { gather, apart, linked } = await load('./web/nest.ts')
+  const layer = (id, lane, start, to, look) => ({ id, name: id, assetId: '', gen: 'rect', start, from: 0, to, gain: 0, panel: '', locked: false, lane, x: 50, y: 50, width: 20, opacity: 1, fade: 0, ...(look && { look }) })
+  const fresh = () => ({ tracks: [layer('a', 0, 1000, 2000, { s: { parent: 'c' } }), layer('b', 1, 0, 9000), layer('c', 2, 1500, 3000), layer('d', 3, 0, 9000), layer('e', 5, 4000, 1000)], trackFlags: { V5: { hidden: true }, A3: { muted: true } }, mixer: { V5: { name: 'four' } } })
+  assert.deepEqual([...linked(fresh().tracks, ['a'])].sort(), ['a', 'c'])
+  const size = { width: 1920, height: 1080 }, all = () => true, lanes = (d) => Object.fromEntries(d.tracks.map((t) => [t.name, t.lane]))
+  let d = fresh(), made = gather(d, new Set(['a', 'c']), size, 'two', all)
+  assert.deepEqual([made.start, made.to, made.lane], [1000, 3500, 2], 'above b, which lies between')
+  const inside = d.nests[made.look.s.nest]
+  assert.deepEqual(inside.tracks.map((t) => [t.id, t.start, t.lane]), [['a', 0, 0], ['c', 500, 1]])
+  assert.deepEqual(apart(d, made).map((t) => [t.name, t.start, t.from, t.to]), [['a', 1000, 0, 2000], ['c', 1500, 0, 3000]])
+  const [one, two] = apart(d, made)
+  assert.equal(one.look.s.parent, two.id)
+  // Nothing in between: it lies at the bottom.
+  d = fresh()
+  d.tracks.splice(1, 1)
+  assert.equal(gather(d, new Set(['a', 'c']), size, 'two', all).lane, 0)
+  // Its own track is taken for a part of the time and so is the next one: those above move up with their settings.
+  d = fresh()
+  d.tracks.push(layer('f', 2, 0, 1200))
+  made = gather(d, new Set(['a', 'c']), size, 'two', all)
+  assert.deepEqual(lanes(d), { two: 3, b: 1, d: 4, e: 6, f: 2 })
+  assert.deepEqual([d.trackFlags, d.mixer], [{ V6: { hidden: true }, A3: { muted: true } }, { V6: { name: 'four' } }])
+  // What was hidden with its track stays hidden.
+  d = fresh()
+  made = gather(d, new Set(['d']), size, 'one', all)
+  assert.equal(d.nests[made.look.s.nest].tracks[0].hidden, true)
+  assert.equal(gather(d, new Set(['none']), size, 'none', all), undefined)
+}
 console.log('Shared encoders')
 {
   // The limiter hears a peak before it comes: nothing gets over the limit, and the gain never jumps.

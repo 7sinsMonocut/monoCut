@@ -2,7 +2,7 @@
 // graded, masked and blended as a whole. Preview and export only see a list of plain layers for their
 // media: every layer inside comes with its times moved to where the nest stands.
 import type { Layer, Layers } from './layers'
-import { sourceAt } from './warp'
+import { sourceAt, spanOf } from './warp'
 import type { Look } from './look'
 
 export interface Nest {
@@ -50,7 +50,7 @@ export interface Part {
   /** The layer on the timeline that it belongs to. */
   top: Layer
 }
-const end = (t: Layer) => t.start + (t.to - t.from) / (t.speed ?? 1)
+const end = (t: Layer) => t.start + spanOf(t)
 /** Every layer with those inside nests, and when each can be seen. */
 export function parts(data: Layers, tracks = data.tracks): Part[] {
   const out: Part[] = []
@@ -116,4 +116,59 @@ export function apart(data: Layers, t: Layer): Layer[] {
     out.push({ ...structuredClone(c), id: ids.get(c.id)!, start, from, to, lane: base + lead + (c.lane ?? 0), look: { ...c.look, s } })
   }
   return out
+}
+
+/** Moves the video tracks above `lane` up, with what is set for the whole track. */
+export function raise(data: Layers, lane: number, by: number, moves: (t: Layer) => boolean) {
+  if (by < 1) return
+  for (const t of data.tracks) if (moves(t) && (t.lane ?? 0) > lane) t.lane = Math.min(63, (t.lane ?? 0) + by)
+  const shifted = <T,>(all: Record<string, T> | undefined) =>
+    all && Object.fromEntries(Object.entries(all).map(([id, v]) => {
+      const n = id[0] === 'V' ? Number(id.slice(1)) : 0
+      return [n > lane + 2 ? 'V' + Math.min(64, n + by) : id, v]
+    }))
+  data.trackFlags = shifted(data.trackFlags)
+  if (data.mixer) data.mixer = shifted(data.mixer)
+}
+/** The layers in `ids` with all that follow or aim at each other, which only works on the same timeline. */
+export function linked(tracks: Layer[], ids: Iterable<string>): Set<string> {
+  const out = new Set(ids), ties = tracks.flatMap((t) => [t.look?.s?.parent, t.look?.s?.aim].filter((to) => to && tracks.some((x) => x.id === to)).map((to) => [t.id, to!]))
+  for (let size = -1; size !== out.size; ) {
+    size = out.size
+    for (const [a, b] of ties) if (out.has(a) || out.has(b)) out.add(a).add(b)
+  }
+  return out
+}
+/**
+ * Puts layers of the timeline into a new nest that stands where they stood. It covers the whole frame,
+ * so the picture stays the same. `picture` tells which layers share the video tracks.
+ */
+export function gather(data: Layers, ids: Set<string>, size: { width: number; height: number }, name: string, picture: (t: Layer) => boolean): Layer | undefined {
+  const inside = data.tracks.filter((t) => ids.has(t.id)), rest = data.tracks.filter((t) => !ids.has(t.id))
+  if (!inside.length) return
+  const lane = (t: Layer) => t.lane ?? 0, start = Math.min(...inside.map((t) => t.start)), stop = Math.max(...inside.map(end)), length = Math.max(1, Math.ceil(stop - start)),
+    lanes = [...new Set(inside.map(lane))].sort((a, b) => a - b), top = lanes.at(-1)!,
+    free = (n: number) => !rest.some((t) => picture(t) && lane(t) === n && t.start < start + length && end(t) > start)
+  // As low as it can lie without passing something that is not part of it.
+  let at = top
+  if (free(top)) while (at > lanes[0] && free(at - 1)) at--
+  else if (top >= 62) return
+  else {
+    at = top + 1
+    if (!free(at)) {
+      if (rest.some((t) => picture(t) && lane(t) >= 62)) return
+      raise(data, top, 1, (t) => !ids.has(t.id) && picture(t))
+    }
+  }
+  const id = crypto.randomUUID(), links = new Set(inside.map((t) => t.link))
+  const layer: Layer = {
+    id: crypto.randomUUID(), assetId: '', gen: 'nest', name, start, from: 0, to: length, gain: 0, panel: '', locked: false, x: 50, y: 50, width: 100, opacity: 1, fade: 0, lane: at,
+    // It goes on following a clip when everything in it did.
+    ...(links.size === 1 && inside[0].link ? { link: inside[0].link } : {}), look: { s: { nest: id } },
+  }
+  const tracks = inside.map(({ link, sync, solo, ...t }) => ({ ...t, start: t.start - start, lane: lanes.indexOf(lane(t)), ...(data.trackFlags?.['V' + (lane(t) + 2)]?.hidden && { hidden: true }) }))
+  data.nests = { ...data.nests, [id]: { name, width: Math.round(size.width), height: Math.round(size.height), length, tracks } }
+  const first = data.tracks.findIndex((t) => ids.has(t.id)), before = data.tracks.slice(0, first)
+  data.tracks = [...before, layer, ...rest.filter((t) => !before.includes(t))]
+  return layer
 }
