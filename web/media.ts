@@ -48,6 +48,10 @@ import {
 } from './layers'
 import { encode, exportNote } from './export'
 import { isForeign, openForeign } from './nle/open'
+import { isPresetFile } from './nle/recipes'
+import { isTemplateFile } from './nle/templates'
+import { addForeign } from './presets'
+import { addTemplates } from './templates'
 import type { Key, Look } from './look'
 import { sourceAt, timeOf } from './warp'
 import type { Project } from './project'
@@ -271,6 +275,14 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
       document.fonts.add(layers.library.get(id)!.face!)
       toast('Font added. Choose it for any text.')
       emit('edit')
+      return 'null'
+    }
+    if (isTemplateFile(file.name)) {
+      await addTemplates([file])
+      return 'null'
+    }
+    if (isPresetFile(file.name)) {
+      await addForeign([file])
       return 'null'
     }
     if (/\.monocut$/i.test(file.name) || isForeign(file.name)) throw Error('Use Open to load a project.')

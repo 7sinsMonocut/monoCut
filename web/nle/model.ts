@@ -4,6 +4,7 @@
 import type { Step } from '../drawing'
 import type { Ease, Key } from '../look'
 import { ease } from '../look'
+import type { RawAnimator } from './letters'
 
 export class Curve {
   /** Where one piece of the movement ends and the next begins. After a time in `holds` the value stands still. */
@@ -374,12 +375,14 @@ export interface Piece {
   lit?: boolean
   /** Its masks count from its own zero point instead of the corner of the frame. Only for texts. */
   inner?: boolean
+  /** What moves the letters of a text. Lengths are pixels. */
+  letters?: RawAnimator[]
   /** Its movements run on the time since its start, not on the clock of its source. */
   own?: boolean
   label?: string
   notes?: string[]
 }
-export interface Timeline { id: string; name: string; width: number; height: number; fps: number; length: number; pieces: Piece[]; sounds: Piece[]; marks: { at: number; label: string }[]; captions: { from: number; to: number; words: Words; y?: number }[]; mutedTracks?: Set<number>; /** The color behind everything. */ back?: string }
+export interface Timeline { id: string; name: string; width: number; height: number; fps: number; length: number; pieces: Piece[]; sounds: Piece[]; marks: { at: number; label: string }[]; captions: { from: number; to: number; words: Words; y?: number }[]; mutedTracks?: Set<number>; /** The color behind everything. */ back?: string; /** Of a preset: whether its movement is stretched to the item or ends with it. */ fit?: 'stretch' | 'end' }
 export interface Foreign {
   /** "Premiere Pro", with the version when the file tells. */
   app: string

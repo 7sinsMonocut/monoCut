@@ -1,7 +1,8 @@
 // Caption and title drawing, shared by the live monitor and every export.
 import type { TextCue } from './project'
 import { animated, ease, text, value } from './look'
-import { hasLetters, LETTERS, partOf, pieces, SWINGS, turnOf, type Bit, type Piece } from './letters'
+import { animate, inUse, stepped, tinted, type Spot } from './animator'
+import { hasLetters, LETTERS, partOf, pieces, split, SWINGS, turnOf, type Bit, type Piece } from './letters'
 import { hasMoves, moveAt } from './moves'
 import { faceOf, faces } from './faces'
 
@@ -95,8 +96,9 @@ export function textBox(c: TextCue, width: number, height: number, ms: number) {
     rotation: value(c.look, 'rotation', t),
   }
 }
-/** With a `room`, the text stands in the middle of the canvas, as large as in a frame of that size. */
-export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, karaoke: boolean, room?: { width: number; height: number }) {
+/** With a `room`, the text stands in the middle of the canvas, as large as in a frame of that size. `clock` is how
+ *  far the keys of its letter animators are ahead of its start. */
+export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, karaoke: boolean, room?: { width: number; height: number }, clock = 0) {
   const { width, height } = room ?? ctx.canvas
   const look = c.look
   const t = ms - c.startMs,
@@ -198,7 +200,8 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
     if (glow || shadow || anim === 'blur') ctx.restore()
   }
   // Pieces one by one: while they come or go, and always when they keep moving.
-  if (shown >= 1 && ((part && u < 1) || (swing && !['type', 'words', 'wave'].includes(anim)))) {
+  const movers = inUse(look?.a)
+  if (movers.length || (shown >= 1 && ( (part && u < 1) || (swing && !['type', 'words', 'wave'].includes(anim))))) {
     for (const l of lines) l.pieces ??= pieces(l.text, l.width, (s) => ctx.measureText(s).width)
     const step = value(look, 'animStep', 0) / 100,
       k = value(look, 'animAmt', 0) / 100,
@@ -207,6 +210,37 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
       order = text(look, 'animOrder'),
       unit = part?.unit ?? 'letter',
       total = unit === 'line' ? lines.length : unit === 'word' ? lines.reduce((n, l) => n + (l.pieces!.length ? l.pieces!.at(-1)!.word + 1 : 0), 0) : lines.reduce((n, l) => n + l.pieces!.length, 0)
+    // What animators change, for every piece, and where wider letters push the ones after them.
+    const spots: Spot[] = [],
+      count: Spot = { sign: 0, mark: 0, word: 0, line: lines.length }
+    if (movers.length)
+      lines.forEach((l, line) => {
+        for (const p of l.pieces!) spots.push({ sign: count.sign + p.at, mark: count.mark++, word: count.word + p.word, line })
+        count.sign += split(l.text).length
+        count.word += l.pieces!.length ? l.pieces!.at(-1)!.word + 1 : 0
+      })
+    const bits = movers.length ? animate(movers, spots, count, t + clock, c.endMs - c.startMs) : undefined,
+      foot = bits ? baseline(c, size) : 0,
+      // The first animator that says what turns together decides for all.
+      a0 = movers.find((a) => a.around)?.around,
+      push: number[] = [],
+      lower: number[] = []
+    if (bits) {
+      let n = 0,
+        down = 0
+      for (const [i, l] of lines.entries()) {
+        const list = l.pieces!,
+          from = n
+        let x = 0
+        for (const [j, p] of list.entries()) {
+          if (j) x += ((bits[n - 1].spacing + bits[n].spacing) / 2) * (p.at - list[j - 1].at)
+          push[n++] = x
+        }
+        if (i) down += bits[from]?.leading ?? 0
+        const back = align === 'left' ? 0 : align === 'right' ? x : x / 2
+        for (let j = from; j < n; j++) (push[j] = (push[j] - back) * size), (lower[j] = down * size)
+      }
+    }
     const place = (b: Partial<Bit>, x: number, y: number) => {
       ctx.translate(x + (b.x ?? 0) * size, y + (b.y ?? 0) * size)
       if (b.turn) ctx.rotate((b.turn * Math.PI) / 180)
@@ -215,7 +249,7 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
       ctx.globalAlpha *= Math.max(0, Math.min(1, b.alpha ?? 1))
     }
     // Outlines and shadows of all pieces lie under all letters.
-    const passes = outline || shadow || glow ? ['under', 'over'] : ['over']
+    const passes = outline || shadow || glow || bits?.some((b) => b.outline > 0) ? ['under', 'over'] : ['over']
     for (const pass of passes) {
       let letter = 0,
         words = 0
@@ -227,21 +261,48 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
             turn = turnOf(n, total, order),
             own = part && u < 1 ? part.at(partOf(u, exit < enter ? total - 1 - turn : turn, total, step), k, n, total, p.sign) : {},
             also = swing ? swing.at(round, much, letter) : {}
+          const m = bits?.[letter]
           letter++
-          if (own.alpha === 0) continue
+          if (own.alpha === 0 || m?.alpha === 0) continue
+          // The older ways to come in, which the lines below draw without animators.
+          let seen = 1
+          if (movers.length) {
+            if (anim === 'type' && letter > Math.ceil(spots.length * u)) continue
+            if (shown < 1) seen = Math.max(0, Math.min(1, shown * wordCount - words - p.word))
+            else if (anim === 'words') seen = Math.max(0, Math.min(1, u * wordCount - words - p.word))
+            if (seen <= 0) continue
+          }
           ctx.save()
+          ctx.globalAlpha *= seen
+          if (m) {
+            const x = px + (a0 === 'all' || a0 === 'line' ? l.width / 2 : a0 === 'word' ? p.wordX + p.wordW / 2 : p.x + p.w / 2),
+              y = a0 === 'all' ? 0 : py + foot
+            ctx.translate(x + push[letter - 1] + m.x * size, y + lower[letter - 1] + m.y * size)
+            ctx.rotate((m.turn * Math.PI) / 180)
+            if (m.skew) {
+              const r = (m.axis * Math.PI) / 180
+              ctx.rotate(r)
+              ctx.transform(1, 0, -Math.tan((Math.max(-85, Math.min(85, m.skew)) * Math.PI) / 180), 1, 0, 0)
+              ctx.rotate(-r)
+            }
+            ctx.scale(m.w || 1e-4, m.h || 1e-4)
+            ctx.translate(-x - m.ax * size, -y - m.ay * size)
+            ctx.globalAlpha *= m.alpha
+          }
           place(own, px + (unit === 'line' ? l.width / 2 : unit === 'word' ? p.wordX + p.wordW / 2 : p.x + p.w / 2), py)
           place(also, px + p.x + p.w / 2, py)
-          const sign = own.sign ?? p.sign,
-            x = px + p.x + (own.sign ? (p.w - ctx.measureText(sign).width) / 2 : 0),
-            color = own.color ?? also.color,
-            blur = (own.blur ?? 0) * size
+          const sign = m?.step ? stepped(own.sign ?? p.sign, m.step) : (own.sign ?? p.sign),
+            x = px + p.x + (sign !== p.sign ? (p.w - ctx.measureText(sign).width) / 2 : 0),
+            plain = own.color ?? also.color,
+            color = (m && tinted(plain ?? c.color, m.color, m.hue, m.sat, m.light)) ?? plain,
+            edge = Math.max(0, outline + (m?.outline ?? 0) * size),
+            blur = ((own.blur ?? 0) + (m?.blur ?? 0)) * size
           if (blur > 0.4) {
             // Only the shadow of a letter far outside is seen: the one blur every canvas has.
             if (pass === 'over') {
-              const m = ctx.getTransform(),
+              const now = ctx.getTransform(),
                 far = width * 4
-              ctx.setTransform(m.a, m.b, m.c, m.d, m.e - far, m.f)
+              ctx.setTransform(now.a, now.b, now.c, now.d, now.e - far, now.f)
               ctx.shadowOffsetX = far
               ctx.shadowBlur = blur
               ctx.shadowColor = color ?? c.color
@@ -252,9 +313,10 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
             ctx.shadowColor = glow ? (color ?? c.color) : shadow ? '#000' : 'transparent'
             ctx.shadowBlur = size * (glow ? glow * 1.2 : shadow * 0.45)
             if (!glow) ctx.shadowOffsetY = shadow * size * 0.12
-            if (outline) {
-              ctx.lineWidth = outline
-              ctx.strokeStyle = text(look, 'outlineColor', '#000000')
+            if (edge) {
+              const own = text(look, 'outlineColor', '#000000')
+              ctx.lineWidth = edge
+              ctx.strokeStyle = (m?.line.length && tinted(own, m.line)) || own
               ctx.strokeText(sign, x, py)
             } else {
               ctx.fillStyle = color ?? fill

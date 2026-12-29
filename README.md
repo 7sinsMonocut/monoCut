@@ -41,9 +41,9 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Picture** — Position, crop, speed ramps, smooth slow motion, reverse, freeze, 17 blend modes, masks with feathering, chroma key, several masks with curved lines, track mattes, layers inside a layer, adjustment layers, motion parents, shapes and drawn paths. Drawings with groups, gradients, dashes, lines that draw themselves and repeats.
 - **Pictures by AI, on your computer** — Make pictures and cut-out objects from words, remove things from a shot, put something there, extend a picture past its edges, take a character off its background.
 - **Effects and backgrounds** — 84 effects to stack, reorder and animate on clips, layers, text or the whole video, an effect maker for your own, and 34 moving backgrounds drawn on your device.
-- **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter, and over 30 text styles.
+- **Animations and text styles** — Ways to come in, leave and keep moving that survive trimming, text that moves letter by letter with animators you can build yourself, and over 30 text styles.
 - **Sound effects** — 82 sounds made on your device, each with length, pitch, character and room to change.
-- **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project.
+- **Your own presets** — Save effects, colors, animation, text style or sound settings and use them in every project. Presets of Premiere Pro (`.prfpset`) and After Effects (`.ffx`) can be imported too, and templates: `.mogrt`, Fusion `.setting` and `.drfx`, Resolve grades (`.drx`).
 - **Color** — A grading page with nodes, primary and log wheels, RGB and hue curves, color selection, tracked windows, stills with matching, camera log profiles, `.cube` LUTs, relighting, waveform, parade, vectorscope and histogram.
 - **3D** — Objects, 3D text and 3D files, lights and shadows, a camera with lens, focus and ready-made moves, and a free view with move, turn and size handles.
 - **Motion** — Keyframes with seven kinds of easing on every numeric setting, 43 transitions, animated titles. Flow cuts run one camera move through a cut, let the next character enter before its shot, or keep only the light.

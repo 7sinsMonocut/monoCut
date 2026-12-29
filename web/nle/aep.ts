@@ -1,9 +1,10 @@
 // Projects of After Effects: compositions become timelines, their layers items on tracks of their own. Every
 // value is read with its keyframes and put on the clock that build.ts expects.
-import { around, at, clocked, Curve, facing, join, map, retime, times3, turning, upright, type Effect, type Foreign, type Mask, type Media, type Num, type Param, type Piece, type Place, type Timeline, type What } from './model'
+import { around, at, clocked, Curve, facing, join, map, retime, times3, turning, upright, type Effect, type Foreign, type Mask, type Media, type Num, type Param, type Piece, type Place, type Timeline, type What, type Words } from './model'
 import { documents } from './cos'
-import { Group, groupOf, nameOf, nums, openRifx, textIn, valuesOf, type Chunk, type Part, type Values } from './rifx'
+import { Chunk, Group, groupOf, nameOf, nums, openPreset, openRifx, textIn, valuesOf, type Part, type Values } from './rifx'
 import { Expressions } from './express'
+import { lettersOf } from './letters'
 import { asLine, ends, hex, linesOf, numbers, rests, vectors, type Told } from './vectors'
 
 interface Source { id: number; name: string; w: number; h: number; wide: number; kind: 'solid' | 'file' | 'comp'; color?: string; /** Seconds of the file for each second of the layer. */ rate: number; picture: boolean; sound: boolean; /** One picture without a clock. */ still?: boolean }
@@ -27,6 +28,8 @@ export interface Lay {
   lamp: number
   body: Group
   comp: Comp
+  /** What a text says when the file does not. */
+  sample?: Words
 }
 export interface Comp { id: number; name: string; w: number; h: number; wide: number; fps: number; length: number; back: string; layers: Lay[]; marks: { at: number; label: string }[] }
 /** What the parameters of an effect are and what they are when the file does not say. */
@@ -136,6 +139,46 @@ export function readAfterEffects(b: Uint8Array, file: string): Foreign {
   const order = [...lines.keys()].map((id) => ({ id, top: !inside.has(id), n: weigh(id) })).filter((x) => x.n).sort((a, b) => Number(b.top) - Number(a.top) || b.n - a.n).map((x) => x.id)
   return { app: 'After Effects', name: file.replace(/\.aep$/i, ''), media, lines, order, notes: [...notes] }
 }
+interface Branch { match: string; at: number; body?: Chunk; under: Branch[] }
+/** An animation preset as a composition with one layer that has its settings. */
+export function readAnimationPreset(b: Uint8Array, file: string): Foreign {
+  const lines = new Map<string, Timeline>(), order: string[] = [], notes = new Set<string>(), title = file.replace(/\.ffx$/i, '')
+  openPreset(b).all(':besc').forEach((box, n) => {
+    const head = box.one('beso'), top: Branch = { match: '', at: 0, under: [] }, defs: Defs = new Map()
+    if (!head || head.size < 0x20) return
+    const ways = box.all(':tdsp').map((w) => w.all(':tdsi').map((s) => ({ match: string(s.one('tdmn')), at: s.one('tdix')?.view.getInt32(0) ?? -1 })))
+    const bodies = box.kids.filter((c) => c.id[0] === ':' && c.id !== ':tdsp')
+    // The bodies follow in the order of the ways.
+    ways.forEach((way, i) => {
+      if (!bodies[i] || !way.length || way[0].match === 'ADBE End of path sentinel') return
+      let here = top
+      for (const step of way) {
+        let next = here.under.find((x) => x.match === step.match && x.at === step.at)
+        if (!next) here.under.push((next = { ...step, under: [] }))
+        here = next
+      }
+      here.body = bodies[i]
+    })
+    const list = (x: Branch): Chunk => Chunk.of(':tdgp', x.under.flatMap((y) => [Chunk.named('tdmn', y.match), y.body ?? list(y)]))
+    const body = new Group(list(top)), d = head.view, w = d.getUint16(0x1c) || 1920, h = d.getUint16(0x1e) || 1080, fps = d.getUint32(0x10) / 65536 || 25, text = !!body.find('ADBE Text Properties'), shape = !!body.find('ADBE Root Vectors Group')
+    for (const p of body.sub('ADBE Effect Parade').parts) learn(p.match, p.body.find((c) => c.id === ':sspc'), defs)
+    const comp: Comp = { id: n + 1, name: title, w, h, wide: 1, fps, length: 12, back: '#000000', layers: [], marks: [] }
+    const flag: Lay['flag'] = { guide: false, follow: false, adjust: false, space: false, solo: false, twoNodes: false, toCamera: false, none: false, seen: true, heard: false, effects: true, blur: false, locked: false, collapse: false, keep: false }
+    comp.layers.push({
+      id: 1, index: 1, name: title, kind: text ? 'text' : shape ? 'shape' : 'av', ...(!text && !shape && { source: { id: 1, name: title, w, h, wide: 1, kind: 'solid', color: '#808080', rate: 1, picture: true, sound: false } }),
+      start: 0, stretch: 1, in: 0, out: 12, flag, blend: 0, matte: 0, matteId: 0, parent: 0, lamp: 0, body, comp,
+      // Lengths in it are pixels, so they are taken for letters of a usual size.
+      ...(text && { sample: { text: 'Title', font: '', size: h / 11, color: '#ffffff', align: 'center' as const } }),
+    })
+    const line = new Reader(new Map([[comp.id, comp]]), defs, notes).timeline(comp), first = Math.min(...line.pieces.flatMap((p) => moments(p)))
+    if (!line.pieces.length) return
+    // The first key comes where the item begins.
+    if (Number.isFinite(first) && first) line.pieces = line.pieces.map((p) => clocked(p, (t) => t - first, (t) => t + first))
+    lines.set(line.id, line)
+    order.push(line.id)
+  })
+  return { app: 'After Effects', name: title, media: new Map(), lines, order, notes: [...notes] }
+}
 function layer(c: Chunk, index: number, comp: Comp, sources: Map<number, Source>): Lay | undefined {
   const h = c.one('ldta')
   if (!h || h.size < 0x9c) return
@@ -154,6 +197,12 @@ function marks(g: Group): { at: number; label: string }[] {
   return (v?.keys ?? []).map((k, i) => ({ at: k.t, label: texts[i] ?? '' }))
 }
 
+/** The times of all keys in it. */
+export function moments(v: unknown): number[] {
+  if (v instanceof Curve) return v.times
+  if (!v || typeof v !== 'object' || v instanceof Uint8Array) return []
+  return Object.values(v).flatMap(moments).concat(Array.isArray(v) ? v.flatMap((x: { t?: unknown }) => (typeof x?.t === 'number' ? [x.t] : [])) : [])
+}
 const add = (a: Num, b: Num): Num => join([a, b], (x, y) => x + y)
 /** Turns of a layer in space as the three that monoCut has. All are degrees, in the program's own directions. */
 function turns(o: Num[], x: Num, y: Num, z: Num, way?: Num[]): { tilt: Num; spin: Num; turn: Num } {
@@ -419,6 +468,7 @@ export class Reader {
       else if (l.source.picture) list.push({ what: { kind: 'media', id: String(l.source.id) }, from: start, to: stop })
       const rate = l.source?.rate ?? 1, runs = l.source && l.source.kind !== 'solid' && !l.source.still && !l.flag.none && !l.flag.adjust, masks = this.masks(l)
       const place = this.place(l), effects = [...this.effects(l, masks), ...this.styles(l)], matte = matteOf(l), loud = numbers(l.body.sub('ADBE Audio Group'), 'ADBE Audio Levels', [0, 0], told)
+      const letters = l.kind === 'text' ? lettersOf(l.body.sub('ADBE Text Properties'), told) : undefined
       const notes = () => {
         const own = this.lost.get(l)!
         const why = [...new Set(own.scripts.values())]
@@ -429,7 +479,7 @@ export class Reader {
         if (l.parent) p.parent = `${comp.id}/${l.parent}`
         if (matte) p.matte = { by: `${comp.id}/${matte.id}`, kind: (['alpha', 'alpha-invert', 'luma', 'luma-invert'] as const)[l.matte - 1] ?? 'alpha' }
         if (mattes.has(l)) (p.stencil = true), (p.hidden = false)
-        if (l.kind === 'text') p.inner = true
+        if (l.kind === 'text') (p.inner = true), (p.letters = letters)
         if (l.flag.space || l.kind === 'camera' || l.kind === 'light') p.space = true
         if (p.space && lamps && at(numbers(l.body.sub('ADBE Material Options Group'), 'ADBE Accepts Lights', [1], told)[0]) > 0) p.lit = true
         const back = (t: number) => clock.back(t + from), out = (t: number) => clock.out(t) - from
@@ -474,11 +524,10 @@ export class Reader {
   /** A text layer, once for every text it shows. */
   private texts(l: Lay, start: number, stop: number): { what: What; from: number; to: number; ax?: [number, number] }[] {
     const g = l.body.sub('ADBE Text Properties'), part = g.find('ADBE Text Document'), box = part?.body.find((c) => c.id === ':btds'), data = box?.one(':btdk'), v = part && valuesOf(part), clock = this.clock(l), told = this.told(l)
-    if (!data) return []
+    if (!data) return l.sample ? [{ what: { kind: 'text', words: l.sample }, from: start, to: stop }] : []
     const all = documents(data.data), times = (v?.keys ?? []).map((k) => clock.out(k.t))
     const written = v?.script ? this.formulas.words(l, v, part!) : undefined
     if (written?.lost) this.lost.get(l)!.scripts.set(v!.list.from, written.lost)
-    if (g.sub('ADBE Text Animators').parts.length) told.lost.add('the animation of its letters')
     if (written?.list) {
       const { list } = written, d = all[0]
       for (const x of d.lost) told.close.add(x + ' became one style')

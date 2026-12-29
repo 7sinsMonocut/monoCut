@@ -775,3 +775,6 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .came li span { color:var(--soft) }
 .came li strong { font-weight:500; overflow-wrap:anywhere }
 .came li small { grid-column:2; color:var(--soft) }
+.swatches input[type=color] { width:44px; height:28px; padding:2px }
+.pick-list { max-height:50dvh; overflow:auto; margin:10px 0 }
+.pick-list label { padding:6px 4px; cursor:pointer }

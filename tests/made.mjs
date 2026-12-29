@@ -20,6 +20,26 @@ export async function zipped(dir, name, { assets = [], clips = [], studio = {}, 
 }
 
 const TICK = 254016000
+/** Effect presets of Premiere Pro: a name, how it is laid onto a clip (0 stretched, 1 from its start, 2 to its end), seconds and components. */
+export function premierePresets(list) {
+  const out = []
+  let id = 10
+  const add = (tag, inner) => (out.push(`<${tag} ObjectID="${++id}">${inner}</${tag}>`), id)
+  for (const { name, type = 0, seconds = 1, parts } of list) {
+    const from = 3600 * 1000 * TICK
+    const filters = parts.map(({ match, p }) => {
+      const params = Object.entries(p).map(([n, v]) => {
+        const keys = Array.isArray(v) ? v.map(([t, x]) => `${from + t * 1000 * TICK},${x},0,0,0,0.1667,0,0.1667;`).join('') : ''
+        return add('VideoComponentParam', `<ParameterID>${n}</ParameterID><IsTimeVarying>${!!keys}</IsTimeVarying><Keyframes>${keys}</Keyframes><StartKeyframe>-91445760000000000,${keys ? v[0][1] : v},0,0,0,0,0,0</StartKeyframe>`)
+      })
+      const c = add('VideoFilterComponent', `<Component><DisplayName>${match.replace(/^\w+\.ADBE /, '')}</DisplayName><Params>${params.map((n, i) => `<Param Index="${i}" ObjectRef="${n}"/>`).join('')}</Params></Component><MatchName>${match}</MatchName>`)
+      return add('FilterPreset', `<Type>${type}</Type><Component ObjectRef="${c}"/><AnchorInPoint>${from}</AnchorInPoint><AnchorOutPoint>${from + seconds * 1000 * TICK}</AnchorOutPoint>`)
+    })
+    const data = add('FilterPresetItem', `<FilterPresets>${filters.map((n, i) => `<FilterPreset Index="${i}" ObjectRef="${n}"/>`).join('')}</FilterPresets>`)
+    add('TreeItem', `<TreeItemBase><Name>${name}</Name><Data ObjectRef="${data}"/></TreeItemBase>`)
+  }
+  return `<?xml version="1.0"?><PremiereData Version="3">${out.join('')}</PremiereData>`
+}
 /**
  * A small project the way Premiere writes one: a flat list of objects that point at each other.
  * `lines`: [{ name, w, h, fps, video: [[item]], audio: [[item]] }]. An item has start and end, `media` or `line`,
@@ -81,6 +101,8 @@ const named = (match) => chunk('tdmn', bytes(40, (b) => b.write(match)))
  * pairs of a name and what it holds: a number, several, { v, keys: [[seconds, value, "ease" or "hold"]], script }, more
  * pairs, { effect, name, p, names }, { line } or { words }.
  */
+/** An animation preset: settings with the ways of names that lead to them. */
+export const animationPreset = (ways, w = 1280, h = 720, fps = 30) => afterEffects({ ways, w, h, fps })
 export function afterEffects(items) {
   const share = (b, at, v) => (b.writeInt32BE(Math.round(v * 24000), at), b.writeUInt32BE(24000, at + 4))
   const property = (spec) => {
@@ -169,6 +191,13 @@ export function afterEffects(items) {
     if (o.solid) return box('Item', head, said('Utf8', o.solid), box('Pin ', chunk('sspc', size), chunk('opti', bytes(0x1a + 256, (b) => (b.write('Soli'), [1, 3, 5].forEach((at, i) => b.writeFloatBE(parseInt(o.color.slice(at, at + 2), 16) / 255, 0x0e + i * 4)), b.write(o.solid, 0x1a))))))
     return box('Item', head, said('Utf8', ''), box('Pin ', chunk('sspc', size), chunk('opti', Buffer.alloc(16)), box('Als2', said('alas', JSON.stringify({ fullpath: 'C:\\Films\\' + o.file })))))
   }
+  if (items.ways) {
+    // A preset: first every way of names to a setting, then the settings in the same order.
+    const way = (list) => box('tdsp', chunk('tdot', bytes(4, () => {})), chunk('tdpl', bytes(4, (b) => b.writeUInt32BE(list.length))), ...list.map((match) => box('tdsi', chunk('tdix', bytes(4, (b) => b.writeInt32BE(0))), named(match))))
+    const head = chunk('beso', bytes(56, (b) => (b.writeUInt32BE(items.fps * 65536, 0x10), b.writeUInt16BE(items.w, 0x1c), b.writeUInt16BE(items.h, 0x1e))))
+    const all = Buffer.concat([Buffer.from('FaFX'), chunk('head', Buffer.alloc(16)), box('besc', head, ...items.ways.flatMap(([list]) => [way(list), said('tdsn', '')]), way(['ADBE End of path sentinel']), ...items.ways.map(([list, v]) => holds(list[list.length - 1], v)))])
+    return Buffer.concat([Buffer.from('RIFX'), bytes(4, (b) => b.writeUInt32BE(all.length)), all])
+  }
   const inner = Buffer.concat([Buffer.from('Egg!'), box('Fold', ...items.map(item))])
   return Buffer.concat([Buffer.from('RIFX'), bytes(4, (b) => b.writeUInt32BE(inner.length)), inner])
 }
@@ -207,6 +236,8 @@ const grade = (own, w, h) => {
     [3, [[1, { whole: w }], [2, { whole: h }]]], [7, [[1, { whole: 1 }], [7, { whole: 1 }], [8, { whole: 44 }], [9, [[1, [[1, { whole: 1 }], ...states.map(([f, p]) => [6, [[1, { whole: f * 2 }], [2, Object.entries(p).map(([id, v]) => [3, [[1, { whole: parseInt(id, 16) }], [2, [[2, { float: v }]]]]])]]])]]]]]], [10, [[3, [[4, { whole: 1 }]]]]],
   ]]))])
 }
+/** A still of the gallery with its grade. */
+export const gradeStill = (label, own, w = 1920, h = 1080) => `<?xml version="1.0"?><Gallery::GyStill DbId="s"><Label>${label}</Label><pClipFullVer><ListMgt::LmVersion DbId="v"><HasCorrection>true</HasCorrection><Body>${grade(own, w, h).toString('hex')}</Body></ListMgt::LmVersion></pClipFullVer></Gallery::GyStill>`
 /**
  * The files of a small project the way DaVinci Resolve writes one. `media`: [{ id, file, w, h, fps, frames, sound }].
  * `lines`: [{ id, name, w, h, fps, hour, compound, video, audio, words, marks, grade, levels }], where a track is a list of items or
@@ -245,3 +276,22 @@ export function packed(dir, name, files) {
   execFileSync('zip', ['-q', '-r', '-X', out, ...[...files.keys()].map((p) => p.split('/')[0]).filter((p, i, all) => all.indexOf(p) === i)], { cwd: at })
   return out
 }
+/** Tools of Fusion. */
+const input2 = (v) => `Input { Value = ${v}, }`, from2 = (tool, source = 'Output') => `Input { SourceOp = "${tool}", Source = "${source}", }`
+const spline2 = (...list) => `BezierSpline { KeyFrames = { ${list.map(([f, v]) => `[${f}] = { ${v}, Flags = { Linear = true } },`).join(' ')} } }`
+/** Green letters that come one after another, over a blue bar. */
+export const TITLE = `{ Tools = ordered() { Bar_Title = GroupOperator {
+  Inputs = ordered() { Input1 = InstanceInput { SourceOp = "Words", Source = "StyledText", Name = "Text", }, },
+  Outputs = { MainOutput1 = InstanceOutput { SourceOp = "Over", Source = "Output", }, },
+  Tools = ordered() {
+    Bar = Background { Inputs = { TopLeftRed = ${input2(0.125)}, TopLeftGreen = ${input2(0.25)}, TopLeftBlue = ${input2(0.75)}, EffectMask = ${from2('Shape', 'Mask')} } },
+    Shape = RectangleMask { Inputs = { Center = ${input2('{ 0.5, 0.25 }')}, Width = ${input2(1)}, Height = ${input2(0.2)} } },
+    Late = StyledTextFollower { Inputs = { Text = ${input2('StyledText { Value = "HHHHHHHH" }')}, Delay = ${input2(6)}, Opacity1 = ${from2('Fade', 'Value')} } },
+    Fade = ${spline2([0, 0], [6, 1])},
+    Words = TextPlus { Inputs = { StyledText = ${from2('Late', 'StyledText')}, Size = ${input2(0.12)}, Font = ${input2('"Open Sans"')}, Style = ${input2('"Bold"')}, Red1 = ${input2(0)}, Green1 = ${input2(1)}, Blue1 = ${input2(0)} } },
+    Over = Merge { Inputs = { Background = ${from2('Bar')}, Foreground = ${from2('Words')} } },
+  },
+} } }`
+export const EFFECT = `{ Tools = ordered() { Small = Transform { Inputs = { MainInput1 = InstanceInput { SourceOp = "Small", Source = "Input", }, Size = ${input2(0.5)}, } } } }`
+export const JOINS = `{ Tools = ordered() { Mix = GroupOperator { Inputs = { MainInput1 = InstanceInput { SourceOp = "M", Source = "Background", }, MainInput2 = InstanceInput { SourceOp = "M", Source = "Foreground", } },
+  Outputs = { MainOutput1 = InstanceOutput { SourceOp = "M", Source = "Output", } }, Tools = { M = Merge { Inputs = { Blend = ${input2(0.5)} } } } } } }`

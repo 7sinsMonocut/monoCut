@@ -1,6 +1,7 @@
 // Compositions of Fusion, the part of DaVinci Resolve where titles and effects are put together from
 // tools. They are written down as Lua tables. Only the values in them are read here, scripts and
 // expressions are never run. What the last tool shows becomes items that lie on each other.
+import type { RawAnimator } from './letters'
 import { Curve, curve, join, map, stand, type Effect, type Knot, type Mask, type Num, type Param, type Piece, type Words } from './model'
 
 // --- The tables ---------------------------------------------------------------------------------
@@ -133,13 +134,19 @@ export interface Composed {
   pieces: Piece[]
   /** Tools that are not there, or only in part. */
   notes: string[]
+  /** How many different clips come in. A transition has two. */
+  clips: number
 }
-/** What a composition shows, from the lowest item to the highest. `base` gives the times, and what the clip itself is. */
-export function compose(text: string, base: Piece, W: number, H: number, fps: number): Composed {
-  const top = readTables(text), notes = new Set<string>(), tools = new Map<string, Table>(), first = new Map<string, Value | undefined>()
+/**
+ * What a composition shows, from the lowest item to the highest. `base` gives the times, and what the clip itself is.
+ * A template (`open`) was saved without the clip it is made for, so what is missing at its entrance is the clip.
+ */
+export function compose(text: string, base: Piece, W: number, H: number, fps: number, open = false): Composed {
+  const top = readTables(text), notes = new Set<string>(), tools = new Map<string, Table>()
+  const inner = (t: Table) => t.table('Tools') ?? t.table('Children')
   // Groups hold tools of their own. All of them lie in one list, a group stands for what comes out of it.
   const list = (t: Table | undefined, deep = 0) => {
-    for (const [name, tool] of t?.keys ?? []) if (tool instanceof Table && deep < 40) (tools.has(name) || tools.set(name, tool), list(tool.table('Tools'), deep + 1))
+    for (const [name, tool] of t?.keys ?? []) if (tool instanceof Table && deep < 40) (tools.has(name) || tools.set(name, tool), list(inner(tool), deep + 1))
   }
   list(top.table('Tools') ?? top)
   const ms = (frame: number) => (frame * 1000) / fps
@@ -269,7 +276,14 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
     })
   }
   function letters(tool: Table, name: string): Piece[] {
-    const text = word(tool, 'StyledText') || (input(tool, 'StyledText')?.table('Value')?.get('Value') as string | undefined) || ''
+    const said = (t: Table, n: string) => word(t, n) || (input(t, n)?.table('Value')?.get('Value') as string | undefined) || ''
+    // The words may come through tools that style them or let the letters follow each other.
+    let text = said(tool, 'StyledText'), from = linked(input(tool, 'StyledText')), follow: Table | undefined
+    for (let n = 0; !text && from && n < 8; n++) {
+      if (from.kind === 'StyledTextFollower') follow ??= from
+      text = said(from, 'Text') || said(from, 'StyledText')
+      from = linked(input(from, 'Text') ?? input(from, 'StyledText'))
+    }
     if (!text.trim()) return notes.add('A title whose text is made by another tool is left out'), []
     const size = now(tool, 'Size', 0.08) * W, style = word(tool, 'Style'), across = now(tool, 'HorizontalJustificationNew', 3), side = now(tool, 'HorizontalLeftCenterRight'), align: Words['align'] = across === 0 || side < -0.5 ? 'left' : across === 2 || side > 0.5 ? 'right' : 'center'
     const lines = text.split('\n').length, gap = now(tool, 'LineSpacing', 1), upper = now(tool, 'VerticalTopCenterBottom')
@@ -287,12 +301,34 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
       else notes.add('More than one shadow, line or box of a title')
     }
     if (word(tool, 'LayoutType') || now(tool, 'LayoutType') > 1) notes.add('Titles along a line stand straight')
-    for (const n of ['Start', 'End']) if (num(tool, n) instanceof Curve) notes.add('Letters that come one after another come together')
+    // Letters outside of its beginning and end are not written yet.
+    const moves: RawAnimator[] = [], [start, stop] = [num(tool, 'Start', 0), num(tool, 'End', 1)], share = (v: Num) => map(v, (x) => Math.max(0, Math.min(1, x)) * 100)
+    if (stop instanceof Curve || stop < 1) moves.push({ name: 'Written', alpha: 0, pick: [{ is: 'range', by: 'sign', from: share(stop), to: 100 }] })
+    if (start instanceof Curve || start > 0) moves.push({ name: 'Written off', alpha: 0, pick: [{ is: 'range', by: 'sign', from: 0, to: share(start) }] })
+    if (follow) moves.push(...followed(follow, text.replace(/\n/g, '').length))
     const p = piece({ kind: 'text', words }, name || LETTERS), c = point(tool, 'Center'), middle = ((lines - 1) * size * 1.2 * gap) / 2 - size * 0.35, reach = (lines * size * 1.2 * gap) / 2
     // It is held in the middle of its lines, or at their upper or lower edge.
     p.place = { x: map(c.x, (v) => v * W), y: map(c.y, (v) => (1 - v) * H), ax: 0, ay: middle + upper * reach, sx: 100, sy: 100, turn: join([num(tool, 'LayoutRotation'), num(tool, 'AngleZ')], (a, b) => -a - b), alpha: join([num(tool, input(tool, 'Alpha1') ? 'Alpha1' : 'Alpha', 1), num(tool, 'Opacity1', 1), num(tool, 'Blend', 1)], (a, b, d) => Math.max(0, Math.min(1, a * b * d)) * 100) }
     p.masks = masks(tool)
+    if (moves.length) p.letters = moves
     return [p]
+  }
+  /** Letters that all do the same, each a little later than the one before. */
+  function followed(tool: Table, count: number): RawAnimator[] {
+    const out: RawAnimator = { name: 'Follower', pick: [] }, has = (n: string) => input(tool, n) !== undefined, delay = now(tool, 'Delay'), late = Math.round(ms(delay) / (now(tool, 'DelayType') > 0 ? Math.max(1, count - 1) : 1)), order = (['', 'back', 'middle', 'edges', 'mixed', 'mixed'] as const)[now(tool, 'Order')]
+    if (has('Opacity1')) out.alpha = map(num(tool, 'Opacity1', 1), (v) => Math.max(0, Math.min(1, v)) * 100)
+    if (has('CharacterOffset')) {
+      const at = point(tool, 'CharacterOffset', 0, 0)
+      out.x = map(at.x, (v) => v * W)
+      out.y = map(at.y, (v) => -v * H)
+    }
+    for (const [n, to] of [['CharacterAngleX', 'tilt'], ['CharacterAngleY', 'spin'], ['CharacterAngleZ', 'turn']] as const) if (has(n)) out[to] = map(num(tool, n), (v) => -v)
+    for (const [n, to] of [['CharacterSizeX', 'sx'], ['CharacterSizeY', 'sy']] as const) if (has(n)) out[to] = map(num(tool, n, 1), (v) => v * 100)
+    if (now(tool, 'SoftnessX1') || num(tool, 'SoftnessX1') instanceof Curve) out.blur = map(num(tool, 'SoftnessX1'), Math.abs)
+    const known = /^(Text|Delay|DelayType|Order|Opacity1|SoftnessX1|SoftnessY1|CharacterOffset|CharacterAngle[XYZ]|CharacterSize[XY])$/
+    if ([...(tool.table('Inputs')?.keys.keys() ?? [])].some((n) => !known.test(n) && linked(input(tool, n)))) notes.add('A part of how its letters follow each other is missing')
+    if (Object.keys(out).length < 3) return []
+    return [{ ...out, ...(late && { late: Math.min(10000, late) }), ...(order && { order }) }]
   }
   function ground(tool: Table, name: string): Piece[] {
     const kind = word(tool, 'Type'), alpha = num(tool, 'TopLeftAlpha', 1)
@@ -312,9 +348,28 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
     return [p]
   }
   const busy = new Set<string>()
+  const gate = new Set<string>()
+  /** The clip as it comes in, laid into the frame before anything else happens to it. */
+  function clip(name: string): Piece[] {
+    if (base.what.kind === 'unknown') return notes.add('A file that the composition loads by itself is left out'), []
+    gate.add(name)
+    return [{ ...piece(base.what, base.name), place: base.place, fit: base.fit, loud: gate.size === 1 && base.loud }]
+  }
   function out(i: Table | undefined): Piece[] {
     const name = i?.get('SourceOp')
-    return typeof name === 'string' ? shown(name) : []
+    return typeof name === 'string' ? (open && !tools.has(name) ? clip(name) : shown(name)) : []
+  }
+  /** Entrances of a template, by the tool and the name of its input. */
+  const doors = new Map<string, string>()
+  if (open) for (const t of tools.values()) for (const [n, v] of t.table('Inputs')?.keys ?? []) if (/^(Main)?Input\d*$/.test(n) && v instanceof Table && v.kind === 'InstanceInput' && [...INTO, 'Foreground'].includes(String(v.get('Source')))) doors.set(`${v.get('SourceOp')}/${v.get('Source')}`, n)
+  /** Only tools that change a picture, without a picture: the first of them is the entrance. */
+  const bare = open && !doors.size && ![...tools.values()].some((t) => /^(MediaIn|Loader|TextPlus|Background)$/.test(t.kind))
+  /** What comes into a tool from the first of these inputs that is used. */
+  function into(tool: Table, name: string, names: string[]): Piece[] {
+    const i = names.map((n) => input(tool, n)).find((x) => x?.get('SourceOp') !== undefined && x.kind !== 'InstanceInput')
+    if (i) return out(i)
+    const door = names.map((n) => doors.get(`${name}/${n}`)).find((x) => x !== undefined)
+    return door || (bare && names === INTO) ? clip(door ?? 'MainInput1') : []
   }
   function shown(name: string): Piece[] {
     const tool = tools.get(name)
@@ -322,34 +377,35 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
     if (!tool || busy.has(name) || busy.size > 150) return []
     busy.add(name)
     try {
-      if (tool.table('Tools')) {
+      if (inner(tool)) {
         const outs = [...(tool.table('Outputs')?.keys ?? [])].map(([, v]) => v).filter((v): v is Table => v instanceof Table)
         return outs.length ? out(outs[0]) : []
       }
-      if (tool.get('PassThrough') === true) return out(INTO.map((n) => input(tool, n)).find((x) => x?.get('SourceOp') !== undefined))
+      if (tool.get('PassThrough') === true) return into(tool, name, INTO)
       const { kind } = tool
       if (kind === 'TextPlus') return letters(tool, name)
       if (kind === 'Background') return ground(tool, name)
       if (kind === 'MediaIn' || kind === 'Loader') {
-        if (kind === 'Loader' || base.what.kind === 'unknown') return notes.add('A file that the composition loads by itself is left out'), []
-        const taken = first.has('clip')
-        first.set('clip', name)
-        // The clip is laid into the frame before anything else happens to it.
-        return [{ ...piece(base.what, base.name), place: base.place, fit: base.fit, loud: !taken && base.loud }]
+        if (kind === 'Loader') return notes.add('A file that the composition loads by itself is left out'), []
+        return clip(name)
       }
       if (kind === 'Merge') {
-        const front = moved(out(input(tool, 'Foreground')), point(tool, 'Center'), { x: 0.5, y: 0.5 }, num(tool, 'Size', 1), num(tool, 'Size', 1), num(tool, 'Angle'), num(tool, 'Blend', 1)), mode = MODES[word(tool, 'ApplyMode')] ?? 'normal', limits = masks(tool)
+        const front = moved(into(tool, name, ['Foreground']), point(tool, 'Center'), { x: 0.5, y: 0.5 }, num(tool, 'Size', 1), num(tool, 'Size', 1), num(tool, 'Angle'), num(tool, 'Blend', 1)), mode = MODES[word(tool, 'ApplyMode')] ?? 'normal', limits = masks(tool)
         if (mode !== 'normal') for (const p of front) p.blend = mode
         if (now(tool, 'SubtractiveAdditive', 1) === 0 && mode === 'normal') for (const p of front) p.blend = 'add'
         for (const p of front) p.masks = [...p.masks, ...limits]
-        return [...out(input(tool, 'Background')), ...front]
+        return [...into(tool, name, ['Background']), ...front]
       }
-      const into = INTO.map((n) => input(tool, n)).find((x) => x?.get('SourceOp') !== undefined), under = out(into)
+      const under = into(tool, name, INTO)
       if (THROUGH.test(kind)) return under
       if (kind === 'Transform') {
         const both = num(tool, 'Size', 1), apart = now(tool, 'UseSizeAndAspect', 1) === 0, sx = apart ? num(tool, 'XSize', 1) : join([both, num(tool, 'Aspect', 1)], (a, b) => a * b), sy = apart ? num(tool, 'YSize', 1) : both
         const flip = (v: Num, on: string) => (now(tool, on) > 0 ? map(v, (x) => -x) : v)
         return moved(under, point(tool, 'Center'), point(tool, 'Pivot'), flip(sx, 'FlipHoriz'), flip(sy, 'FlipVert'), num(tool, 'Angle'), 1)
+      }
+      if (kind === 'ofx.com.blackmagicdesign.resolvefx.Transform') {
+        const zoom = num(tool, 'zoom', 1), side = (n: string, on: string) => join([zoom, num(tool, n, 1)], (a, b) => a * b * (now(tool, on) > 0 ? -1 : 1)), place = { x: map(num(tool, 'posX'), (v) => v + 0.5), y: map(num(tool, 'posY'), (v) => v + 0.5) }
+        return moved(under, place, { x: 0.5, y: 0.5 }, side('scaleX', 'flipH'), side('scaleY', 'flipV'), num(tool, 'rotate'), 1)
       }
       if (kind === 'Dissolve') return notes.add('A mix of two pictures shows only one of them'), under
       if (kind === 'MatteControl' || /Keyer$|^Primatte/.test(kind)) notes.add(`“${kind}”: use “Remove a color” for that here`)
@@ -380,5 +436,5 @@ export function compose(text: string, base: Piece, W: number, H: number, fps: nu
   look(top)
   const names = [...(top.table('Tools') ?? top).keys.keys()], end = names.find((n) => tools.get(n)?.kind === 'MediaOut') ?? names.filter((n) => !used.has(n) && tools.get(n)?.table('Inputs')).pop() ?? names[0]
   const pieces = end ? shown(end) : []
-  return { pieces, notes: [...notes] }
+  return { pieces, notes: [...notes], clips: gate.size }
 }

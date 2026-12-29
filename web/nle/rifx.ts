@@ -23,6 +23,16 @@ export class Chunk {
   get kids() {
     return (this.inside ??= this.id[0] === ':' && this.id !== ':btdk' ? chunksOf(this.b, this.from, this.to) : [])
   }
+  /** A list put together here, for files that keep the same parts in another order. */
+  static of(id: string, kids: Chunk[]) {
+    const made = new Chunk(new Uint8Array(), id, 0, 0)
+    made.inside = kids
+    return made
+  }
+  static named(id: string, text: string) {
+    const b = new TextEncoder().encode(text)
+    return new Chunk(b, id, 0, b.length)
+  }
   one = (id: string) => this.kids.find((c) => c.id === id)
   all = (id: string) => this.kids.filter((c) => c.id === id)
 }
@@ -34,6 +44,11 @@ function chunksOf(b: Uint8Array, from: number, to: number): Chunk[] {
     at += 8 + size + (size & 1)
   }
   return out
+}
+/** A preset: the settings that were kept, each with the way of names that leads to it. */
+export function openPreset(b: Uint8Array): Chunk {
+  if (String.fromCharCode(...b.subarray(0, 4)) !== 'RIFX' || String.fromCharCode(...b.subarray(8, 12)) !== 'FaFX') throw Error('This is not a preset of After Effects that can be read here.')
+  return new Chunk(b, ':FaFX', 12, Math.min(b.length, 8 + new DataView(b.buffer, b.byteOffset).getUint32(4)))
 }
 export function openRifx(b: Uint8Array): Chunk {
   const head = String.fromCharCode(...b.subarray(0, 12))

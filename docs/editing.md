@@ -135,6 +135,26 @@ What you make appears under **Made by you**, with its own sliders and keyframes.
 
 The diamond beside a number sets a keyframe.
 
+### Letter animators
+
+A letter animator says what is different about a letter and which letters it is true for. **Animations → Letter animators** has ready ones for the selected text: typewriter, soft rise, code that sorts itself out, a color that runs through, water and more. All of them are made of the same settings, so you can change any of them or build your own under **Letter animators** on the right.
+
+- **What changes:** place, size, turn, slant, opacity, blur, distance, color, outline, or another letter of the alphabet.
+- **For which letters:** *Part of the text* runs through it when its From, To or Shift has keyframes. *Chance* lets every letter go its own way. *Formula* is a calculation for every letter, such as `Math.sin(time * 4 - textIndex) * 100`. Several of them can be added, taken away from each other or multiplied, by letter, word or line.
+- **Each one later by ms** needs no picker: every letter goes through the same keys a little after the one before it, from the first, the last, the middle or both ends.
+
+Distances are in percent of the letter height, so they stay right at every text size.
+
+### Templates of other editors
+
+Drop a file onto **Media**, or choose it there:
+
+- **Motion graphics templates** (`.mogrt`) made in After Effects or Premiere Pro become one layer at the playhead.
+- **Fusion templates** (`.setting`) and packs of them (`.drfx`): titles and generators become a layer each, effects go to **My presets**. From a pack you choose the graphics you want. Transitions of Fusion are left out.
+- **Grades** saved in the gallery of DaVinci Resolve (`.drx`) become a color preset.
+
+Select such a layer and change its words and colors under **Words and colors** on the right. This works for every nest. A copy shows the same nest until you choose **Make this one independent**. **Take it apart** puts all of its layers on the timeline. A list says what is only close and what is missing.
+
 ### Text styles
 
 **Text** has titles, comic and anime lettering, neon and screen looks, name strips and captions. With text selected, a card restyles it and keeps your words.
@@ -148,6 +168,8 @@ Afterwards change the kind, length, pitch, character, brightness and room on the
 ### My presets
 
 The star at the top of the right panel, or **Edit → Save as preset**, keeps the effects, colors, animation, text style or sound settings of the selected item. You choose which of them. Your presets appear first in Effects, Animations, Text and Audio, in every project. **Export presets** writes them to a file for another computer. LUT files are not part of a preset.
+
+**Import presets** also takes effect presets of Premiere Pro (`.prfpset`) and animation presets of After Effects (`.ffx`). They are rebuilt with monoCut's own effects, keyframes and letter animators and then are presets like yours, with a note on what is missing. Presets that were made to stretch over a clip, or to end with it, still do.
 
 **Color split** moves red and blue apart. Under **Split colors** choose *Red against cyan* for the look of paper 3D glasses.
 
@@ -286,7 +308,8 @@ Cuts, speed, movement, masks, blend modes, transitions, titles, captions, marker
 **From After Effects:** every composition becomes a timeline and every layer an item on a track of its own. Text, shape layers, solids, null objects, adjustment layers, masks, track mattes, layer styles, time stretch and time remapping, cameras, lights, parents and layers in space come over with their keyframes.
 
 - Expressions are worked out while the project opens and become keyframes, one for each frame where that is needed. monoCut reads them with a small interpreter of its own, which knows the usual words such as `time`, `wiggle`, `loopOut`, `linear`, `valueAtTime`, `effect` and `thisComp.layer`. Code in a project never runs as a program. Where an expression uses something else, the keyframes below it are used and the list says so. `wiggle` shakes with the same speed and size, but goes its own way.
-- Not yet: animators of text, waves in a line and lines that get thinner, 3D models, and effects that work with earlier or later pictures, such as Echo.
+- Animators of text become letter animators, with their selectors and expressions.
+- Not yet: waves in a line and lines that get thinner, 3D models, and effects that work with earlier or later pictures, such as Echo.
 - A layer that follows a parent of uneven width and height and is turned as well is slanted there. Here it keeps its corners.
 
 **From DaVinci Resolve:** use **File → Export Project** for a `.drp`, or export a timeline as `.drt`. Timelines, compound clips, clips with several cameras, speed changes and ramps, keyframes, transitions, generators, adjustment clips, subtitles, markers and the levels of tracks and clips come over.

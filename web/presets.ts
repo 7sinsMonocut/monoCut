@@ -11,6 +11,8 @@ import { layers } from './layers'
 import { PROPS, validateLook, value, type Look } from './look'
 import { hasMoves, moveAt } from './moves'
 import { monitorCanvas } from './monitor'
+import { openPresets } from './nle/open'
+import { isPresetFile, PRESETS, type Recipe } from './nle/recipes'
 import { nodeStrings } from './nodes'
 import type { TextCue } from './project'
 import { shade } from './shade'
@@ -19,14 +21,16 @@ import { stackAt } from './stylize'
 import { ClipTarget, CueTarget, LayerTarget, MasterTarget, target, type Target } from './target'
 import { textArt } from './titles'
 
-type Part = 'design' | 'effects' | 'color' | 'moves' | 'place' | 'text' | 'sound'
-const PARTS: Record<Part, string> = { design: 'Design of the avatar', effects: 'Effects', color: 'Colors', moves: 'Animations and keyframes', place: 'Position and size', text: 'Font and text style', sound: 'Sound settings' }
+type Part = 'design' | 'masks' | 'effects' | 'color' | 'moves' | 'place' | 'text' | 'sound'
+const PARTS: Record<Part, string> = { design: 'Design of the avatar', effects: 'Effects', color: 'Colors', moves: 'Animations and keyframes', masks: 'Masks', place: 'Position and size', text: 'Font and text style', sound: 'Sound settings' }
 interface Preset {
   id: string
   name: string
   parts: Part[]
   look: Look
   cue?: Partial<TextCue>
+  /** How long its movement was, when it is stretched to other items or ends with them. */
+  span?: { ms: number; how: 'stretch' | 'end' }
   /** A small picture of the moment it was saved. It stays in this browser. */
   picture?: string
 }
@@ -61,6 +65,23 @@ function keep(all: Preset[]) {
   }
   shelf(document.querySelector('.shelf-tabs [aria-pressed=true]')?.textContent ?? '', true)
 }
+/** Length of an item on the clock of its keys. */
+const lengthOf = (t: Target) => (t instanceof ClipTarget ? t.clip.to - t.clip.from : t instanceof LayerTarget ? t.layer.to - t.layer.from : t instanceof CueTarget ? t.cue.endMs - t.cue.startMs : 0)
+/** Animators and masks with other times. */
+function timed<T>(v: T, f: (t: number) => number): T {
+  if (!v || typeof v !== 'object') return v
+  if (!Array.isArray(v)) return Object.fromEntries(Object.entries(v).map(([n, x]) => [n, timed(x, f)])) as T
+  if (!v.length || !v.every((k) => k && typeof k === 'object' && typeof k.t === 'number')) return v.map((x) => timed(x, f)) as T
+  const out: { t: number }[] = []
+  for (const k of v as { t: number }[]) {
+    const t = Math.round(f(k.t)), last = out[out.length - 1]
+    if (last && t <= last.t) continue
+    // Of what lies before the start, the last one counts.
+    if (t < 0) out.splice(0, out.length, { ...k, t: 0 })
+    else out.push({ ...k, t })
+  }
+  return out as T
+}
 const startOf = (t: Target) => (t instanceof ClipTarget ? t.clip.from : t instanceof LayerTarget ? t.layer.from : 0)
 /** What of an item can be kept. */
 function partsIn(t: Target): Part[] {
@@ -70,6 +91,8 @@ function partsIn(t: Target): Part[] {
   for (const [n, k] of Object.entries(look.k ?? {})) if (k.length) found.add(PROPS[n]?.group === 'transform' ? 'moves' : partOf(n, 'v')!)
   for (const [n, v] of Object.entries(look.s ?? {})) if (v) found.add(partOf(n, 's')!)
   if (Object.values(look.c ?? {}).some(Boolean)) found.add('color')
+  if (look.a?.length) found.add('moves')
+  if (look.m?.length) found.add('masks')
   found.delete(undefined!)
   if (t instanceof CueTarget) found.add('text')
   else found.delete('text')
@@ -84,6 +107,7 @@ function take(t: Target, name: string, parts: Part[]): Preset {
     v: pick(look.v, (n) => has(partOf(n, 'v'))), s: pick(look.s, (n) => has(partOf(n, 's'))), c: pick(look.c, () => has('color')),
     // Times count from the start of the item, so they fit any other one.
     k: Object.fromEntries(Object.entries(pick(look.k, (n) => has(PROPS[n]?.group === 'transform' ? 'moves' : partOf(n, 'v')))).map(([n, keys]) => [n, keys.map((k) => ({ ...k, t: k.t - from }))])),
+    ...(look.a && has('moves') && { a: timed(look.a, (t) => t - from) }), ...(look.m && has('masks') && { m: timed(look.m, (t) => t - from) }),
   }
   const small = el('canvas'),
     seen = monitorCanvas()
@@ -103,13 +127,17 @@ async function use(p: Preset) {
   if (p.parts.includes('design') && !(t instanceof LayerTarget && t.layer.gen === 'doll')) return addDoll(p.name, p.look.s ?? {}, p.look.v)
   if (t.locked) return emit('error', 'This item is locked. Unlock it to edit.')
   const sound = t instanceof LayerTarget && layers.library.get(t.layer.assetId)?.kind === 'audio',
-    fits = p.parts.filter((x) => (sound ? x === 'sound' : t instanceof MasterTarget ? x === 'effects' || x === 'color' : t instanceof CueTarget ? !['sound', 'color', 'design'].includes(x) : x === 'design' ? t instanceof LayerTarget && t.layer.gen === 'doll' : x !== 'text'))
+    fits = p.parts.filter((x) => (sound ? x === 'sound' : t instanceof MasterTarget ? x === 'effects' || x === 'color' : t instanceof CueTarget ? !['sound', 'color', 'design', 'masks'].includes(x) : x === 'design' ? t instanceof LayerTarget && t.layer.gen === 'doll' : x !== 'text'))
   if (!fits.length) return toast(sound ? 'This preset has no sound settings' : 'Select an item this preset fits first: ' + p.parts.map((x) => PARTS[x].toLowerCase()).join(', '))
   let font = p.cue?.fontFamily ?? ''
   if (font.startsWith('mc-open-') && font.slice(8) in BUNDLED) font = await bundled(font.slice(8))
   else if (font.startsWith('mc-') && !layers.library.has(font.slice(3))) font = ''
+  const words = t instanceof CueTarget || (t instanceof LayerTarget && t.layer.gen === 'text')
+  if (p.look.a?.length && !words && fits.length === 1) return toast('Select text first. This preset moves its letters.')
   const has = (x: Part | undefined) => !!x && fits.includes(x),
-    from = startOf(t)
+    from = startOf(t),
+    long = lengthOf(t),
+    when = (ms: number) => from + (p.span?.how === 'stretch' && long ? (ms / p.span.ms) * long : p.span?.how === 'end' && long ? ms + long - p.span.ms : ms)
   const mix = (look: Look) => {
     // The parts in the preset replace the same parts of the item. Everything else stays.
     for (const n of Object.keys(look.v ?? {})) if (has(partOf(n, 'v'))) delete look.v![n]
@@ -121,9 +149,11 @@ async function use(p: Preset) {
     if (has('color') && p.look.c) look.c = structuredClone(p.look.c)
     for (const [n, keys] of Object.entries(p.look.k ?? {})) {
       if (!has(PROPS[n]?.group === 'transform' ? 'moves' : partOf(n, 'v'))) continue
-      const moved = keys.map((k) => ({ ...k, t: Math.round(k.t + from) })).filter((k) => k.t >= 0)
+      const moved = timed(keys, when)
       if (moved.length) (look.k ??= {})[n] = moved
     }
+    if (p.look.a && words && has('moves')) look.a = timed(p.look.a, when)
+    if (p.look.m && has('masks')) look.m = timed(p.look.m, when)
   }
   if (t instanceof CueTarget) {
     const look = structuredClone(t.cue.look ?? {}) as Look
@@ -226,6 +256,24 @@ export function ownPresets(parts: Part[], text: boolean) {
   }))] : []
   return [...out, el('div', '', 'own-back line')]
 }
+/** Put presets of other editors into the list. */
+export const addForeign = async (files: File[]) => addRecipes(await openPresets(files))
+export function addRecipes(found: Recipe[]) {
+  const all = found.map((r): Preset => {
+    const parts = new Set<Part>()
+    for (const n of Object.keys(r.look.v ?? {})) parts.add(partOf(n, 'v')!)
+    for (const n of Object.keys(r.look.k ?? {})) parts.add(PROPS[n]?.group === 'transform' ? 'moves' : partOf(n, 'v')!)
+    for (const n of Object.keys(r.look.s ?? {})) parts.add(partOf(n, 's')!)
+    if (Object.keys(r.look.c ?? {}).length) parts.add('color')
+    if (r.look.a?.length) parts.add('moves')
+    if (r.look.m?.length) parts.add('masks')
+    parts.delete(undefined!)
+    return { id: crypto.randomUUID(), name: r.name.slice(0, 60) || 'Preset', parts: [...parts], look: r.look, ...(r.span && { span: r.span }) }
+  }).filter((p) => p.parts.length)
+  if (!all.length) return toast('Nothing in there that monoCut has')
+  keep([...all, ...list()])
+  toast(all.length === 1 ? `“${all[0].name}” added to My presets` : `${all.length} presets added to My presets`)
+}
 export const presetTools = () => {
   const bar = el('div', '', 'line')
   bar.append(
@@ -236,7 +284,9 @@ export const presetTools = () => {
       // The small pictures show your videos, so they are left out.
       save(new Blob([JSON.stringify({ monocutPresets: 1, presets: all.map(({ picture: _, ...p }) => p) }, null, 1)], { type: 'application/json' }), 'my.monocut-presets.json')
     }),
-    picker('Import presets', '.json', async ([f]) => {
+    picker('Import presets', '.json,' + PRESETS.join(','), async (files) => {
+      const other = files.filter((f) => isPresetFile(f.name)), f = files.find((x) => !isPresetFile(x.name))
+      if (other.length) await addForeign(other)
       if (!f) return
       if (f.size > 20e6) throw Error('This file is too large for presets.')
       let raw: { monocutPresets?: number; presets?: unknown }
@@ -251,7 +301,7 @@ export const presetTools = () => {
       const fresh = good.filter((p) => !known.has(p.id))
       keep([...fresh, ...list()])
       toast(`${fresh.length} presets added` + (good.length < raw.presets.length ? `, ${raw.presets.length - good.length} could not be read` : ''))
-    }),
+    }, true),
   )
   return bar
 }
@@ -263,12 +313,13 @@ function checked(raw: unknown): Preset | undefined {
     const parts = p.parts.filter((x) => Object.hasOwn(PARTS, x))
     if (!parts.length) return
     // Times may lie before the start of the item.
-    const later = { ...p.look, k: Object.fromEntries(Object.entries(p.look.k ?? {}).map(([n, k]) => [n, k.map((x) => ({ ...x, t: x.t + 1e9 }))])) }
+    const later = { ...p.look, ...(p.look.a && { a: timed(p.look.a, (t) => t + 1e9) }), ...(p.look.m && { m: timed(p.look.m, (t) => t + 1e9) }), k: Object.fromEntries(Object.entries(p.look.k ?? {}).map(([n, k]) => [n, k.map((x) => ({ ...x, t: x.t + 1e9 }))])) }
     validateLook(later)
     const c = p.cue
     if (c && !(typeof c.fontFamily === 'string' && /^#[0-9a-f]{6}$/i.test(c.color ?? '') && ['left', 'center', 'right'].includes(c.alignment ?? '') && [c.fontSize, c.maxWidth].every((n) => Number.isFinite(n) && n! >= 1 && n! <= 512))) return
     return {
       id: p.id, name: p.name.slice(0, 60), parts, look: p.look,
+      ...(p.span && Number.isFinite(p.span.ms) && p.span.ms >= 1 && ['stretch', 'end'].includes(p.span.how) && { span: { ms: p.span.ms, how: p.span.how } }),
       ...(c ? { cue: { fontSize: Math.round(c.fontSize!), fontFamily: c.fontFamily, color: c.color, alignment: c.alignment, maxWidth: Math.min(100, Math.round(c.maxWidth!)), outline: !!c.outline, background: !!c.background } } : {}),
     }
   } catch {

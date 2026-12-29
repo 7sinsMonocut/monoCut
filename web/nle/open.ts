@@ -2,13 +2,13 @@
 // honest list of what came over the same, what is only close and what is missing.
 import { CanvasSink } from 'mediabunny'
 import { reverse, reverseSound } from '../bake'
-import { button, el, row, select } from '../controls'
+import { button, check, el, row, select } from '../controls'
 import { findFace } from '../faces'
 import { job, sheet, type Job } from '../jobs'
 import { isImage, openInput, STILL_MS } from '../layers'
 import type { Project } from '../project'
 import { baseline, textSize } from '../text'
-import { build, type Built, type Found, type Kit, type Row } from './build'
+import { build, sceneOf, type Built, type Found, type Kit, type Row, type Scene } from './build'
 import { match, needed } from './find'
 import type { Foreign } from './model'
 import { timecodeOf } from '../timecode'
@@ -17,6 +17,8 @@ import { readExchange } from './exchanged'
 import { readAfterEffects } from './aep'
 import { readResolve } from './drp'
 import { readPremiere } from './prproj'
+import { readRecipes, recipesOf, type Recipe } from './recipes'
+import { readTemplates, type Template } from './templates'
 
 /** Project files of other editors, by their ending. */
 export const FOREIGN = ['.prproj', '.aep', '.drp', '.drt', '.fcpxml', '.xml', '.otio', '.edl']
@@ -223,15 +225,20 @@ export async function openForeign(file: File): Promise<{ project: Project; asset
     return build(f.again(known), chosen, kitOf(found, j))
   })
   if (!made) return
+  await cameOver(f, made.rows, 'Start editing')
+  return made
+}
+/** The list of what is the same, close or missing. */
+export async function cameOver(f: Foreign, rows: Row[], next: string) {
   await sheet('What came over', (body, close) => {
-    const go = button('Start editing', close, true)
+    const go = button(next, close, true)
     go.classList.add('go')
     body.classList.add('came-over')
-    for (const how of ['left', 'close', 'same'] as const) body.append(...[listed(made.rows, how)].filter((x) => x !== undefined))
+    for (const how of ['left', 'close', 'same'] as const) body.append(...[listed(rows, how)].filter((x) => x !== undefined))
     body.append(
       button('Save this list', () => {
         const a = el('a')
-        a.href = URL.createObjectURL(new Blob([words(f, made.rows)], { type: 'text/plain' }))
+        a.href = URL.createObjectURL(new Blob([words(f, rows)], { type: 'text/plain' }))
         a.download = f.name + ' - what came over.txt'
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 10000)
@@ -239,5 +246,90 @@ export async function openForeign(file: File): Promise<{ project: Project; asset
       go,
     )
   })
-  return made
+}
+/** The same thing said twice is one line. */
+function gathered(rows: Row[]) {
+  const all = new Map<string, Row>()
+  for (const q of rows) {
+    const key = [q.how, q.kind, q.name, q.note].join('|'), old = all.get(key)
+    if (old) old.count += q.count
+    else all.set(key, { ...q })
+  }
+  return [...all.values()]
+}
+const EMPTY: Omit<Row, 'name'> = { how: 'left', kind: 'Presets', note: 'nothing in it that monoCut has', count: 1, where: '' }
+const full = (r: Recipe) => Object.values(r.look).some((x) => x && Object.keys(x).length)
+const titled = (f: Foreign, files: File[]) => ({ ...f, name: files.length > 1 ? `${files.length} files` : f.name })
+/** Presets of other editors, ready for monoCut's own list. */
+export async function openPresets(files: File[]): Promise<Recipe[]> {
+  const out: Recipe[] = [], rows: Row[] = []
+  let last: Foreign | undefined
+  await job('Reading the presets…', async (j) => {
+    for (const file of files) {
+      j.report(NaN, file.name)
+      if (file.size > 64 * 1024 * 1024) throw Error('This file is too large for presets.')
+      last = readRecipes(new Uint8Array(await file.arrayBuffer()), file.name)
+      for (const r of await recipesOf(last, kitOf(new Map(), j))) {
+        // What monoCut has nothing for at all would be an empty card.
+        if (full(r)) out.push(r)
+        else r.rows.push({ ...EMPTY, name: r.name })
+        rows.push(...r.rows)
+      }
+    }
+  })
+  const all = gathered(rows)
+  if (last && all.some((r) => r.how !== 'same')) await cameOver(titled(last, files), all, 'Go on')
+  return out
+}
+/** Templates of other editors: graphics for the open project, which is `W` by `H`, and presets. Undefined when the person changes their mind. */
+export async function openTemplates(files: File[], W: number, H: number): Promise<{ scenes: (Scene & { name: string })[]; presets: Recipe[] } | undefined> {
+  const list = await job('Reading the templates…', async (j) => {
+    const all: Template[] = []
+    for (const file of files) (j.report(NaN, file.name), all.push(...(await readTemplates(file))))
+    return all
+  })
+  if (!list?.length) return
+  const scenes = list.filter((t) => t.as === 'scene'), wanted = new Set(scenes.length > 1 ? [] : scenes)
+  // A pack may hold a hundred titles. Its effects take no room, so all of them come along.
+  if (scenes.length > 1) {
+    let ready = false
+    const effects = list.filter((t) => t.as === 'preset' && t.f.order.length).length
+    await sheet('Choose graphics', (body, close) => {
+      const go = button('Add', () => ((ready = true), close()), true), box = el('div', '', 'pick-list'), find = el('input')
+      go.classList.add('go')
+      Object.assign(find, { type: 'search', placeholder: 'Search' })
+      find.setAttribute('aria-label', 'Search templates')
+      const rows = scenes.map((t) => ({ t, row: check(t.group ? `${t.name} (${t.group})` : t.name, false, (on) => (on ? wanted.add(t) : wanted.delete(t))) }))
+      find.oninput = () => rows.forEach(({ t, row }) => (row.hidden = !`${t.name} ${t.group}`.toLowerCase().includes(find.value.trim().toLowerCase())))
+      box.append(...rows.map((r) => r.row))
+      body.append(el('p', `Every graphic becomes one layer at the playhead.${effects ? ` ${effects} effects from here go to “My presets”.` : ''}`), find, box, go)
+    })
+    if (!ready) return
+  }
+  const rows: Row[] = [], out: { scenes: (Scene & { name: string })[]; presets: Recipe[] } = { scenes: [], presets: [] }
+  const done = await job('Rebuilding the templates…', async (j) => {
+    for (const t of list) {
+      if (t.as === 'scene') {
+        if (!wanted.has(t)) continue
+        const found = new Map<string, Found>()
+        for (const m of needed(t.f, t.id)) {
+          const own = match(m, t.files), got = own && (await look(own))
+          if (got && typeof got !== 'string') found.set(m.id, got)
+        }
+        const made = await sceneOf(t.f, t.id, kitOf(found, j), W, H)
+        out.scenes.push({ ...made, name: t.name })
+        rows.push(...made.rows)
+      } else if (!t.f.order.length) rows.push(...t.f.notes.map((n): Row => ({ how: 'left', kind: 'Templates', name: t.name, note: n, count: 1, where: '' })))
+      else for (const r of await recipesOf(t.f, kitOf(new Map(), j))) {
+        if (full(r)) out.presets.push(r)
+        else r.rows.push({ ...EMPTY, name: r.name })
+        rows.push(...r.rows)
+      }
+    }
+    return true
+  })
+  if (!done) return
+  const all = gathered(rows)
+  if (all.some((r) => r.how !== 'same')) await cameOver(titled(list[0].f, files), all, 'Go on')
+  return out
 }

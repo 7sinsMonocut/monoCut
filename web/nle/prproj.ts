@@ -226,7 +226,8 @@ export function readPremiere(xml: string, name: string): Foreign {
     const out: Record<string, Param> = {}
     refs(kid(c, 'Component') ?? kid(c, 'AudioComponent/Component'), 'Params/Param').forEach((p, i) => {
       const { id, value } = param(p)
-      if (value !== undefined) out[id || 'i' + i] = value
+      // Its own effects have no numbers for their settings, only an order.
+      if (value !== undefined) out[id === '-1' ? i + 1 : id || 'i' + i] = value
     })
     return out
   }
@@ -238,7 +239,7 @@ export function readPremiere(xml: string, name: string): Foreign {
     const v = p[id], has = typeof v === 'object' && 'x' in v ? v : { x, y }
     return { x: map(has.x, (n) => n * w), y: map(has.y, (n) => n * h) }
   }
-  const matchOf = (c: El) => said(c, 'MatchName').replace(/^AE\./, '')
+  const matchOf = (c: El) => said(c, 'MatchName').replace(/^(AE|PR)\./, '')
   const MODES: Record<number, Mask['mode']> = { 0: 'add', 1: 'subtract', 2: 'intersect' }
   function masksOf(chain: El | undefined, w: number, h: number): Mask[] {
     const out: Mask[] = []
@@ -437,11 +438,41 @@ export function readPremiere(xml: string, name: string): Foreign {
     return out
   }
 
+  /** An effect preset as a timeline with one picture that has its effects. */
+  function preset(item: El) {
+    const data = goto(kid(item, 'TreeItemBase/Data')), list = refs(data, 'FilterPresets/FilterPreset')
+    if (data?.tag !== 'FilterPresetItem' || !list.length) return
+    const W = 1920, H = 1080, place = stand(W, H), effects: Effect[] = [], masks: Mask[] = [], start = ms(count(list[0], 'AnchorInPoint')), length = Math.max(1, ms(count(list[0], 'AnchorOutPoint')) - start), name = said(item, 'TreeItemBase/Name', 'Preset')
+    let blend = 'normal', heard = false
+    for (const f of list) {
+      const c = ref(f, 'Component'), match = c ? matchOf(c) : ''
+      if (!c) continue
+      const p = params(c)
+      if (match === 'ADBE Motion') {
+        const pos = pair(p, 1, W, H), anchor = pair(p, 6, W, H), crop = { l: num(p, 8, 0), t: num(p, 9, 0), r: num(p, 10, 0), b: num(p, 11, 0) }
+        Object.assign(place, { x: pos.x, y: pos.y, ax: anchor.x, ay: anchor.y, sy: num(p, 2, 100), turn: num(p, 5, 0) })
+        place.sx = at(num(p, 4, 1)) ? place.sy : num(p, 3, 100)
+        if (Object.values(crop).some((v) => v !== 0)) place.crop = crop
+      } else if (match === 'ADBE Opacity') {
+        place.alpha = num(p, 1, 100)
+        blend = BLEND[at(num(p, 3, 0))] ?? 'normal'
+        masks.push(...masksOf(c, W, H))
+      } else {
+        if (c.tag === 'AudioFilterComponent') heard = true
+        effects.push({ match: match || said(f, 'FilterMatchName').replace(/^AE\./, ''), name: said(c, 'Component/DisplayName') || said(c, 'AudioComponent/Component/DisplayName') || match || 'Effect', on: said(c, 'Component/Bypass') !== 'true', p, masks: heard ? [] : masksOf(c, W, H) })
+      }
+    }
+    const piece: Piece = { id: 'p' + ++made, name, what: { kind: 'solid', color: '#808080', w: W, h: H }, track: 0, start: 0, end: length, from: 0, speed: 1, place, blend, effects, masks, gain: 1, pan: 0, loud: heard, hidden: false }
+    if (start) shiftBy(piece, start)
+    const id = 'preset ' + made, type = count(list[0], 'Type')
+    lines.set(id, { id, name, width: W, height: H, fps: 30, length, pieces: [piece], sounds: [], marks: [], captions: [], ...(type === 0 ? { fit: 'stretch' as const } : type === 2 ? { fit: 'end' as const } : {}) })
+  }
   const sequences = all('Sequence')
+  if (!sequences.length) all('TreeItem').forEach(preset)
   sequences.forEach(line)
   // Sequences that lie in others are offered after the ones that hold everything.
   const inside = new Set([...lines.values()].flatMap((l) => [...l.pieces, ...l.sounds].map((p) => (p.what.kind === 'line' ? p.what.id : ''))))
   const order = [...lines.values()].filter((l) => l.pieces.length || l.sounds.length).sort((a, b) => Number(inside.has(a.id)) - Number(inside.has(b.id)) || b.pieces.length + b.sounds.length - a.pieces.length - a.sounds.length).map((l) => l.id)
   const version = kid(top, 'Project')?.a.Version ?? all('Project')[0]?.a.Version
-  return { app: 'Premiere Pro', name: name.replace(/\.prproj$/i, ''), media, lines, order, notes: version ? notes : notes }
+  return { app: 'Premiere Pro', name: name.replace(/\.(prproj|prfpset)$/i, ''), media, lines, order, notes: version ? notes : notes }
 }

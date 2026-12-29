@@ -1,6 +1,7 @@
 // Turns what a reader found in a project of another editor into a monoCut project: the lowest track
 // becomes the main track, everything above it layers, sequences inside of sequences nests. It keeps
 // account of what is the same, what is only close and what is left out.
+import { CHANGES, PICKS, told, type Animator } from '../animator'
 import type { Layer } from '../layers'
 import { BLENDS, interpolate, type Key, type Look } from '../look'
 import type { Nest } from '../nest'
@@ -9,7 +10,8 @@ import type { Project, ProjectAsset, ProjectClip, TextCue } from '../project'
 import { spanOf } from '../warp'
 import { around as covered, remade } from '../drawing'
 import { BLEND, transition, translate, type How } from './fxmap'
-import { around, at, clocked, Curve, facing, frozenAt, grid, isPair, join, map, retime, stand, times3, turning, upright, type Foreign, type Join, type Line, type Mask, type Moment, type Num, type Piece, type Raw, type Shape, type Timeline, type Words } from './model'
+import { around, at, clocked, Curve, facing, frozenAt, grid, isPair, join, map, retime, stand, times3, turning, upright, type Foreign, type Join, type Line, type Mask, type Moment, type Num, type Piece, type Raw, type Shape, type Timeline, type What, type Words } from './model'
+import { LENGTHS, type RawAnimator } from './letters'
 import { movement, Paint, still } from './paint'
 
 /** A file of the person that belongs to a source of the project. */
@@ -38,6 +40,7 @@ export interface Kit {
   report?(done: number, text: string): void
 }
 export interface Row { how: How; kind: string; name: string; note?: string; count: number; where: string }
+export interface Scene { layers: Layer[]; nests: Record<string, Nest>; assets: ProjectAsset[]; files: Map<string, File>; rows: Row[] }
 export interface Built { project: Project; assets: Map<string, File>; rows: Row[] }
 
 const STILL = 3600000
@@ -549,7 +552,32 @@ class Builder {
     look.v = { ...look.v, ...v }
     look.s = { ...look.s, ...s }
     this.say('same', 'Items', 'Text')
+    if (p.letters?.length) look.a = this.letters(p.letters, w.size)
     return this.base(p, r, { gen: 'text', look, name: w.text.trim().split('\n')[0].slice(0, 80) || p.name })
+  }
+
+  /** Letter animators on monoCut's clock, with lengths as percent of the letter height. */
+  private letters(list: RawAnimator[], size: number): Animator[] {
+    const near = this.frame, limits = new Map(CHANGES.map(([n, , lo, hi]) => [n, [lo, hi]])), value = (v: Num, lo: number, hi: number) => movement(v, 0.05, near, lo, hi)
+    return list.slice(0, 32).map((a) => {
+      const out: Record<string, unknown> = { ...(a.name && { name: a.name }), ...(a.around && { around: a.around }), ...(a.late && { late: a.late }), ...(a.lateBy && { lateBy: a.lateBy }), ...(a.order && { order: a.order }) }
+      for (const [n, [lo, hi]] of limits) {
+        const v = a[n as keyof RawAnimator] as Num | undefined
+        if (v !== undefined) out[n] = value((LENGTHS as readonly string[]).includes(n) ? map(v, (x) => (x / size) * 100) : v, lo, hi)
+      }
+      for (const n of ['color', 'line'] as const) {
+        const c = a[n]
+        if (c !== undefined) out[n] = typeof c === 'string' ? c : eased(grid(c)).map(({ v, ...k }) => ({ ...k, c: v }))
+      }
+      out.pick = a.pick.slice(0, 16).map((p) => {
+        const made: Record<string, unknown> = { ...p }
+        for (const [n, , lo, hi] of PICKS[p.is].fields) if (made[n] !== undefined) made[n] = value(made[n] as Num, lo, hi)
+        if (p.is === 'formula' && told(p.code, 500, 1, 8, 100, 4000) === undefined) this.say('left', 'Effects', a.name || 'Letter animator', 'its formula uses something that monoCut does not know')
+        return made
+      })
+      this.say('same', 'Effects', 'Letter animator')
+      return out as unknown as Animator
+    })
   }
 
   private async shapes(p: Piece, parts: Extract<Piece['what'], { kind: 'shape' }>['parts'], r: { start: number; end: number }, effects: Piece['effects'], own?: Mask[]): Promise<Layer[]> {
@@ -594,7 +622,7 @@ class Builder {
 
   /** Everything on the tracks above the main one, with its height in the pile. */
   private async pile(pieces: Piece[], shift = 0): Promise<Put[]> {
-    const out: Put[] = [], tracks = new Map<number, Piece[]>(), byId = new Map(pieces.map((p) => [p.id, p])), ids = new Map<string, string>()
+    const out: Put[] = [], tracks = new Map<number, Piece[]>(), byId = new Map(pieces.map((p) => [p.id, p])), ids = new Map<string, string>(), shapes: [Layer, string][] = []
     for (const p of pieces) tracks.set(p.track, [...(tracks.get(p.track) ?? []), p])
     for (const [track, list] of [...tracks].sort((a, b) => a[0] - b[0])) {
       list.sort((a, b) => a.start - b.start)
@@ -614,7 +642,12 @@ class Builder {
           for (const l of near.layers) grow(l, down(p.start + head.length - head.before) - down(p.start), this.assets)
         }
         let layers = await this.layersOf(q)
-        if (p.matte) layers = await this.matte(p, q, layers, byId)
+        if (p.matte) {
+          layers = await this.matte(p, q, layers, byId)
+          const up = byId.get(p.matte.by)?.parent
+          // The shape follows what its own item follows.
+          if (up && layers[0]?.look?.s?.matte && layers[1]) shapes.push([layers[1], up])
+        }
         for (const l of layers) if (!ids.has(p.id) || l.gen !== 'adjust') ids.set(p.id, ids.get(p.id) ?? l.id)
         const sub = near && head ? 5 - near.sub : 0
         if (head && layers.length) {
@@ -626,6 +659,10 @@ class Builder {
         layers.forEach((layer, i) => out.push({ layer, z: (track + shift) * 100 + sub * 10 + i }))
         last = { p: { ...p, end }, layers, sub }
       }
+    }
+    for (const [layer, id] of shapes) {
+      const up = ids.get(id)
+      if (up) layer.look = { ...layer.look, s: { ...layer.look?.s, parent: up } }
     }
     // Items that follow others name them by their new number.
     for (const p of pieces) {
@@ -881,6 +918,39 @@ class Builder {
   private step(name: string) {
     this.kit.report?.(Math.min(1, this.done++ / this.all), name)
   }
+  /** One item of a preset as a look. */
+  async preset(id: string): Promise<{ look: Look; rows: Row[]; kind: What['kind'] } | undefined> {
+    const line = this.f.lines.get(id), p = line?.pieces[0]
+    if (!line || !p) return
+    Object.assign(this, { W: line.width, H: line.height, frame: 1000 / line.fps })
+    if (p.loud) {
+      const look: Look = {}
+      this.sound(look, p)
+      return { look, kind: p.what.kind, rows: this.sorted() }
+    }
+    // An effect inside of a mask would need a copy of the item.
+    for (const e of p.effects) if (e.masks?.length) (delete e.masks), this.say('close', 'Effects', e.name, 'it works on the whole picture, not only inside of its mask')
+    const [layer] = await this.layersOf({ ...p, start: 0, end: line.length })
+    for (const note of [...(p.notes ?? []), ...this.f.notes]) this.say('close', 'Items', p.name, note)
+    return { look: layer?.look ?? {}, kind: p.what.kind, rows: this.sorted().filter((r) => r.kind !== 'Items' || r.how !== 'same') }
+  }
+  private sorted() {
+    const order = { left: 0, close: 1, same: 2 }
+    return [...this.rows.values()].sort((a, b) => order[a.how] - order[b.how] || a.kind.localeCompare(b.kind))
+  }
+  /** A timeline as one layer for a project that is open. What can be heard in it gets layers of its own. */
+  async scene(id: string, W: number, H: number): Promise<Scene> {
+    const line = this.f.lines.get(id)
+    if (!line) throw Error('This project has no such sequence.')
+    Object.assign(this, { W, H, frame: 1000 / line.fps })
+    const fit = { ...stand(line.width, line.height), x: W / 2, y: H / 2 }, layers = await this.layersOf({ id: 'scene', name: line.name, what: { kind: 'line', id }, track: 0, start: 0, end: line.length, from: 0, speed: 1, place: fit, fit: 'contain', blend: 'normal', effects: [], masks: [], gain: 1, pan: 0, loud: false, hidden: false })
+    const sounds = await this.sounds(this.heard(line)), own = [...this.rows.entries()].find(([, r]) => r.name === 'Sequence inside of a sequence')
+    // The layer itself is not worth a line in the list.
+    if (own && !--own[1].count) this.rows.delete(own[0])
+    for (const p of line.pieces) for (const note of p.notes ?? []) this.say('close', 'Items', p.name, note)
+    for (const note of this.f.notes) this.say('left', 'Other', note)
+    return { layers: [...layers, ...sounds], nests: this.nests, assets: this.assets, files: this.files, rows: this.sorted() }
+  }
   async run(id: string): Promise<Built> {
     const line = this.f.lines.get(id)
     if (!line) throw Error('This project has no such sequence.')
@@ -929,8 +999,7 @@ class Builder {
       },
     }
     if (line.marks.length > 500) this.say('close', 'Other', 'Markers', 'the first 500 of ' + line.marks.length)
-    const order = { left: 0, close: 1, same: 2 }
-    return { project, assets: this.files, rows: [...this.rows.values()].sort((a, b) => order[a.how] - order[b.how] || a.kind.localeCompare(b.kind)) }
+    return { project, assets: this.files, rows: this.sorted() }
   }
 }
 /** What sounds do in other programs and what comes near it here. */
@@ -1008,3 +1077,5 @@ export function drawn(l: Line, most: number): [number, number][] {
 }
 
 export const build = (f: Foreign, id: string, kit: Kit): Promise<Built> => new Builder(f, kit).run(id)
+export const sceneOf = (f: Foreign, id: string, kit: Kit, W: number, H: number) => new Builder(f, kit).scene(id, W, H)
+export const presetOf = (f: Foreign, id: string, kit: Kit) => new Builder(f, kit).preset(id)

@@ -29,19 +29,22 @@ function put(old: Value | undefined, v: number, t: number): Value {
   const time = Math.max(0, Math.round(t)), same = old.find((k) => k.t === time)
   return same ? old.map((k) => (k === same ? { ...k, v } : k)) : [...old, { t: time, v, e: 'smooth' as const }].sort((a, b) => a.t - b.t)
 }
-function number(way: number[], [name, label, lo, hi, def]: [string, string, number, number, number], what: string) {
-  const row = el('label', '', 'mini'), input = el('input'), key = el('button', '◆', 'key'), head = el('span'), own = () => stepAt(drawing(), way)?.[name] as Value | undefined
+type Field = [name: string, label: string, low: number, high: number, usual: number]
+const number = (way: number[], field: Field, what: string) => valueRow(field, what, () => stepAt(drawing(), way) as Record<string, unknown> | undefined, (fn, tag) => edit(way, fn as (s: Loose) => void, tag))
+/** A number with a button for keys. `at` finds what holds it, `edit` changes that. */
+export function valueRow([name, label, lo, hi, def]: Field, what: string, at: () => Record<string, unknown> | undefined, edit: (fn: (s: Record<string, unknown>) => void, tag?: string) => void) {
+  const row = el('label', '', 'mini'), input = el('input'), key = el('button', '◆', 'key'), head = el('span'), own = () => at()?.[name] as Value | undefined
   Object.assign(input, { type: 'number', step: 'any', min: lo, max: hi })
   input.setAttribute('aria-label', `${label} of ${what}`)
   input.onchange = () => {
     const v = input.valueAsNumber
-    if (Number.isFinite(v)) edit(way, (s) => (s[name] = put(own(), Math.max(lo, Math.min(hi, v)), target().time)), name)
+    if (Number.isFinite(v)) edit((s) => (s[name] = put(own(), Math.max(lo, Math.min(hi, v)), target().time)), name)
   }
   key.title = 'Add or remove a key here. With keys it moves over time.'
   key.setAttribute('aria-label', `Key for ${label} of ${what}`)
   key.onclick = (e) => {
     e.preventDefault()
-    edit(way, (s) => {
+    edit((s) => {
       const t = Math.max(0, Math.round(target().time)), old = own(), v = now(old, t, def)
       if (!Array.isArray(old)) return void (s[name] = [{ t, v, e: 'smooth' }])
       const rest = old.filter((k) => Math.abs(k.t - t) > 20)

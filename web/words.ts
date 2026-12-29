@@ -1,5 +1,6 @@
 // Text that is a layer: it lies between other pictures, follows a parent, and takes masks and effects.
 // It is drawn by the same code as captions and titles.
+import { reach } from './animator'
 import { layerEnd, type Layer } from './layers'
 import { PROPS, text, value, type Look } from './look'
 import type { TextCue } from './project'
@@ -14,7 +15,7 @@ function lettersOf(look: Look | undefined): Look {
   if (!out) {
     const keep = <T,>(all: Record<string, T> | undefined) => Object.fromEntries(Object.entries(all ?? {}).filter(([n]) => !PLACE.has(n)))
     const { enter: _a, leave: _b, loop: _c, ...s } = look.s ?? {}
-    bare.set(look, (out = { v: keep(look.v), k: keep(look.k), s }))
+    bare.set(look, (out = { v: keep(look.v), k: keep(look.k), s, ...(look.a && { a: look.a }) }))
   }
   return out
 }
@@ -32,7 +33,7 @@ export function wordsSize(t: Layer, at: number, W: number, H: number) {
   return { w, h }
 }
 /** Room around the letters for outlines, shadows and letters that fly in, in letter heights. */
-const room = (look: Look | undefined | null) => (text(look, 'anim') || text(look, 'animLoop') ? 3 : 0.4 + value(look, 'outlineW', 0) / 100 + (value(look, 'shadow', 0) + value(look, 'textGlow', 0)) / 60 + (text(look, 'boxed') ? value(look, 'boxPad', 0) / 100 : 0))
+const room = (look: Look | undefined | null) => Math.min(20, reach(look?.a)) + (text(look, 'anim') || text(look, 'animLoop') ? 3 : 0.4 + value(look, 'outlineW', 0) / 100 + (value(look, 'shadow', 0) + value(look, 'textGlow', 0)) / 60 + (text(look, 'boxed') ? value(look, 'boxPad', 0) / 100 : 0))
 /** Draw it `k` times as large as in a frame of W by H. `canvas` gives a clean one of the asked size. */
 export function drawWords(canvas: (w: number, h: number) => CanvasRenderingContext2D, t: Layer, at: number, ms: number, W: number, H: number, k: number) {
   const cue = cueOf(t, at),
@@ -41,7 +42,8 @@ export function drawWords(canvas: (w: number, h: number) => CanvasRenderingConte
     pad = Math.ceil(size * room(t.look)),
     ctx = canvas(Math.min(8192, w + pad * 2), Math.min(8192, h + pad * 2))
   // Letters are timed by the timeline, like titles, and keys by the clock of the layer.
-  drawText(ctx, { ...cue, look: ms === at + t.start ? cue.look : shifted(cue.look!, at - (ms - t.start)) }, ms, false, sheet)
+  const by = at - (ms - t.start)
+  drawText(ctx, { ...cue, look: by ? shifted(cue.look!, by) : cue.look }, ms, false, sheet, by)
   return { image: ctx.canvas, w: ctx.canvas.width, h: ctx.canvas.height, pad }
 }
 function shifted(look: Look, by: number): Look {

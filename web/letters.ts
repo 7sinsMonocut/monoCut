@@ -117,6 +117,8 @@ export interface Piece {
   word: number
   wordX: number
   wordW: number
+  /** Its number in the line when spaces count too. */
+  at: number
 }
 // Letters of these scripts join or change shape next to each other, so they stay together.
 const JOINED = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Mongolian}]/u,
@@ -127,30 +129,32 @@ export function pieces(line: string, width: number, measure: (s: string) => numb
   const list: Piece[] = [],
     back = LEFTWARD.test(line)
   // Both directions in one line would need a real layout engine: keep such a line whole.
-  if (back && /\p{Script=Latin}/u.test(line)) return [{ sign: line, x: 0, w: width, word: 0, wordX: 0, wordW: width }]
+  if (back && /\p{Script=Latin}/u.test(line)) return [{ sign: line, x: 0, w: width, word: 0, wordX: 0, wordW: width, at: 0 }]
   let before = '',
-    word = 0
+    word = 0,
+    gone = 0
   for (const part of line.split(/(\s+)/)) {
     if (part.trim()) {
       const from = measure(before),
         w = measure(before + part) - from,
         x = back ? width - from - w : from
-      if (back || JOINED.test(part)) list.push({ sign: part, x, w, word, wordX: x, wordW: w })
+      if (back || JOINED.test(part)) list.push({ sign: part, x, w, word, wordX: x, wordW: w, at: gone })
       else {
         // Measured with everything before it, so pairs like "AV" stay as close as in the whole word.
         let done = '',
           at = 0
-        for (const sign of split(part)) {
+        for (const [i, sign] of split(part).entries()) {
           done += sign
           const end = measure(done)
-          list.push({ sign, x: x + at, w: end - at, word, wordX: x, wordW: w })
+          list.push({ sign, x: x + at, w: end - at, word, wordX: x, wordW: w, at: gone + i })
           at = end
         }
       }
       word++
     }
     before += part
+    gone += split(part).length
   }
   return list
 }
-export const hasLetters = (look: Look | null | undefined) => !!(look?.s?.anim || look?.s?.animLeave || look?.s?.animLoop)
+export const hasLetters = (look: Look | null | undefined) => !!(look?.s?.anim || look?.s?.animLeave || look?.s?.animLoop || look?.a?.some((a) => !a.off))

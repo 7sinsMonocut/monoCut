@@ -1,5 +1,6 @@
 // The Animations tab and the Animation section: ready moves for every item, letters one by one for text, and moves made of keyframes.
 import { toast, emit } from './bus'
+import { letterMovers, letterPanel, moverShape } from './animators'
 import { button, el } from './controls'
 import { figure, finder, liveCard } from './gallery'
 import { pickOne, prop, section, style } from './inspector'
@@ -139,6 +140,7 @@ export function animations(root: HTMLElement) {
     ['Leave', 'At the end, also after trimming.', moves('leave')],
     ['Keep moving', 'All the time, on top of keyframes and the other two.', moves('loop')],
     ['Letters', 'For text: letters, words or lines one after another.', Object.entries(LETTERS).map(([id, l]) => liveCard(l.name, l.about, letterArt('anim', id), () => useText('anim', id)))],
+    ['Letter animators', 'For text: a change that runs through the letters. Every part can be set under Letter animators on the right.', letterMovers()],
     ['Living letters', 'For text: all the time.', Object.entries(SWINGS).map(([id, s]) => liveCard(s.name, s.about, letterArt('animLoop', id), () => useText('animLoop', id)))],
     ['With keyframes', 'Adds keyframes you can change one by one.', MOTIONS.map(([name, make]) => card(name, (ctx, w, h) => {
       ctx.strokeStyle = '#ffffff40'
@@ -165,12 +167,13 @@ export function animations(root: HTMLElement) {
     if (t.locked) return emit('error', 'This item is locked. Unlock it to edit.')
     t.change((look) => {
       for (const n of ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animLoop']) delete look.s?.[n]
+      delete look.a
     })
     toast('Animations removed')
   }))
 }
 /** The settings of all this on the right side. Which rows exist depends on `shape`, so choosing one rebuilds the panel. */
-export const animShape = (look: Look | null | undefined) => ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animLoop'].map((n) => +!!look?.s?.[n]).join('') + +!!LETTERS[look?.s?.anim ?? ''] + +!!LETTERS[look?.s?.animLeave ?? '']
+export const animShape = (look: Look | null | undefined) => ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animLoop'].map((n) => +!!look?.s?.[n]).join('') + +!!LETTERS[look?.s?.anim ?? ''] + +!!LETTERS[look?.s?.animLeave ?? ''] + moverShape(look)
 export function animPanel() {
   const t = target()
   if (!canMove(t)) return
@@ -186,6 +189,7 @@ export function animPanel() {
       style('Keep moving', 'animLoop', swingNames()), !!s.animLoop && prop('animLoopMs', 'One round', [200, 5000]), !!s.animLoop && prop('animLoopAmt', 'Loop power'),
       prop('reveal'),
     )
+  if (words) letterPanel()
   section(
     words ? 'Move the whole text' : 'Animation', ['enter', 'leave', 'loop', 'enterMs', 'leaveMs', 'moveAmt', 'loopMs', 'loopAmt'],
     style('Come in', 'enter', names(ENTER)), !!s.enter && prop('enterMs', 'In time', [0, 3000]),

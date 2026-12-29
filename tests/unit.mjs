@@ -527,3 +527,106 @@ console.log('Shared encoders')
   assert.ok(fine > 80, fine + ' of 400 damaged timelines can still be read')
   console.log('Timelines in four exchange formats')
 }
+{
+  // Letter animators: how much of a change every letter gets.
+  const { inside, told, animate, goodAnimators, tinted, stepped, reach, turnOf } = await load('./web/animator.ts'), near = (a, b, what, by = 0.001) => assert.ok(Math.abs(a - b) < by, `${what}: ${a} instead of ${b}`)
+  const row = (n) => [Array.from({ length: n }, (_, i) => ({ sign: i, mark: i, word: i >> 2, line: 0 })), { sign: n, mark: n, word: Math.ceil(n / 4), line: 1 }]
+  assert.deepEqual([0, 1, 2, 3].map((i) => inside('square', i, 1, 2.5)), [0, 1, 0.5, 0])
+  assert.deepEqual([0, 1, 2, 3].map((i) => inside('square', i, 1, 2.5, 0)), [0, 1, 1, 0], 'a hard edge')
+  assert.deepEqual([0, 1, 2, 3].map((i) => inside('up', i, 0, 4)), [0.125, 0.375, 0.625, 0.875])
+  for (const shape of ['triangle', 'round', 'smooth']) near(inside(shape, 0, 0, 4), inside(shape, 3, 0, 4), shape + ' is the same on both sides')
+  // Eight letters appear one after another.
+  const [spots, count] = row(8), typed = [{ pick: [{ is: 'range', from: [{ t: 0, v: 0 }, { t: 800, v: 100 }] }], alpha: 0 }]
+  assert.deepEqual(animate(typed, spots, count, 400, 2000).map((b) => b.alpha), [1, 1, 1, 1, 0, 0, 0, 0])
+  assert.deepEqual(animate([{ pick: [{ is: 'range', by: 'word', to: 50 }], y: 200 }], spots, count, 0, 2000).map((b) => b.y), [2, 2, 2, 2, 0, 0, 0, 0], 'by words')
+  const odd = animate([{ pick: [{ is: 'chance', seed: 3 }], x: 100 }], spots, count, 700, 2000).map((b) => b.x)
+  assert.ok(new Set(odd).size === 8 && odd.every((v) => Math.abs(v) <= 1), 'every letter its own way')
+  assert.deepEqual(odd, animate([{ pick: [{ is: 'chance', seed: 3 }], x: 100 }], spots, count, 700, 2000).map((b) => b.x), 'and the same again')
+  // The same keys for every letter, 100 ms after the one before it.
+  const later = (order) => animate([{ pick: [], late: 100, order, x: [{ t: 0, v: 0, e: 'hold' }, { t: 100, v: 100 }] }], spots, count, 350, 2000).map((b) => b.x)
+  assert.deepEqual([later(), later('back')], [[1, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 1, 1]])
+  assert.deepEqual([[0, 1, 2, 3, 4].map((i) => turnOf(i, 5, 'middle')), [0, 1, 2, 3].map((i) => turnOf(i, 4, 'edges')), [0, 1, 2, 3].map((i) => turnOf(i, 4, 'mixed')).sort()], [[2, 1, 0, 1, 2], [0, 1, 1, 0], [0, 1, 2, 3]])
+  assert.deepEqual(told('textIndex / textTotal * 100', 0, 1, 4, 0, 1000), [50])
+  assert.equal(told('fetch("x")', 0, 0, 4, 0, 1000), undefined, 'a formula knows only its own words')
+  assert.equal(told('while(true){}', 0, 0, 4, 0, 1000), undefined, 'a formula that never ends is stopped')
+  assert.deepEqual([stepped('z', 1), stepped('A', -1), stepped('9', 2), stepped('!', 5)], ['a', 'Z', '1', '!'])
+  assert.equal(tinted('#000000', [['#ffffff', 0.5]]), '#808080')
+  assert.ok(reach([{ pick: [], x: 300 }]) >= 3)
+  assert.ok(goodAnimators(typed) && goodAnimators([]) && goodAnimators([{ pick: [], late: 60, order: 'middle', lateBy: 'word' }]))
+  for (const bad of [{}, [null], [{ pick: [{ is: 'toString' }] }], [{ pick: [{ is: 'formula' }] }], [{ pick: [], x: NaN }], [{ pick: [], late: [] }], [{ pick: [], order: 'first' }], [{ pick: [], color: 'url(x)' }], [{ pick: [], x: [{ t: 5, v: 1 }, { t: 5, v: 2 }] }]]) assert.ok(!goodAnimators(bad), JSON.stringify(bad))
+  console.log('Letter animators')
+
+  // Presets of other editors, whole and damaged.
+  const { animationPreset, premierePresets } = await import('./made.mjs'), { readRecipes } = await load('./web/nle/recipes.ts')
+  const files = {
+    'a.prfpset': Buffer.from(premierePresets([{ name: 'In', type: 2, seconds: 1, parts: [{ match: 'AE.ADBE Opacity', p: { 1: [[0, 0], [1, 100]] } }] }, { name: 'Other', parts: [{ match: 'AE.ADBE Invert', p: {} }] }])),
+    'a.ffx': animationPreset([[['ADBE Text Properties', 'ADBE Text Animators', 'ADBE Text Animator'], [
+      ['ADBE Text Selectors', [['ADBE Text Selector', [['ADBE Text Percent Start', { keys: [[1, 0], [2, 100]] }]]]]],
+      ['ADBE Text Animator Properties', [['ADBE Text Opacity', 0]]],
+    ]]]),
+  }
+  const both = readRecipes(files['a.prfpset'], 'a.prfpset')
+  assert.deepEqual(both.order.map((id) => both.lines.get(id).name), ['In', 'Other'])
+  assert.equal(both.lines.get(both.order[0]).fit, 'end')
+  const moved = readRecipes(files['a.ffx'], 'a.ffx'), letters = moved.lines.get(moved.order[0]).pieces[0].letters
+  assert.equal(letters.length, 1)
+  let seed = 5, fine = 0
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let n = 0; n < 300; n++) {
+    const name = Object.keys(files)[n % 2], c = Buffer.from(files[name])
+    for (let k = 0; k < 3; k++) c[Math.floor(random() * c.length)] = Math.floor(random() * 256)
+    try {
+      const f = readRecipes(random() < 0.2 ? c.subarray(0, Math.floor(random() * c.length)) : c, name)
+      for (const l of f.lines.values()) for (const p of l.pieces) assert.ok(Number.isFinite(p.start) && Number.isFinite(p.end), name + ' has a broken item')
+      fine++
+    } catch (e) {
+      assert.ok(e instanceof Error && !(e instanceof TypeError) && !(e instanceof RangeError) && e.code !== 'ERR_ASSERTION', `${name}: ${e.stack}`)
+    }
+  }
+  assert.ok(fine > 60, fine + ' of 300 damaged presets can still be read')
+  console.log('Presets of other editors')
+}
+{
+  // Templates: what a macro of Fusion does to a clip, and what it draws itself.
+  const { TITLE, EFFECT, JOINS, gradeStill } = await import('./made.mjs'), { readSetting, readTemplates } = await load('./web/nle/templates.ts')
+  const [title, ...more] = readSetting(TITLE, 'Bar'), [bar, words] = title.f.lines.get('own').pieces
+  assert.deepEqual([title.as, more.length, bar.what.kind, bar.what.color, bar.masks.length, words.what.words.text, words.what.words.color], ['scene', 0, 'solid', '#2040bf', 1, 'HHHHHHHH', '#00ff00'])
+  assert.equal(words.letters[0].late, 200)
+  const [small] = readSetting(EFFECT, 'Half')
+  assert.deepEqual([small.as, small.f.lines.get('own').pieces[0].place.sx], ['preset', 50])
+  const [joins] = readSetting(JOINS, 'Mix')
+  assert.ok(!joins.f.order.length && /two clips/.test(joins.f.notes[0]))
+  const [still] = await readTemplates(new File([gradeStill('1.4', { '860000a7': 0.5 })], 'Warm.drx'))
+  assert.deepEqual([still.name, still.as, still.f.lines.get('own').pieces[0].effects.length > 0], ['Warm', 'preset', true])
+  await assert.rejects(readTemplates(new File(['nothing'], 'x.drfx')), /not a pack/)
+  await assert.rejects(readTemplates(new File(['nothing'], 'x.mogrt')))
+  let seed = 3, fine = 0
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let n = 0; n < 300; n++) {
+    const c = [...[TITLE, EFFECT, JOINS][n % 3]]
+    for (let k = 0; k < 3; k++) c.splice(Math.floor(random() * c.length), Math.floor(random() * 14), ...(random() < 0.5 ? ['9'] : []))
+    try {
+      for (const x of readSetting(c.join(''), 'x')) for (const l of x.f.lines.values()) for (const p of l.pieces) assert.ok(Number.isFinite(p.start) && p.end > p.start)
+      fine++
+    } catch (e) {
+      assert.ok(e instanceof Error && !(e instanceof TypeError) && !(e instanceof RangeError) && e.code !== 'ERR_ASSERTION', e.stack)
+    }
+  }
+  assert.ok(fine > 60, fine + ' of 300 damaged templates can still be read')
+  // What gives another layer its shape goes where its own parent goes.
+  const { afterEffects } = await import('./made.mjs'), { readAfterEffects } = await load('./web/nle/aep.ts'), { sceneOf } = await load('./web/nle/build.ts')
+  const f = readAfterEffects(afterEffects([
+    { id: 1, solid: 'White', color: '#ffffff', w: 100, h: 100 },
+    { id: 9, comp: 'Part', w: 640, h: 360, fps: 25, seconds: 3, layers: [
+      { id: 1, name: 'Window', source: 1, out: 3, parent: 3, props: [] },
+      { id: 2, name: 'Seen', source: 1, out: 3, matte: 1, by: 1, props: [] },
+      { id: 3, name: 'Holder', source: 1, out: 3, props: [] },
+    ] },
+  ]), 'a.aep')
+  const kit = { found: () => undefined, card: async (n) => new File(['c'], n), letters: () => ({ w: 1, h: 1, size: 1, advance: 1, base: 1 }), face: async () => false }
+  const made = await sceneOf(f, f.order[0], kit, 1920, 1080), [nest] = Object.values(made.nests), one = (n) => nest.tracks.find((x) => x.name === n)
+  assert.equal(made.layers.length, 1)
+  assert.equal(one('Seen').look.s.matte, 'alpha')
+  assert.equal(one('Window').look.s.parent, one('Holder').id)
+  console.log('Templates of other editors')
+}

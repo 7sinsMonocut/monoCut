@@ -74,17 +74,22 @@ function row(name: string, low: number, high: number) {
   Object.assign(slide, log ? { type: 'range', min: 0, max: 1000, step: 1 } : { type: 'range', min: low, max: high, step: p.step })
   slide.setAttribute('aria-label', p.label)
   const read = () => (log ? Math.round((low * (high / low) ** (slide.valueAsNumber / 1000)) / 10) * 10 : slide.valueAsNumber)
-  let wait = 0
+  let wait = 0, next: number | undefined
   slide.oninput = () => {
-    say(read())
+    const v = (next = read())
+    say(v)
     // Making the sound takes a moment, so it follows when the hand rests.
     clearTimeout(wait)
     const id = target().id
-    wait = window.setTimeout(() => target().id === id && change((look) => ((look.v ??= {})[name] = read()), 'sfx' + name), 180)
+    wait = window.setTimeout(() => {
+      next = undefined
+      if (target().id === id) change((look) => ((look.v ??= {})[name] = v), 'sfx' + name)
+    }, 180)
   }
   l.append(el('span', p.label.replace(' of the sound', '')), slide, show)
   sync(() => {
-    if (document.activeElement === slide) return
+    // What was just chosen is not in the project yet and must not jump back.
+    if (document.activeElement === slide || next !== undefined) return
     const v = now()
     slide.value = String(log ? (Math.log(v / low) / Math.log(high / low)) * 1000 : v)
     say(v)
