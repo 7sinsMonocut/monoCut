@@ -28,7 +28,7 @@ AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
 # Which kind of extension a job uses.
-KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "revoice": "revoice", "song": "song", "speak": "voice", "upscale": "upscale"}
+KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "revoice": "revoice", "revoice-learn": "revoice", "song": "song", "speak": "voice", "upscale": "upscale"}
 
 
 def content_length(headers, maximum):
@@ -235,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             "speak", "voices-state", "voices-setup", "voices-add", "voices-remove",
             "song", "song-state", "song-setup",
             "extensions-state", "extensions-install", "extensions-remove", "stems", "cutout", "image", "smooth", "avatar",
-            "revoice", "revoice-state", "revoice-add", "revoice-remove",
+            "revoice", "revoice-state", "revoice-add", "revoice-learn", "revoice-remove",
         }:
             raise ValueError("Unknown job or file over 512 MiB.")
         header = self.rfile.readline(min(size, 65536))
@@ -259,8 +259,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if task in KINDS:
                 entry["warning"] = warning(KINDS[task])
-            # Large models can take hours on a slow connection.
-            if watch(process, 6 * 3600 if lock is FETCH else 3600):
+            # Large models can take hours on a slow connection, and so does learning on a slow card.
+            if watch(process, 6 * 3600 if lock is FETCH or task == "revoice-learn" else 3600):
                 error = folder / "error"
                 raise ValueError(error.read_text(encoding="utf8") if error.exists() else "Job stopped.")
         finally:

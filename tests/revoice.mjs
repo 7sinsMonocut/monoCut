@@ -13,7 +13,7 @@ await put('ai/env/packages', known.packages)
 await put('ai/roformer/' + known.commit, '')
 await put('weights.bin', '')
 await put('ai/env/bin/python', `#!/usr/bin/env python3
-import json, os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys, time
 def ff(*a): subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *a], check=True)
 if os.path.exists('revoice.json'):
     o = json.load(open('revoice.json'))
@@ -21,6 +21,12 @@ if os.path.exists('revoice.json'):
     if o['do'] == 'keep':
         if open(o['file'], 'rb').read() != b'a voice': sys.exit('This is not a voice file.')
         shutil.copy(o['file'], 'voice.safetensors')
+    elif o['do'] == 'learn':
+        # Stopping early keeps what is there.
+        os.makedirs(o['place'], exist_ok=True)
+        open(o['place'] + '/voice.safetensors', 'w').write('learned')
+        json.dump({'high': 150}, open(o['place'] + '/about.json', 'w'))
+        if o['rounds'] > 1000: time.sleep(60)
     else:
         # A high tone as loud as what was there, silent until the changed part begins.
         ff('-f', 'lavfi', '-i', 'sine=3000:r=48000:d=%s' % subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', o['sound']], text=True).strip(), '-af', 'adelay=%d' % (o['start'] * 1000), '-sample_fmt', 's16', 'voice.flac')
@@ -54,7 +60,7 @@ try {
     await open()
     await page.locator('.toast', { hasText: 'Install the model for changing voices first' }).waitFor()
 
-    await own('singer', 'revoice', 'rvc', ['ear.bin', 'pitch.bin', 'studio.bin'], { ear: 'ear.bin', pitch: 'pitch.bin', weights: 'studio.bin', voices: [{ name: 'Low one', who: 4, high: 110 }, { name: 'High one', who: 9, high: 205 }] })
+    await own('singer', 'revoice', 'rvc', ['ear.bin', 'pitch.bin', 'studio.bin', 'judge.bin'], { ear: 'ear.bin', pitch: 'pitch.bin', weights: 'studio.bin', judge: 'judge.bin', voices: [{ name: 'Low one', who: 4, high: 110 }, { name: 'High one', who: 9, high: 205 }] })
     await page.reload()
     await begin()
     await open()
@@ -71,7 +77,7 @@ try {
     const wrong = join(dir, 'wrong.pth'), right = join(dir, 'My_Singer.pth')
     await writeFile(wrong, 'something else')
     await writeFile(right, 'a voice')
-    await box.getByRole('button', { name: 'Add a voice…' }).click()
+    await box.getByRole('button', { name: 'Add a voice file…' }).click()
     await t.pick(() => box.getByRole('button', { name: 'Choose a voice file' }).click(), wrong)
     const save = box.getByRole('button', { name: 'Save the voice' })
     await save.click()
@@ -119,9 +125,31 @@ try {
     await box.getByRole('button', { name: 'Remove this voice' }).click()
     await box.getByRole('button', { name: 'Remove this voice' }).waitFor({ state: 'detached' })
     await assert.rejects(access(join(base, 'voices', 'My Singer')))
+
+    // A voice is learned from the selected recording. Stopping early keeps it.
+    for (const [name, practice] of [['Me', '300'], ['Me later', '1750']]) {
+      await box.getByRole('button', { name: 'Learn a voice…' }).click()
+      await box.getByText('talk.wav', { exact: true }).waitFor()
+      await box.getByLabel('Name of the voice').fill(name)
+      await box.getByLabel('Practice').selectOption(practice)
+      const start = box.getByRole('button', { name: 'Learn this voice' })
+      await start.click()
+      await box.getByText('Confirm that this is your voice').waitFor()
+      await box.getByLabel(/This is my voice/).check()
+      await start.click()
+      if (practice === '1750') {
+        await page.waitForFunction(() => document.querySelector('dialog.small[open]'))
+        for (;;) if (await access(join(base, 'voices', name, 'about.json')).then(() => true, () => false)) break
+        await page.locator('dialog.small').getByRole('button', { name: 'Cancel' }).click()
+      }
+      await box.getByRole('button', { name: 'Remove this voice' }).waitFor({ timeout: 20000 })
+      assert.equal(await box.getByLabel('New voice').inputValue(), name)
+      last = (await asked()).at(-1)
+      assert.deepEqual([last.do, last.rounds], ['learn', Number(practice)])
+    }
     assert.equal(await page.getByText('could not be autosaved').count(), 0)
   }, { start: false, network: true, expected: /status of 400/ })
-  console.log('Missing model, a try, own voice files, permission, pitch, place and trim, music, removing')
+  console.log('Missing model, a try, own voice files, permission, pitch, place and trim, music, removing, learning')
 } finally {
   server.kill()
   await rm(home, { recursive: true, force: true })

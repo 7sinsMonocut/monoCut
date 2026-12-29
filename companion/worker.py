@@ -148,7 +148,7 @@ def work(task, opts):
         import revoice
         if task == "revoice-state":
             return revoice.state()
-        return {"revoice": revoice.job, "revoice-add": revoice.add, "revoice-remove": revoice.remove}[task](opts)
+        return {"revoice": revoice.job, "revoice-add": revoice.add, "revoice-learn": revoice.learn, "revoice-remove": revoice.remove}[task](opts)
     if task == "avatar":
         import character
         return character.job(opts)

@@ -99,6 +99,29 @@ def add(options):
     return state()
 
 
+def learn(options):
+    """Learn the voice in `input`, a recording of some minutes. What was learned is kept now and then, so stopping early loses little."""
+    import extensions
+    place = folder(options.get("name"))
+    if options.get("allowed") is not True:
+        raise ValueError("Confirm that this is your voice or that its owner agreed.")
+    entry, rounds = chosen(), int(options.get("rounds") or 750)
+    if not 1 <= rounds <= 10000:
+        raise ValueError("Choose how long to practice.")
+    done = subprocess.run(
+        ["ffmpeg", "-y", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+         "-format_whitelist", "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac",
+         "-i", "input", "-t", "3600", "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_f32le", "lesson.wav"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if done.returncode:
+        raise ValueError("This sound could not be read: " + done.stderr.decode(errors="replace")[-300:])
+    of = entry["options"]
+    ask({"do": "learn", "sound": "lesson.wav", "ear": str(extensions.file(entry, of["ear"]).parent), "pitch": str(extensions.file(entry, of["pitch"])),
+         "weights": str(extensions.file(entry, of["weights"])), "judge": str(extensions.file(entry, of["judge"])), "voices": of["voices"], "rounds": rounds, "place": str(place)},
+        "This voice could not be learned")
+    return state()
+
+
 def remove(options):
     place = folder(options.get("name"))
     if place.is_dir():
@@ -254,6 +277,29 @@ def change(want):
     Path("about.json").write_text(json.dumps({"key": round(key, 1), "usual": round(usual)}), encoding="utf8")
 
 
+def practice(want):
+    import soundfile
+    import torch
+
+    import learn as school
+    import voicenet
+    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else ""
+    if not device:
+        raise ValueError("learning needs a graphics card with 6 GB or more")
+    place = Path(want["place"])
+
+    def keep(state, usual):
+        # The old voice stays until the new one is complete.
+        place.mkdir(parents=True, exist_ok=True)
+        voicenet.keep(state, "v2", school.RATE, place / "new.safetensors")
+        (place / "new.safetensors").replace(place / "voice.safetensors")
+        (place / "about.json").write_text(json.dumps({"high": round(usual)}), encoding="utf8")
+    tell("Listening to the recording", 0)
+    sound = torch.from_numpy(soundfile.read(want["sound"], dtype="float32")[0])
+    state, usual, _ = school.learn(sound, want, device, keep)
+    keep(state, usual)
+
+
 def run():
     want = json.loads(Path("revoice.json").read_text(encoding="utf8"))
     if want["do"] == "keep":
@@ -261,6 +307,8 @@ def run():
         state, version, rate = voicenet.opened(want["file"])
         voicenet.Voice(state, version, rate)
         voicenet.keep(state, version, rate, "voice.safetensors")
+    elif want["do"] == "learn":
+        practice(want)
     else:
         change(want)
 

@@ -7,7 +7,7 @@
  "by": "RVC-Project, ContentVec and RMVPE authors",
  "license": "MIT",
  "link": "https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI",
- "about": "Says or sings a recording again in another voice, with the same timing and melody. Comes with eight studio voices, and takes RVC voice files (.pth) you may use.",
+ "about": "Says or sings a recording again in another voice, with the same timing and melody. Comes with eight studio voices, learns your own from some minutes of recording, and takes RVC voice files (.pth) you may use.",
  "rank": 70,
  "needs": {
   "graphics": 3,
@@ -59,7 +59,8 @@
     "who": 31,
     "high": 200
    }
-  ]
+  ],
+  "judge": "judge.pth"
  },
  "files": [
   {
@@ -85,6 +86,12 @@
    "url": "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/e6d0c1a17da07c33557852f9dfa2bd44cc75737d/pretrained_v2/f0G48k.pth",
    "sha256": "b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4",
    "size": 72.0
+  },
+  {
+   "to": "judge.pth",
+   "url": "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/e6d0c1a17da07c33557852f9dfa2bd44cc75737d/pretrained_v2/f0D48k.pth",
+   "sha256": "2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748",
+   "size": 136.3
   }
  ]
 }

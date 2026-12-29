@@ -304,7 +304,8 @@ The strips of the mixer have the same section. There the noise is guessed while 
 - Select a clip or a sound, choose a voice and press **Listen to 8 seconds**. When you like it, press **Change the voice**. The new voice gets its own track in the same place, and the original is muted.
 - **Move the pitch to where this voice is at home** makes a low voice high or a high voice low when the new voice needs it. **Higher or lower** changes it further, in half tones.
 - For a song, turn on **There is music with the voice**. Voice and instruments are taken apart, the voice is changed, and the music comes back under it. The song stays in its key.
-- Eight studio voices come with it. **Add a voice…** takes RVC voices from elsewhere, as `.pth` or `.zip`. Only the numbers in the file are kept; a file that holds anything else is refused. Use only voices whose owner agreed.
+- **Learn a voice…** makes a voice from a recording, for example your own: 3 to 20 minutes of one person talking, without music, echo or noise. **Good** practice takes about 9 minutes on a middle-class graphics card with 6 GB or more. If you cancel after a while, what was learned so far is kept. The voice stays on your computer.
+- Eight studio voices come with it. **Add a voice file…** takes RVC voices from elsewhere, as `.pth` or `.zip`. Only the numbers in the file are kept; a file that holds anything else is refused. Use only voices whose owner agreed.
 - One part can be up to 20 minutes long. It also works without a graphics card, but slower.
 
 ### Mixer

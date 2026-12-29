@@ -22,6 +22,8 @@ interface Voice {
 const ask = async (task: string, options: object = {}, signal = new AbortController().signal, bytes?: Blob, j?: Job) =>
   (JSON.parse(await (await local(task, options, signal, bytes, j && ((d, t) => j.report(d, t)))).text()) as { voices: Voice[] }).voices
 const HEIGHTS: [string, string][] = [['', 'I do not know'], ['110', 'Low, like most men'], ['155', 'In the middle'], ['210', 'High, like most women'], ['280', 'Very high, like a child']]
+/** Rounds of practice. The times are for a graphics card of the middle class. */
+const PRACTICE: [string, string][] = [['300', 'Short: about 4 minutes'], ['750', 'Good: about 9 minutes'], ['1750', 'Long: about 20 minutes']]
 const state = { voice: '', fit: true, key: 0, music: false }
 let heard: HTMLAudioElement | undefined
 
@@ -61,14 +63,14 @@ extra.revoice = async (_, files) => {
       problem.textContent = ''
       fn().catch((e) => (problem.textContent = e?.message ?? String(e)))
     }
-    const draw = (adding = false) => {
+    const draw = (adding: '' | 'file' | 'learn' = '') => {
       if (!list.some((v) => v.id === state.voice)) state.voice = list[0]?.id ?? ''
       const now = list.find((v) => v.id === state.voice)
       problem.textContent = ''
       body.replaceChildren(el('p', `The voice in “${file.name}” becomes another one. Words, timing, feeling and melody stay. The original is muted and stays in the project.`))
-      if (adding) return body.append(form(), problem)
+      if (adding) return body.append(adding === 'file' ? form() : lesson(), problem)
       const line = el('div', '', 'line')
-      line.append(button('Add a voice…', () => draw(true)))
+      line.append(button('Learn a voice…', () => draw('learn')), button('Add a voice file…', () => draw('file')))
       if (now?.own)
         line.append(button('Remove this voice', act(async () => {
           if (confirm(`Remove the voice “${now.name}” from this computer?`)) (list = await ask('revoice-remove', { name: now.id })), draw()
@@ -137,6 +139,44 @@ extra.revoice = async (_, files) => {
         pick, field('Name of the voice', name),
         select('How high is this voice?', high, HEIGHTS, (v) => (high = v)),
         check('This is my voice, or its owner agreed to this use', false, (v) => (allowed = v)), end,
+      )
+      return box
+    }
+    const lesson = () => {
+      const box = el('div'),
+        name = el('input'),
+        chosen = el('span', ''),
+        pick = el('div', '', 'line'),
+        end = el('div', '', 'line')
+      let from = file,
+        rounds = 750,
+        allowed = false
+      const show = () => (chosen.textContent = from.name)
+      name.maxLength = 40
+      name.placeholder = 'My voice'
+      pick.append(picker('Another recording', 'audio/*,video/*', ([f]) => ((from = f ?? from), show())), chosen)
+      show()
+      end.append(
+        button('Learn this voice', act(async () => {
+          if (!allowed) throw Error('Confirm that this is your voice, or that its owner agreed.')
+          const title = name.value.trim() || 'My voice'
+          if (list.some((v) => v.own && v.name === title) && !confirm(`Replace the voice “${title}”?`)) return
+          await job('Learning the voice…', (j) => {
+            j.report(NaN, 'This runs on your computer. If you cancel after a while, what was learned so far is kept.')
+            return ask('revoice-learn', { name: title, rounds, allowed }, j.signal, from, j)
+          })
+          // Also after stopping early there can be a voice.
+          list = await ask('revoice-state')
+          if (list.some((v) => v.id === title)) state.voice = title
+          draw()
+        }), true),
+        button('Back', () => draw()),
+      )
+      box.append(
+        el('p', 'monoCut practices until it can speak like the recording. Use 3 to 20 minutes of one person talking or singing, without music, echo or noise. The more different it is, the better.'),
+        pick, field('Name of the voice', name),
+        select('Practice', String(rounds), PRACTICE, (v) => (rounds = Number(v))),
+        check('This is my voice, or its owner agreed to this copy', false, (v) => (allowed = v)), end,
       )
       return box
     }
