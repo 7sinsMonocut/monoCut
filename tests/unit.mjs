@@ -513,6 +513,27 @@ console.log('Shared encoders')
   console.log('Noise, clicks and hum')
 }
 {
+  // Scene music: where scenes start, what they feel like, and how the pieces lie under a voice.
+  const { arrange, findScenes, lengths, moodOf, readScenes } = await load('./web/moods.ts')
+  assert.deepEqual([moodOf('He swings his sword and the dragon strikes back'), moodOf('She cries, all alone, her tears fall'), moodOf('Um.', 'love')], ['battle', 'sad', 'love'])
+  const said = Array.from({ length: 30 }, (_, i) => ({ start: i * 4000, end: i * 4000 + 3600, text: i % 2 ? 'and then he fights.' : 'He looks around' }))
+  const found = findScenes(said, [], 120000)
+  assert.ok(found.length >= 2 && found.length <= 4 && found[0].at === 0 && found.every((s) => s.at % 8000 === 0), 'whole sentences: ' + found.map((s) => s.at))
+  assert.deepEqual(findScenes(said, [30000, 60000], 120000).map((s) => s.at), [0, 30000, 60000])
+  assert.deepEqual(readScenes('x {"scenes":[{"at":41,"mood":"sad","join":"cut"},{"at":0,"mood":"nonsense","level":99}]} y', said, 120000).map((s) => [s.at, s.mood, s.join, s.level]), [[0, 'calm', 'blend', 6], [40000, 'sad', 'cut', 0]])
+  assert.throws(() => readScenes('no idea', said, 120000), /No scenes/)
+  const scenes = [0, 30000, 60000].map((at, i) => ({ at, name: '', mood: 'calm', style: '', tempo: 90, join: ['soft', 'cut', 'blend'][i], level: 0 })), talk = [[500, 28000], [30000, 58000], [60000, 88000]]
+  const [a, b, c] = arrange(scenes, talk, 90000, scenes.map((_, i) => ({ duration: 60000, loud: -15, lead: i === 1 ? 2000 : 0 })), -30, 5), end = (p) => p.start + p.to - p.from
+  assert.ok(end(a) <= 29200 && b.start === 30000 && b.from === 2000, 'silence before the cut, and no silence at its start')
+  assert.ok(c.start < 58000 && end(b) > 60000, 'the last two overlap')
+  assert.equal(end(c), 90000)
+  const loud = (p, ms) => { const k = p.look.k.volume, t = ms - p.start + p.from, n = k.findIndex((x) => x.t >= t); return n < 0 ? k.at(-1).v : k[n].v }
+  assert.ok(Math.abs(loud(b, 45000) - 17.78) < 0.1 && loud(b, 59000) > 30, 'comes up when nobody speaks')
+  for (const p of [a, b, c]) assert.ok(p.look.k.volume.every((k, i, l) => !i || k.t > l[i - 1].t), 'keys in order')
+  assert.deepEqual(lengths(scenes, 90000), [34, 34, 34])
+  console.log('Music for every scene')
+}
+{
   // One cut, passed on in four ways.
   const T = await import('./swap.mjs'), { readExchange } = await load('./web/nle/exchanged.ts'), near = (a, b, what, by = 0.5) => assert.ok(Math.abs(a - b) < by, `${what}: ${a} instead of ${b}`)
   const read = (kind, code = 3600) => {

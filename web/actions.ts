@@ -243,17 +243,16 @@ async function silenceDialog(c: Context, files: Map<string, File>) {
   })
 }
 /** Lower the selected music wherever someone is speaking. */
-async function duck(c: Context, files: Map<string, File>) {
-  const music = soundLayer()
-  if (!music) throw Error('Add music to an audio track first.')
+/** Where somebody speaks, in timeline time. Listens to everything with sound that `skip` does not leave out. */
+export async function speechSpans(files: Map<string, File>, skip: (t: Layer) => boolean) {
   const seq = sequence()
   const speech: { file: File; from: number; to: number; at: number; speed: number; look?: Look | null }[] = []
   for (const clip of seq.clips) if (clip.kind === 'video' && !clip.muted && files.has(clip.url)) speech.push({ file: files.get(clip.url)!, from: clip.from, to: clip.to, at: clip.at, speed: clip.speed, look: clip.look })
   for (const t of layers.tracks) {
     const item = layers.library.get(t.assetId)
-    if (t !== music && !t.muted && !t.panel && item?.kind === 'audio') speech.push({ file: item.file, from: t.from, to: t.to, at: t.start, speed: t.speed ?? 1, look: t.look })
+    if (!skip(t) && !t.muted && !t.look?.s?.sfx && !t.panel && item?.kind === 'audio') speech.push({ file: item.file, from: t.from, to: t.to, at: t.start, speed: t.speed ?? 1, look: t.look })
   }
-  const spans = await job('Finding speech…', async (j) => {
+  return job('Finding speech…', async (j) => {
     const out: [number, number][] = []
     for (const [i, s] of speech.entries()) {
       j.report(i / speech.length)
@@ -274,6 +273,11 @@ async function duck(c: Context, files: Map<string, File>) {
     }
     return out.sort((a, b) => a[0] - b[0])
   })
+}
+async function duck(c: Context, files: Map<string, File>) {
+  const music = soundLayer()
+  if (!music) throw Error('Add music to an audio track first.')
+  const spans = await speechSpans(files, (t) => t === music)
   if (!spans) return
   if (!spans.length) return toast('No speech found to duck under')
   const joined: [number, number][] = []

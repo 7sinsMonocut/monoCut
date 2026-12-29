@@ -640,6 +640,16 @@ progress::-moz-progress-bar { background:var(--hot) }
 .sheet label.tall { display:block }
 .sheet label.tall span { display:block; margin-bottom:5px }
 .recap label select { width:min(330px,62%) }
+.scenes { display:grid; gap:1px; max-height:46vh; overflow:auto; margin-block:0 12px; border:1px solid var(--line); border-radius:8px }
+.scene { display:grid; grid-template-columns:minmax(0,1fr) 170px 150px 82px 32px; gap:6px 8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line) }
+.scene:last-child { border-bottom:0 }
+.scene-name { display:flex; gap:10px; min-width:0; font-size:13px }
+.scene-name b { font-variant-numeric:tabular-nums }
+.scene-name span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted) }
+.scene select, .scene input { width:100%; min-width:0; font-size:12.5px }
+.scene > input { grid-column:1 / -1 }
+.scene > button { padding:4px }
+@media (max-width:700px) { .scene { grid-template-columns:1fr 1fr 82px 32px } .scene-name { grid-column:1 / -1 } }
 .sheet .slide input[type=range] { width:auto; flex:1; max-width:260px }
 .sheet label output { min-width:42px; text-align:right }
 .take { padding:12px; border-radius:10px; background:var(--raised) }

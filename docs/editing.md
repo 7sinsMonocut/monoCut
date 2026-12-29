@@ -247,6 +247,12 @@ Every clip and sound layer has volume, pan, fades, EQ, compressor, gate, echo, r
 
 **Equalizer** draws the curve over the frequencies you hear. Drag a dot for frequency and strength, turn the wheel over it for the width, and double-click it to reset it. **Dynamics** has a compressor with threshold, ratio, attack, release, soft knee and makeup gain, a gate and a de-esser. **Ready-made** sets all of this at once, for example for a clear voice, a telephone or music that leaves room for a voice.
 
+### Music for every scene
+
+**Music for every scene** in the Audio library divides your video into scenes and lays fitting music under each one. A scene starts at every marker. Without markers, the captions are read: a new scene begins at a long pause or at a sentence after about 40 seconds, and its words suggest a mood. **Copy a prompt for your AI** gives the whole story with its times to an AI of your choice, which usually judges feelings better. Paste its answer back.
+
+For each scene you choose the mood or one of your own songs, what the music should sound like, how loud it is against the others, and how it begins: it flows out of the scene before, starts hard after a moment of silence, or comes in very softly. New music is written by the [song model](../companion/README.md) on your own computer, in about half a minute for each scene. Everything is placed as normal sounds on two tracks, which play into a **Music** bus that leaves room for a voice. Where nobody speaks, the music comes up by itself. Run it again and it replaces its own music.
+
 ### Clean up a recording
 
 **Clean up a voice** in the Audio library, or **Clean voice** in the panel of a clip or recording, listens to the recording and sets everything at once: noise and hum go, clicks are mended when there are any, and every sentence gets about the same volume. The **Clean up** section shows what was set, and every value can be changed.

@@ -51,6 +51,7 @@ for (const name of [...parts.files.map((f) => 'models/' + f), 'source/' + parts.
   await writeFile(file, name !== 'env/bin/python' ? '' : `#!/usr/bin/env python3
 import json, os, subprocess, zipfile
 o = json.load(open('options'))
+if o['mode'] == 'score': o['count'] = len(o['scenes'])
 open(os.path.expanduser('~/asked.jsonl'), 'a').write(json.dumps({**o, 'heard': os.path.exists('original.wav')}) + '\\n')
 if o['mode'] == 'read':
     json.dump({'words': [{'text': w, 'start': 1000 + 400 * i, 'end': 1300 + 400 * i} for i, w in enumerate('A lamp in every window'.split())], 'language': 'en'}, open('result.json', 'w'))
@@ -191,6 +192,18 @@ try {
     assert.match(await t.clock(), /00:06\.0\d$/)
     assert.match((await page.locator('.mt-bar-text').allInnerTexts()).join('|'), /A lamp in every window/)
     console.log('Song idea, pasted answer, takes, calm remake and its music video')
+    // Every scene of the video gets a piece of its own from the song model, all made in one go.
+    await page.locator('.shelf-tabs').getByText('Tools').click()
+    await page.locator('.tool-row', { hasText: 'Music for every scene' }).click()
+    await page.getByLabel('Answer from the AI').fill('{"scenes": [{"at": 0, "name": "Lamps", "mood": "sad", "style": "lonely harp", "tempo": 60, "join": "soft"}]}')
+    await page.getByLabel('Music of scene 1').waitFor()
+    await page.waitForTimeout(400)
+    await t.click('Add the music')
+    await page.getByText('Music for 1 scene added').waitFor({ timeout: 25000 })
+    const score = (await asked()).at(-1)
+    assert.deepEqual([score.mode, score.scenes.length, score.scenes[0].tempo, score.scenes[0].seconds], ['score', 1, 60, 10])
+    assert.match(score.scenes[0].style, /^lonely harp, instrumental/)
+    console.log('Music for a scene from the song model')
     console.log('Page, token, cloned voice, enlarged panel, still framing without captions')
   }, { start: false, network: true })
 } finally {

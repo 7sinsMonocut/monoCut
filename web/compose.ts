@@ -76,7 +76,7 @@ ${instrumental ? 'lyrics: only section tags such as [Intro], [Verse], [Outro], e
 /** "[Verse 1 - Screamed]" keeps only the section, so a remake is not told to shout. */
 export const plainTags = (lyrics: string) => lyrics.replace(/\[([^\]\n-]*?)\s*[-–:][^\]\n]*\]/g, '[$1]')
 
-async function open(blob: Blob) {
+export async function open(blob: Blob) {
   const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false })
   const files = new Map((await reader.getEntries()).flatMap((e) => (e.directory ? [] : [[e.filename, e] as const])))
   const list = JSON.parse(await files.get('song.json')!.getData(new TextWriter())) as { seed: number; tempo: number | null; key: string; timed: string; words?: Word[] }[]

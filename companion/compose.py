@@ -163,6 +163,20 @@ def pulse(beats):
     return sorted(b / 1000 for b in beats)
 
 
+def scenes(wanted):
+    """Pieces of a score: each has a style, a length and maybe a tempo and a key."""
+    if not isinstance(wanted, list) or not 1 <= len(wanted) <= 200:
+        raise ValueError("A score needs 1 to 200 scenes.")
+    out = []
+    for scene in wanted:
+        scene = scene if isinstance(scene, dict) else {}
+        style, key = str(scene.get("style") or "").strip(), str(scene.get("key") or "").strip()
+        if not style or len(style) > 2000 or len(key) > 20:
+            raise ValueError("Every scene needs a short description of its music.")
+        out.append({"style": style, "key": key, "seconds": number(scene, "seconds", 10, LONGEST, 30), "tempo": number(scene, "tempo", 30, 300, None)})
+    return out
+
+
 def check(options):
     """The same rules before and inside the environment."""
     words = {k: str(options.get(k) or "").strip() for k in ("about", "style", "lyrics", "language", "key")}
@@ -171,7 +185,7 @@ def check(options):
     if words["language"] and words["language"] not in LANGUAGES:
         raise ValueError("Unknown language.")
     mode = options.get("mode")
-    if mode not in ("idea", "song", "remake", "read"):
+    if mode not in ("idea", "song", "remake", "read", "score"):
         raise ValueError("Unknown song job.")
     if mode == "idea" and not words["about"]:
         raise ValueError("Describe the song first.")
@@ -182,7 +196,7 @@ def check(options):
         "seconds": number(options, "seconds", 10, LONGEST, None), "tempo": number(options, "tempo", 30, 300, None),
         "seed": int(number(options, "seed", 0, 2**31 - 1, 0)), "count": int(number(options, "count", 1, 4, 1)),
         "keep": number(options, "keep", 0, 1, 0.9), "pace": number(options, "pace", 0.5, 1.5, 1), "parts": pieces(options.get("parts") or []), "beats": pulse(options.get("beats") or []),
-        "soft": options.get("soft") is True,
+        "soft": options.get("soft") is True, "scenes": scenes(options.get("scenes")) if mode == "score" else [],
     }
 
 
@@ -349,6 +363,20 @@ def compose():
     said, good = singer.initialize_service(project_root=str(HOME), config_path=SINGER, device="auto", offload_to_cpu=turns)
     if not good:
         raise ValueError(said)
+    if want["mode"] == "score":
+        from progress import tell
+        made, parts = [], []
+        for i, scene in enumerate(want["scenes"]):
+            tell(f"Piece {i + 1} of {len(want['scenes'])}", i / len(want["scenes"]))
+            got = generate_music(singer, writer, GenerationParams(
+                task_type="text2music", caption=scene["style"], lyrics="[Instrumental]", instrumental=True, vocal_language="unknown",
+                bpm=scene["tempo"] and int(scene["tempo"]), keyscale=scene["key"], duration=scene["seconds"], inference_steps=8, shift=3.0, thinking=True),
+                GenerationConfig(batch_size=1, use_random_seed=False, seeds=[(want["seed"] + i) % 2**31], audio_format="flac"), save_dir="made")
+            if not got.success or not got.audios:
+                raise ValueError(got.error or got.status_message)
+            parts.append(Path(got.audios[0]["path"]))
+            made.append({"seed": want["seed"] + i, "tempo": scene["tempo"], "key": scene["key"], "timed": ""})
+        return bundle(parts, made)
     params = GenerationParams(
         task_type="text2music" if not remake else "cover-nofsq" if want["soft"] else "cover", src_audio="original.wav" if remake else None, audio_cover_strength=want["keep"],
         caption=want["style"], lyrics="[Instrumental]" if want["instrumental"] else want["lyrics"], instrumental=want["instrumental"],
@@ -378,6 +406,10 @@ def compose():
                 take["words"] = words
         except Exception as exc:
             print("The takes were not timed:", exc, file=sys.stderr)
+    bundle(parts, made)
+
+
+def bundle(parts, made):
     with zipfile.ZipFile("result.part", "w", zipfile.ZIP_STORED) as out:
         for i, path in enumerate(parts):
             out.write(path, f"{i}.flac")
