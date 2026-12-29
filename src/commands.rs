@@ -2,6 +2,7 @@
 use crate::{
     app::{App, Clipboard, Drag, DragMode, Msg, Panel, Selection, Target, LANE},
     browser,
+    looks::{labelled, pasted, plain},
     project::{fresh_id, TextCue, TimelineMarker},
     settings::Settings,
     timeline::{Clip, Edit, MIN_CLIP},
@@ -55,21 +56,6 @@ pub struct Summary {
     pub flags: std::collections::BTreeMap<String, TrackFlagView>,
     pub video_tracks: usize,
     pub audio_tracks: usize,
-}
-
-/// A look that keeps the label color of another one: the color marks an item, it is no effect.
-fn labelled(mut look: Value, owner: &Value) -> Value {
-    let label = owner["s"]["label"].as_str().unwrap_or_default();
-    if let Some(s) = look.get_mut("s").and_then(Value::as_object_mut) {
-        s.remove("label");
-    }
-    if !label.is_empty() {
-        if !look.is_object() {
-            look = json!({});
-        }
-        look["s"]["label"] = label.into();
-    }
-    plain(look)
 }
 
 /// Speed that fits a piece of the source into a length on the timeline.
@@ -190,14 +176,6 @@ struct Swap {
 /// Short message that clears itself.
 fn say(text: &str) {
     browser::action("toast", &json!(text).to_string());
-}
-
-/// An empty look is the same as none, so it never becomes an undo step.
-fn plain(look: Value) -> Value {
-    match look.as_object() {
-        Some(map) if map.is_empty() => Value::Null,
-        _ => look,
-    }
 }
 
 impl App {
@@ -524,11 +502,11 @@ impl App {
                 if self.selection == Selection::None {
                     say("Select something first");
                 }
-                self.set_look(labelled(self.copied_look.clone(), &self.look()));
+                self.set_look(pasted(&self.copied_look, &self.look()));
             }
             "paste-look-all" => {
                 for c in &mut self.track.clips {
-                    c.look = labelled(self.copied_look.clone(), &c.look);
+                    c.look = pasted(&self.copied_look, &c.look);
                 }
             }
             _ if name.starts_with("label-") => {

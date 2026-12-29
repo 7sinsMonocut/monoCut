@@ -156,6 +156,7 @@ function shapes() {
     heading('Shapes', 'Added at the playhead on a free overlay track.'),
     grid(...SHAPES.map(([name, f]) => card(name, (ctx, w, h) => sample(ctx, w, h, f.gen!, f.look), () => addLayer({ ...structuredClone(f), name }, at())))),
     button('Draw a shape', drawShape),
+    button('Draw by hand, frame by frame', () => emit('cmd', 'sketch')),
     heading('Drawings', 'Lines and colors that move. Every part can be changed under Drawing.'),
     grid(...DRAWINGS.map(([name, about, d, width]) => liveCard(name, about, (ctx, s) => {
       const own = draw(sampleSheet, d, moves(d.list) ? ((s * 1000) % 1900) : 0, (150 * d.box[2]) / Math.max(d.box[2], d.box[3] * 1.6), (150 * d.box[3]) / Math.max(d.box[2], d.box[3] * 1.6)), { width: w, height: h } = ctx.canvas, k = Math.min((w - 16) / own.w, (h - 12) / own.h)

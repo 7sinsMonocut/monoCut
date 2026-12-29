@@ -3,6 +3,7 @@
 // Key times are source milliseconds, so trimming or splitting never shifts them.
 import { goodAnimators, type Animator } from './animator'
 import { goodDrawing, type Drawing } from './drawing'
+import { goodFilm, type Film } from './sketch'
 import { dollProps, dollStrings } from './doll'
 import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
@@ -37,6 +38,8 @@ export interface Look {
   m?: Outline[]
   /** The lines and colors of a drawing. */
   d?: Drawing
+  /** Pictures drawn by hand, one after another. */
+  f?: Film
   /** What moves the letters of a text one by one. */
   a?: Animator[]
 }
@@ -549,6 +552,7 @@ export function tidy(look: Look): Look | undefined {
   if (look.p?.length) out.p = look.p
   if (look.m?.length) out.m = look.m
   if (look.d) out.d = look.d
+  if (look.f) out.f = look.f
   if (look.a?.length) out.a = look.a
   return Object.keys(out).length ? out : undefined
 }
@@ -589,6 +593,7 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
   if (l.p !== undefined && (!Array.isArray(l.p) || l.p.length > 512 || !l.p.every((q) => point(q, -200, 300)))) fail()
   if (l.m !== undefined && !goodOutlines(l.m)) fail()
   if (l.d !== undefined && !goodDrawing(l.d)) fail()
+  if (l.f !== undefined && !goodFilm(l.f)) fail()
   if (l.a !== undefined && !goodAnimators(l.a)) fail()
 }
 export function curveTable(points: Curve | undefined): Uint8Array | undefined {

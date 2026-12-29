@@ -9,6 +9,7 @@ import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
 import type { Step } from './drawing'
 import { drawingPanel } from './drawings'
+import { filmPanel } from './flipbook'
 import { masksPanel } from './masks'
 import { cameraPanel, lightPanel, shape3d, solidPanel, space3d } from './inspector3d'
 import { layerName, layers, layerSpan, ownLane, seen, type Layer, type Layers } from './layers'
@@ -159,7 +160,7 @@ const FORCED = new Set(['Animation', 'Letters and words', 'Move the whole text']
 export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
-  d.open = open.has(name) || name === 'Added effects' || name === 'Nest' || name === 'Words and colors' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
+  d.open = open.has(name) || name === 'Added effects' || name === 'Nest' || name === 'Drawing by hand' || name === 'Words and colors' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
   d.ontoggle = () => {
     if (d.open) open.add(name)
     else open.delete(name)
@@ -602,6 +603,7 @@ function layerPanel(t: LayerTarget) {
   const solid = isSolid(layers, t.layer)
   if (t.layer.gen !== 'adjust') {
     if (t.layer.gen === 'text') wordsPanel()
+    if (t.layer.gen === 'sketch') filmPanel()
     if (t.layer.gen === 'nest') {
       section('Nest', [], el('p', 'Several layers that are moved, colored and masked as one picture.'), press('Take it apart', () => emit('cmd', 'unnest'), 'Puts its layers back on the timeline, where you can change each of them'))
       insidePanel()
@@ -643,7 +645,7 @@ function layerPanel(t: LayerTarget) {
       prop('sceneMany', 'Amount'), prop('sceneSize', 'Size', [20, 400]), prop('sceneSpeed', 'Speed', [-300, 300]), prop('sceneSoft', 'Softness'), prop('sceneTurn', 'Direction', [-180, 180]), prop('sceneSeed', 'Variation', [0, 99]),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll', 'text', 'nest', 'drawing'].includes(t.layer.gen)) {
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll', 'text', 'nest', 'drawing', 'sketch'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],

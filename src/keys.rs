@@ -127,6 +127,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("act", "Let an avatar act out the captions…"),
         plain("stream", "Avatar window for streaming (OBS)…"),
         plain("fill", "Fill an area with AI: remove, add or extend"),
+        plain("sketch", "Draw by hand, frame by frame"),
         both("nest", "Put layers into a nest: move and color them as one…", &["Alt G"]),
         plain("unnest", "Take a nest apart into its layers"),
     ]),
@@ -211,7 +212,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
-    ("Create", &["song", "beatcut", "craft", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
+    ("Create", &["song", "beatcut", "sketch", "craft", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes"]),
 ];
 

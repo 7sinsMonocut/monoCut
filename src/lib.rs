@@ -3,6 +3,7 @@ pub mod agent;
 pub mod follow;
 pub mod history;
 pub mod keys;
+pub mod looks;
 pub mod manga;
 pub mod plugins;
 pub mod project;

@@ -215,6 +215,19 @@ Drop a file onto **Media**, or choose it there:
 
 Select such a layer and change its words and colors under **Words and colors** on the right. This works for every nest. A copy shows the same nest until you choose **Make this one independent**. **Take it apart** puts all of its layers on the timeline. A list says what is only close and what is missing.
 
+### Drawing by hand, frame by frame
+
+**Create → Draw by hand, frame by frame** puts an empty drawing at the playhead and opens the pens. You draw on the preview, over the video if you like, with a mouse, a finger or a pen.
+
+- **Pen** draws an even line. **Ink** gets thicker with the pressure of the pen, or with slow movement of a mouse. **Marker** shows what is under it. **Shape** fills what you draw around. **Fill** colors an area with lines around it, also when the lines have small holes, and gives a filled area another color. **Rubber** rubs out. **Behind** puts new lines under what is there.
+- **+ New** (`N`) makes the next picture, **Copy** (`D`) repeats this one so that you can change a little. `←` and `→` go from picture to picture, `Delete` removes one.
+- The picture before shines through in red, and those after it in blue. **Show before** and **after** say how many.
+- **Hold** is for how many frames a picture stays. **Per second** is the pace of all of them: 12 looks like most hand-drawn animation. **Then** says what comes after the last picture.
+
+Letters choose a tool: `P` pen, `B` ink, `M` marker, `S` shape, `G` fill, `E` rubber. `[` and `]` change the width, `O` turns the shine on or off, and `Esc` goes back to the timeline.
+
+The drawing is a layer like any other. It can be moved, animated, colored and put into a nest, and stays sharp at every size. **Draw…** on the right opens it again.
+
 ### Nests: several layers as one
 
 **Clip → Put layers into a nest** (`Alt+G`, or right-click a layer) opens a list of everything above the main track. Tick what belongs together and give it a name. The nest stands where the layers stood and the picture stays the same, but now you can move, grow, color, mask, blur and animate all of it at once.

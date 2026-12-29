@@ -354,6 +354,7 @@ impl App {
             </div>
             </div>
             <section class="graph" id="graph" aria-label="Motion graph" hidden=true/>
+            <section class="graph flip" id="flip" aria-label="Drawing by hand" hidden=true/>
         </section>
         }
     }

@@ -567,6 +567,8 @@ export function graphPanel() {
   if (shown) paint()
 }
 extra.graph = () => open(!shown)
+/** Two panels cannot lie over the tracks. */
+export const closeGraph = () => shown && open(false)
 let was = -1
 onFrame(() => {
   const now = monitorTime()

@@ -10,7 +10,7 @@ The current release is the [0.8.0 preview](https://github.com/7sinsMonocut/monoC
 | Motion | Keyframes with easing on every number, motion graph with handles and speed view, own presets, animated titles, transitions, movement from the bass of a song, speed ramps, reverse, smooth slow motion by model | Motion paths |
 | Color | Nodes, wheels, hue curves, color selection, tracked windows, stills and matching, before and after view, LUTs, relighting, scopes | Parallel nodes, group grades, 10-bit export |
 | Sound | Mixer with buses, graphic EQ, compressor, gate, de-esser, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Sends, noise reduction by model |
-| Characters | Lip sync for drawn mouths and sets of pictures, drawn and VRM avatars, gestures and moods, live control with mouse and webcam, acting from captions, a window for streaming programs | Avatar from one picture, drawing frame by frame |
+| Characters | Drawing by hand frame by frame, lip sync for drawn mouths and sets of pictures, drawn and VRM avatars, avatars from one picture, gestures and moods, live control with mouse and webcam, acting from captions, a window for streaming programs | Several drawing layers in one film |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
 | Manga recap | Panel finding, strip joining, AI hand-off with checks, takes, captions, thumbnails | Non-rectangular panel finding, online source checks |
 | Music video | Tags, tapped or imported lyric times, sound styles, layouts, sound pictures as layers, song writing and remakes on your own computer | Remaking only part of a song |

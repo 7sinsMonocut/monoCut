@@ -387,6 +387,30 @@
 .graph.none .graph-plane { display:none }
 .graph-empty { position:absolute; inset:0; margin:auto; height:max-content; max-width:46ch; padding:12px; text-align:center; color:var(--muted); font-size:13px }
 .graph-empty[hidden] { display:none }
+/* Drawing by hand: the surface over the preview and the strip with the pictures. */
+.stage.flipping #gizmo { display:none }
+.paper { position:absolute; z-index:3; touch-action:none; cursor:crosshair; user-select:none; -webkit-user-select:none }
+.paper[data-tool=fill] { cursor:cell }
+.paper canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.flip { grid-template-rows:auto auto minmax(0,1fr) }
+.flip .graph-head > button:last-child:not([aria-label]) { margin-left:0; font-size:12.5px }
+.flip .seg button, .flip .graph-head > button { white-space:nowrap }
+.flip .graph-head > [aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
+.flip input[type=color] { width:34px; height:26px; padding:1px; border-radius:4px }
+.flip input[type=range] { width:110px }
+.flip .mini input[type=number] { width:56px }
+.flip .mini select { min-height:26px; font-size:12.5px }
+.flip .mini span { white-space:nowrap; font-size:12.5px }
+.flip .count { min-width:52px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums }
+.inks { display:flex; gap:3px }
+.inks { align-items:center }
+.inks button { width:24px; height:24px; min-width:0; min-height:0; padding:0; border-radius:50%; border:1px solid var(--line-strong) }
+.cels { display:flex; align-items:flex-start; gap:5px; padding:8px; overflow:auto; background:var(--field) }
+.cel { position:relative; flex:none; display:block; min-width:40px; height:74px; min-height:0; padding:0 0 18px; border:2px solid transparent; border-radius:5px; background:var(--raised); overflow:hidden }
+.cel canvas { display:block; height:52px; background:#c3c4ca }
+.cel span, .cel small { position:absolute; bottom:0; left:5px; font-size:11.5px; line-height:18px }
+.cel small { left:auto; right:5px; color:var(--muted) }
+.cel[aria-pressed=true] { border-color:var(--accent); background:var(--raised) }
 .graph-plane text { fill:var(--muted); font:11px var(--mono) }
 .graph-plane .grid { stroke:var(--line); stroke-width:1; shape-rendering:crispEdges }
 .graph-plane .zero { stroke:var(--line-strong) }

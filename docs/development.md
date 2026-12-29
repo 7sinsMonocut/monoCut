@@ -16,6 +16,7 @@
 | `web/vowels.ts`, `web/lips.ts`, `web/face.ts` | Lip sync. `vowels.ts` measures a voice, `lips.ts` writes keyframes, `face.ts` draws mouths and picks pictures from `mouthOpen`, `mouthWide` and `blink` |
 | `web/graph.ts` | Motion graph. A key may carry two handles (`Handles` in `look.ts`), which `src/warp.rs` reads as well |
 | `web/smear.ts` | Motion blur of flat items in one shader pass. Items in space are averaged in `Space.shoot` in `scene.ts` |
+| `web/sketch.ts`, `web/flipbook.ts` | Drawing by hand. A film in `look.f` holds pictures, a picture holds strokes with packed points. `sketch.ts` draws them and has the paint bucket, `flipbook.ts` is the surface and the strip |
 | `web/before.ts` | Before and after. A second `Renderer` draws the same moment from looks without colors and effects |
 | `web/mixer.ts`, `web/tone.ts` | Mixer of the Audio workspace, equalizer curve, dynamics and ready-made sounds. A channel is a look too, on timeline time |
 | `web/monitor.ts`, `web/export.ts` | Live playback, and encoding through Mediabunny and WebCodecs |

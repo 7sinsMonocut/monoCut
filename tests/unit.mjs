@@ -543,6 +543,30 @@ assert.equal(avc(3840, 2160, 60, 50e6), 'avc1.640034')
   assert.equal(d.nests[made.look.s.nest].tracks[0].hidden, true)
   assert.equal(gather(d, new Set(['none']), size, 'none', all), undefined)
 }
+{
+  // Drawing by hand: packed points, the picture at a time, and the paint bucket.
+  const { pack, unpack, celAt, startOf, lengthOf, goodFilm, flood, calm } = await load('./web/sketch.ts')
+  const dots = [[0, 0, 1], [10.25, -7.5, 0.5], [1900, 1080, 0], [-300.75, 2.25, 1]], back = unpack(pack(dots))
+  back.forEach((d, i) => d.forEach((v, n) => assert.ok(Math.abs(v - dots[i][n]) < 0.01, `${v} for ${dots[i][n]}`)))
+  const cel = (n) => ({ n, s: [] }), film = { w: 100, h: 50, fps: 12, cels: [cel(1), cel(3), cel(2)] }
+  assert.deepEqual([0, 83, 84, 333, 334, 499, 500, 9000].map((t) => celAt(film, t)), [0, 0, 1, 1, 2, 2, 2, 2])
+  assert.deepEqual([500, 584].map((t) => celAt({ ...film, end: 'loop' }, t)), [0, 1])
+  assert.equal(celAt({ ...film, end: 'gone' }, 500), -1)
+  for (const fps of [1, 7, 12, 24, 30, 60]) for (let i = 0; i < 3; i++) assert.equal(celAt({ ...film, fps }, startOf({ ...film, fps }, i)), i, `${fps} a second, picture ${i}`)
+  assert.equal(lengthOf(film), 500)
+  assert.ok(goodFilm({ ...film, cels: [{ n: 1, s: [{ c: '#ff0000', w: 3, p: pack(dots) }] }] }))
+  for (const bad of [{ ...film, cels: [] }, { ...film, fps: 0 }, { ...film, end: 'x' }, { ...film, cels: [{ n: 0, s: [] }] }, { ...film, cels: [{ n: 1, s: [{ c: 'red', w: 3, p: 'AAA' }] }] }, { ...film, cels: [{ n: 1, s: [{ c: '#ff0000', w: 3, p: '<' }] }] }]) assert.ok(!goodFilm(bad), JSON.stringify(bad))
+  // A frame of lines from 10 to 50 with a hole of 4 points in it.
+  const W = 64, H = 60, px = new Uint8ClampedArray(W * H * 4), ink = (x, y) => (px[(y * W + x) * 4 + 3] = 255)
+  for (let i = 10; i <= 50; i++) for (const k of [0, 1]) ink(i, 10 + k), ink(i, 49 + k), ink(10 + k, i), (i < 28 || i > 31) && ink(49 + k, i)
+  const count = (a) => a.reduce((n, v) => n + (v > 127 ? 1 : 0), 0), shut = flood(px, W, H, 30, 30, 4)
+  assert.ok(count(shut) > 37 * 37 && count(shut) < 46 * 46, 'stays inside: ' + count(shut))
+  assert.ok(count(flood(px, W, H, 30, 30, 0)) > W * H * 0.8, 'without closing the hole it runs out')
+  assert.equal(flood(px, W, H, 80, 30, 4), undefined)
+  // A corner stays one however many points there are.
+  const way = (step) => [...Array.from({ length: 200 / step + 1 }, (_, i) => [i * step, 0, 1]), ...Array.from({ length: 200 / step }, (_, i) => [200, (i + 1) * step, 1])]
+  for (const step of [1, 5, 20]) assert.ok(Math.min(...calm(way(step), 4).map(([x, y]) => Math.hypot(200 - x, y))) < 6, 'corner with steps of ' + step)
+}
 console.log('Shared encoders')
 {
   // The limiter hears a peak before it comes: nothing gets over the limit, and the gain never jumps.

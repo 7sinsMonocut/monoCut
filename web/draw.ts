@@ -22,6 +22,7 @@ import { active, cameraOf, cameraView, inSpace, isSolid, layerPose, placeOf, pos
 import { gradeAt, type Peek } from './nodes'
 import type { TextCue } from './project'
 import { draw as drawLines, moves } from './drawing'
+import { celAt, drawCel, type Cel } from './sketch'
 import { drawText } from './text'
 import { drawWords, wordsSize } from './words'
 import { DEEP, within } from './nest'
@@ -221,6 +222,7 @@ export class Renderer {
   }
   private made = new Map<string, HTMLCanvasElement | null>()
   private still = new Map<object, { w: number; h: number; frame: Frame }>()
+  private cels = new Map<Cel, HTMLCanvasElement>()
   private ids = new WeakMap<object, number>()
   private nextId = 0
   private effect(image: Frame['image'], w: number, h: number, px: Pixels) {
@@ -724,6 +726,22 @@ export class Renderer {
         while (this.still.size > 24) this.still.delete(this.still.keys().next().value!)
       }
       return { ...frame, w: (frame.w * box.w) / w, h: (frame.h * box.h) / h }
+    }
+    if (t.gen === 'sketch') {
+      const f = t.look?.f, i = f ? celAt(f, at) : -1
+      if (!f || i < 0 || !f.cels[i].s.length) return this.shape('rect', { s: { fill: '' } }, box.w, box.h, at, H)
+      const k = Math.min(1, 4096 / Math.max(box.w, box.h)), w = Math.max(1, Math.round(box.w * k)), h = Math.max(1, Math.round(box.h * k)), cel = f.cels[i]
+      // Each picture is held for some frames and may come back in a loop.
+      let own = this.cels.get(cel)
+      if (own?.width !== w || own.height !== h) {
+        const ctx = fresh(w, h)
+        drawCel(ctx, f, i)
+        own = ctx.canvas
+      }
+      this.cels.delete(cel)
+      this.cels.set(cel, own)
+      while (this.cels.size > 6) this.cels.delete(this.cels.keys().next().value!)
+      return { image: own, w: box.w, h: box.h }
     }
     if (t.gen === 'nest') {
       const nest = data.nests?.[text(t.look, 'nest')],
