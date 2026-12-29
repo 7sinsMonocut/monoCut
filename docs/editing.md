@@ -18,6 +18,29 @@ MP4, WebM, MOV and MKV files are accepted, but the codecs inside them must be su
 
 What you see in the preview is drawn by the same code that writes the export, at a smaller size.
 
+## Recorder
+
+Open it with **Record** on the start page or **File → Record the screen, a camera and sound…**. Everything stays on your device.
+
+- **Sources** — A screen, window or tab, cameras, pictures, videos, words, colors, areas that hide something, and a layer to draw on. Drag them on the picture, pull the corners to resize, the middle of an edge to crop, and the round handle to turn. Hold Ctrl to move without snapping, Shift to resize freely. Each source has its own place, shape, border, shadow, colors and green screen.
+- **Words** can hold `{time}`, `{date}`, `{timer}` for the recorded time and `{down:5:00}` for a countdown.
+- **Scenes** — Different arrangements of the same sources. Change them with a click or the number keys, also while you record. **Move** lets sources glide from one place to the next. **Studio mode** prepares a scene before it goes on air.
+- **Sound** — Up to eight channels. Each has volume, mute, listening, delay, noise removal, a gate, rumble cut and steady volume. The mix never clips. Every channel also gets its own track, and **Edit in monoCut** puts these tracks below the clip.
+- **While you record** — Pause, markers, zoom at the mouse (Z), drawing (D), and small controls that stay in front of other windows. Shortcuts can be changed. They work while the recorder or its small controls are in front.
+- **Instant replay** keeps the last 15 seconds to 5 minutes at all times. One click saves them.
+- **Settings** — Size up to 8K, up to 144 pictures a second, MP4, MKV or WebM with H.264, HEVC, AV1 or VP9 as far as the device can encode them, quality or an own bitrate, a new file every few minutes, a time to stop, and a folder that gets every recording.
+- **If something goes wrong** — A recording is stored every few seconds. After a crash the recorder offers to rescue it.
+
+What works where:
+
+| | Screen | Sound of the computer | Camera and microphone |
+|---|---|---|---|
+| Chrome, Edge | yes | tabs everywhere, the whole computer on Windows and newer macOS | yes |
+| Firefox, Safari on a computer | yes | no | yes |
+| Phones and tablets, in the browser | no, browsers there do not allow it | no | yes |
+
+On an iPhone or iPad, use Screen Recording in the Control Center and import the video. The first time, monoCut measures the device and chooses a size and speed that it can keep up with. Firefox encodes slowly, so Chrome or Edge is better for Full HD with 60 pictures a second.
+
 ## Cut and arrange
 
 - Drag a clip to move it, or an end to trim it. **Ctrl** and drag an end moves the cut between two neighbors. **Alt** and drag slides the footage inside the clip.

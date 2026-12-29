@@ -60,6 +60,7 @@ pub fn icon(name: &str) -> Html {
         "frame-back"=>"M18 6l-8 6 8 6zM6 6v12",
         "frame-next"=>"M6 6l8 6-8 6zM18 6v12",
         "search"=>"M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6",
+        "record"=>"M3 4h18v13H3zM9 21h6M12 17v4M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
         _=>"M3 4h18v14H3zM8 21h8",
     };
     html! {<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill={if matches!(name,"play"|"pause"){"currentColor"}else{"none"}} aria-hidden="true"><path d={path}/></svg>}

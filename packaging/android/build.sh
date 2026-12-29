@@ -17,7 +17,7 @@ sed -e "s/android:versionCode=\"1\"/android:versionCode=\"$version_code\"/" \
 "$tools/aapt2" compile --dir "$build/res" -o "$build/res.zip"
 "$tools/aapt2" link -I "$sdk" --manifest "$build/AndroidManifest.xml" \
     -A "$build/assets" -o "$build/app.apk" "$build/res.zip"
-javac --release 8 -cp "$sdk" -d "$build/classes" packaging/android/EditorActivity.java
+javac --release 8 -cp "$sdk" -d "$build/classes" packaging/android/EditorActivity.java packaging/android/RecorderService.java
 "$tools/d8" --lib "$sdk" --min-api 26 --output "$build" "$build"/classes/io/github/milfyfk/monocut/*.class
 (cd "$build" && zip -q app.apk classes.dex)
 "$tools/zipalign" -f 4 "$build/app.apk" "$build/aligned.apk"

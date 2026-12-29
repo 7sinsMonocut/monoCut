@@ -1009,7 +1009,7 @@ impl App {
         }
         let settings = match &msg {
             Host(m) => m.starts_with("settings\n") || m.starts_with("error\n"),
-            Config(_) | Cmd("settings") => true,
+            Config(_) | Cmd("settings" | "recorder") => true,
             _ => false,
         };
         if self.home

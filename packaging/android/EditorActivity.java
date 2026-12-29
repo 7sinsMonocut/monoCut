@@ -1,19 +1,34 @@
 package io.github.milfyfk.monocut;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.webkit.*;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** The WebView only serves the packaged editor. All file access uses system pickers. */
 public final class EditorActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/index.html";
-    private static final int OPEN = 1, SAVE = 2;
+    private static final String RECORDINGS = "https://appassets.androidplatform.net/recordings/";
+    private static final int OPEN = 1, SAVE = 2, SCREEN = 3, ALLOW_SCREEN = 4, ALLOW_PAGE = 5;
+    private PermissionRequest asked;
+    private String wish = "{}";
     private ValueCallback<Uri[]> picker;
     private WebView view;
     private final Writer writer = new Writer();
@@ -42,10 +57,35 @@ public final class EditorActivity extends Activity {
                         return new WebResourceResponse("text/html","utf-8",getAssets().open("index.html"));
                     } catch (IOException ignored) { }
                 }
+                // Finished recordings of the screen, by their number only.
+                String url = r.getUrl().toString();
+                if (url.startsWith(RECORDINGS)) {
+                    File f = recording(url.substring(RECORDINGS.length()));
+                    try {
+                        if (f != null) return new WebResourceResponse("video/mp4",null,new FileInputStream(f));
+                    } catch (IOException ignored) { }
+                }
                 return new WebResourceResponse("text/plain","utf-8",null);
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
+            /** The editor asks for the microphone or a camera. Android asks the person. */
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (!HOME.startsWith(request.getOrigin().toString().replaceAll("/$",""))) { request.deny(); return; }
+                    ArrayList<String> need = new ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) need.add(Manifest.permission.RECORD_AUDIO);
+                        else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) need.add(Manifest.permission.CAMERA);
+                        else { request.deny(); return; }
+                    }
+                    need.removeIf(p -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED);
+                    if (need.isEmpty()) { request.grant(request.getResources()); return; }
+                    if (asked != null) asked.deny();
+                    asked = request;
+                    requestPermissions(need.toArray(new String[0]),ALLOW_PAGE);
+                });
+            }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
@@ -58,11 +98,95 @@ public final class EditorActivity extends Activity {
             }
         });
         view.addJavascriptInterface(writer,"MonoCutFiles");
+        view.addJavascriptInterface(new Screen(),"MonoCutScreen");
+        RecorderService.listener = this::news;
         view.loadUrl(HOME);
+    }
+
+    /** A finished recording. The name comes from the page, so nothing but digits is accepted. */
+    private File recording(String name) {
+        File f = name.matches("[0-9]{1,20}\\.mp4") ? new File(RecorderService.folder(this),name) : null;
+        return f != null && f.isFile() ? f : null;
+    }
+    private void news(JSONObject what) {
+        runOnUiThread(() -> { if (view != null) view.evaluateJavascript("window.monocutScreen&&monocutScreen(" + what + ")",null); });
+    }
+    private void failed(String text) {
+        try { news(new JSONObject().put("t","failed").put("text",text)); } catch (JSONException ignored) { }
+    }
+    private void askForScreen() {
+        startActivityForResult(((MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(),SCREEN);
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] answers) {
+        super.onRequestPermissionsResult(code,names,answers);
+        boolean all = answers.length > 0;
+        for (int a : answers) all &= a == PackageManager.PERMISSION_GRANTED;
+        if (code == ALLOW_PAGE && asked != null) {
+            if (all) asked.grant(asked.getResources()); else asked.deny();
+            asked = null;
+        } else if (code == ALLOW_SCREEN) {
+            // Without the microphone the picture can still be recorded.
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                try { wish = new JSONObject(wish).put("mic",false).put("inner",false).toString(); } catch (JSONException ignored) { }
+            }
+            askForScreen();
+        }
+    }
+    /** What the editor may ask of the recorder. */
+    public final class Screen {
+        @JavascriptInterface public String can() {
+            android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(m);
+            try {
+                return new JSONObject().put("width",m.widthPixels).put("height",m.heightPixels).put("fps",getWindowManager().getDefaultDisplay().getRefreshRate())
+                    .put("inner",Build.VERSION.SDK_INT >= 29).put("busy",RecorderService.running != null).toString();
+            } catch (JSONException e) { return "{}"; }
+        }
+        @JavascriptInterface public void start(String json) {
+            runOnUiThread(() -> {
+                if (RecorderService.running != null) return;
+                wish = json;
+                boolean sound = false;
+                try { JSONObject o = new JSONObject(json); sound = o.optBoolean("mic") || o.optBoolean("inner"); } catch (JSONException e) { failed("These settings cannot be read."); return; }
+                ArrayList<String> need = new ArrayList<>();
+                if (sound) need.add(Manifest.permission.RECORD_AUDIO);
+                if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS);
+                need.removeIf(p -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED);
+                if (need.isEmpty()) askForScreen(); else requestPermissions(need.toArray(new String[0]),ALLOW_SCREEN);
+            });
+        }
+        @JavascriptInterface public void stop() { order(RecorderService.STOP); }
+        @JavascriptInterface public void pause() { order(RecorderService.PAUSE); }
+        @JavascriptInterface public void mark() { order(RecorderService.MARK); }
+        private void order(String what) {
+            if (RecorderService.running != null) startService(new Intent(EditorActivity.this,RecorderService.class).setAction(what));
+        }
+        /** Finished recordings that the editor has not taken over yet. */
+        @JavascriptInterface public String waiting() {
+            JSONArray all = new JSONArray();
+            File[] list = RecorderService.folder(EditorActivity.this).listFiles((d,n) -> n.endsWith(".mp4.json"));
+            if (list != null) for (File f : list) {
+                try { all.put(new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8))); } catch (IOException | JSONException ignored) { }
+            }
+            return all.toString();
+        }
+        @JavascriptInterface public void taken(String name) {
+            File f = recording(name);
+            if (f == null) return;
+            f.delete();
+            new File(f.getPath() + ".json").delete();
+        }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SCREEN) {
+            if (result != RESULT_OK || data == null) { failed("The screen was not allowed."); return; }
+            Intent go = new Intent(this,RecorderService.class).setAction(RecorderService.START)
+                .putExtra("result",result).putExtra("data",data).putExtra("wish",wish);
+            startForegroundService(go);
+            return;
+        }
         boolean ok = result == RESULT_OK && data != null;
         if (request == OPEN && picker != null) {
             Uri[] uris = null;
@@ -109,7 +233,9 @@ public final class EditorActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (writer.stream != null) writer.finish(false);
+        RecorderService.listener = null;
         view.destroy();
+        view = null;
         super.onDestroy();
     }
 }

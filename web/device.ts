@@ -4,8 +4,9 @@ import { connected } from './local'
 
 const nav = navigator as Navigator & { deviceMemory?: number }
 const matches = (query: string) => typeof matchMedia === 'function' && matchMedia(query).matches
-/** The packaged Android app. It has no way to ask for the microphone, the camera or a second window. */
-const app = 'MonoCutFiles' in window
+/** The packaged Android app. It has no second window. Older ones cannot ask for the microphone and the camera either. */
+const app = 'MonoCutFiles' in window,
+  asks = !app || 'MonoCutScreen' in window
 /** Fingers only: phones and tablets without a mouse. */
 export const touch = matches('(pointer:coarse)') && !matches('(any-pointer:fine)')
 export const phone = touch && Math.min(screen.width, screen.height) < 600
@@ -22,8 +23,8 @@ function gpu() {
   }
   return graphics
 }
-export const microphone = !app && !!nav.mediaDevices?.getUserMedia && 'MediaRecorder' in window
-export const camera = !app && !!nav.mediaDevices?.getUserMedia
+export const microphone = asks && !!nav.mediaDevices?.getUserMedia && 'MediaRecorder' in window
+export const camera = asks && !!nav.mediaDevices?.getUserMedia
 /** The longest side of an export that is worth offering. */
 export const maxEdge = () => (weak ? 1280 : touch || light ? 1920 : 3840)
 

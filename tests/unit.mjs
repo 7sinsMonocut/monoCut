@@ -738,3 +738,51 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
   for (const plug of [{ from: 'exe', code: '' }, { from: 'glt', code: 5 }, { from: 'glt', code: 'x'.repeat(500000) }, { from: 'dctl', code: '', more: { a: 1 } }]) assert.throws(() => R.checkRecipe({ ...trans, plug }))
   console.log('Plug-ins that are shaders')
 }
+{
+  const M = await load('./web/rec/model.ts'), near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} instead of ${b}`)
+  // Levels are high enough for the size and speed, so no encoder refuses them.
+  assert.equal(M.codecString('h264', 1920, 1080, 60, 17e6), 'avc1.64002a')
+  assert.equal(M.codecString('h264', 1920, 1080, 30, 9e6), 'avc1.640028')
+  assert.equal(M.codecString('h264', 3840, 2160, 60, 5e7), 'avc1.640034')
+  assert.equal(M.codecString('vp9', 1280, 720, 30, 4e6), 'vp09.00.31.08')
+  const full = { width: 1920, height: 1080, fps: 60, codec: 'h264', quality: 'high', mbps: 20 }
+  assert.ok(M.bitrate(full) > 16e6 && M.bitrate(full) < 19e6)
+  assert.ok(M.bitrate({ ...full, fps: 30 }) > M.bitrate(full) / 2, 'slow pictures get more bits each')
+  assert.equal(M.bitrate({ ...full, quality: 'own' }), 20e6)
+  // Where a picture lands: all of it, or a filled frame with its middle.
+  const box = { x: 0, y: 0, w: 1, h: 1, crop: [0, 0, 0, 0] }, tall = { w: 1080, h: 1920 }
+  const fit = M.place({ ...box, fit: 'fit' }, tall, 1920, 1080).box
+  near(fit.w, 607.5, 'width'), near(fit.x, 656.25, 'left')
+  const fill = M.place({ ...box, fit: 'fill' }, tall, 1920, 1080).part
+  near(fill.w, 1, 'width seen'), near(fill.h, 0.31640625, 'height seen'), near(fill.y * 2 + fill.h, 1, 'the middle')
+  // The zoom never shows what is beyond the edge.
+  assert.deepEqual(M.view(0.99, 0.01, 2), { x: 0.5, y: 0, w: 0.5, h: 0.5 })
+  assert.equal(M.snap(0.49, [0, 0.5, 1], 0.02), 0.5)
+  assert.equal(M.snap(0.4, [0, 0.5, 1], 0.02), 0.4)
+  // Sound history: a gap is silent, an overlap is cut, old sound goes.
+  const tape = new M.Tape(1, 100)
+  tape.add(10, new Float32Array(5).fill(1))
+  tape.add(20, new Float32Array(5).fill(2))
+  tape.add(22, new Float32Array(5).fill(3))
+  assert.deepEqual([...tape.read(8, 28)], [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 3, 3, 0])
+  for (let i = 0; i < 50; i++) tape.add(27 + i * 10, new Float32Array(10))
+  assert.ok(tape.from > 400 && tape.to === 527)
+  // Pauses are not in the file.
+  const spans = new M.Spans()
+  spans.open(1000), spans.close(3000), spans.open(5000)
+  assert.deepEqual([spans.at(2000), spans.at(4000), spans.at(5500), spans.length(6000)], [1000, undefined, 2500, 3000])
+  assert.deepEqual(spans.between(2500, 5200), [{ from: 2500, to: 3000, at: 1500 }, { from: 5000, to: 5200, at: 2000 }])
+  // Words, clocks and names.
+  assert.equal(M.words('{timer} {down:1:00} {x}', new Date(), 15000), '00:15 00:45 {x}')
+  assert.equal(M.clock(3723000), '1:02:03')
+  assert.equal(M.fileName('A/B: {date} {time}', new Date(2026, 0, 2, 3, 4, 5)), 'A-B- 2026-01-02 03.04.05')
+  // A strange setup is put right, a good one stays as it is.
+  const good = M.setup()
+  good.sources.push({ id: 'a', kind: 'screen', name: 'Screen', opts: {} })
+  good.scenes[0].items.push(M.item('a'))
+  assert.deepEqual(M.readSetup(JSON.parse(JSON.stringify(good))), good)
+  const odd = M.readSetup({ ...good, scene: 'nowhere', settings: { width: 1e9, height: 'x', codec: '__proto__', fps: -5 }, scenes: [{ id: 'q', color: 'url(x)', items: [{ source: 'gone' }, { source: 'a', w: NaN, x: 99 }] }] })
+  assert.deepEqual([odd.settings.width, odd.settings.height, odd.settings.codec, odd.settings.fps, odd.scene, odd.scenes[0].color, odd.scenes[0].items.length, odd.scenes[0].items[0].w, odd.scenes[0].items[0].x], [7680, 1080, 'h264', 1, 'q', '#000000', 1, 1, 4])
+  assert.equal(M.readSetup('nonsense').scenes.length, 1)
+  console.log('Recorder')
+}

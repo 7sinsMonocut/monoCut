@@ -11,9 +11,9 @@ export { assert }
 export const ffmpeg = (...args) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { maxBuffer: 1 << 28 })
 export const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]))
 
-export async function run(work, { viewport = { width: 1440, height: 860 }, start = true, network = false, ...context } = {}) {
+export async function run(work, { viewport = { width: 1440, height: 860 }, start = true, network = false, args = [], ...context } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'monocut-'))
-  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: (process.env.CHROME_ARGS || '').split(' ').filter(Boolean) })
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: [...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean), ...args] })
   const errors = []
   let page
   try {

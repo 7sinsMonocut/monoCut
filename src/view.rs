@@ -116,6 +116,11 @@ impl App {
                         <small class="home-format">{".monocut, .prproj, .aep, .drp, .fcpxml, .xml, .otio or .edl"}</small>
                         
                     </section>
+                    <section class="home-card">
+                        <div class="home-card-icon">{icon("record")}</div>
+                        <div><h2>{"Record"}</h2><p>{"Your screen, a window, a camera and sound, with scenes and a mixer. Then edit it here."}</p></div>
+                        <button class="subtle home-button" onclick={link.callback(|_|Msg::Cmd("recorder"))}>{"Open the recorder"}</button>
+                    </section>
                 </div>
                 <section class="home-recents">
                     <div class="home-section-title"><div><h2>{"Recent projects"}</h2><p>{"Kept on this device while you work. Save a .monocut file to move or back up a project."}</p></div></div>

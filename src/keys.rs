@@ -147,6 +147,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("score", "Music for every scene…"),
         plain("stems", "Separate voice and instruments"),
         plain("record", "Record a voice-over"),
+        plain("recorder", "Record the screen, a camera and sound…"),
         plain("add-bus", "Add a bus to the mixer"),
     ]),
     ("Make", &[
@@ -198,7 +199,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 
 /// The menu bar. `-` draws a line.
 pub const MENUS: &[(&str, &[&str])] = &[
-    ("File", &["home", "open", "save", "-", "import", "import-captions", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
+    ("File", &["home", "open", "save", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "unnest"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "clean-sound", "duck", "score", "loudness", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
