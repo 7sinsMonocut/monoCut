@@ -915,7 +915,7 @@ class Builder {
     for (const p of line.pieces) if (p.what.kind === 'media' || p.what.kind === 'solid' || p.what.kind === 'adjust') count.set(p.what.kind, (count.get(p.what.kind) ?? 0) + 1)
     for (const [kind, n] of count) for (let i = 0; i < n; i++) this.say('same', 'Items', { media: 'Clip or picture', solid: 'Colored area', adjust: 'Adjustment layer' }[kind]!)
     for (const p of line.pieces) for (const note of p.notes ?? []) this.say('close', 'Items', p.name, note, stamp(p.start))
-    for (const note of this.f.notes) this.say('left', 'Other', note)
+    for (const note of this.f.notes) this.say(/^An edit list/.test(note) ? 'close' : 'left', 'Other', note)
     const fps = [24, 25, 30, 48, 60].reduce((a, b) => (Math.abs(b - line.fps) < Math.abs(a - line.fps) - 0.01 ? b : a), 24), W = Math.round(line.width), H = Math.round(line.height)
     if (Math.abs(fps - line.fps) > 0.5) this.say('close', 'Other', 'Frame rate', `${Math.round(line.fps * 100) / 100} pictures a second became ${fps}`)
     const edge = [854, 1280, 1920, 2560, 3840].find((e) => e >= Math.max(W, H)) ?? 3840

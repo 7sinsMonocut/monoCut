@@ -389,5 +389,7 @@ export interface Foreign {
   /** Timelines in the order to offer them, the likeliest first. */
   order: string[]
   notes: string[]
+  /** For files that do not say how large pictures are: the same read again, knowing what the chosen files told. */
+  again?: (known: Map<string, { width: number; height: number; length: number; code?: number }>) => Foreign
 }
 export const stand = (w: number, h: number): Place => ({ x: w / 2, y: h / 2, ax: w / 2, ay: h / 2, sx: 100, sy: 100, turn: 0, alpha: 100 })

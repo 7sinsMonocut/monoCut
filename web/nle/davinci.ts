@@ -105,14 +105,14 @@ export const JOINS: Record<number, string> = {
   96: 'Barn Door Wipe', 98: 'Slide', 100: 'Push', 104: 'Non-Additive Dissolve', 106: 'Band Wipe', 108: 'Radial Wipe', 110: 'X Wipe', 112: 'Eye Iris', 114: 'Split', 116: 'Spiral Wipe', 120: 'Blur Dissolve', 156: 'Square Iris',
 }
 /** Gives transitions to the items that they lie between. */
-export function joined(items: Piece[], list: { start: number; end: number; name: string }[], frame: number) {
+export function joined(items: Piece[], list: { start: number; end: number; name: string; way?: number; color?: string }[], frame: number) {
   for (const t of list) {
     const length = t.end - t.start, near = frame * 0.6
     if (!(length > 0)) continue
     const before = items.find((p) => p.end >= t.start - near && p.end <= t.end + near && p.start < t.start + near), after = items.find((p) => p !== before && p.start >= t.start - near && p.start <= t.end + near && p.end > t.end - near)
     const cut = after?.start ?? before?.end
     if (cut === undefined) continue
-    const made = { match: '', name: t.name, length, before: Math.max(0, Math.min(100, ((cut - t.start) / length) * 100)) }
+    const made = { match: '', name: t.name, ...(t.way !== undefined && { way: t.way }), ...(t.color && { color: t.color }), length, before: Math.max(0, Math.min(100, ((cut - t.start) / length) * 100)) }
     if (before && (!after || Math.abs(before.end - after.start) < near)) before.tail = made
     if (after) after.head = made
   }

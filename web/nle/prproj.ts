@@ -26,7 +26,7 @@ const BLEND: Record<number, string> = {
 }
 
 /** One value as it is written: a number, a place "x:y", yes or no, or a color as a huge number. */
-function single(s: string): number | [number, number] | string | undefined {
+export function single(s: string): number | [number, number] | string | undefined {
   if (s === 'true') return 1
   if (s === 'false') return 0
   if (s.includes(':')) {
@@ -40,8 +40,8 @@ function single(s: string): number | [number, number] | string | undefined {
   const n = Number(s)
   return s && Number.isFinite(n) ? n : undefined
 }
-interface Written { t: number; v: number | [number, number]; code: number; into: [number, number]; out: [number, number]; space?: [number, number, number, number] }
-function written(s: string): Written[] {
+export interface Written { t: number; v: number | [number, number]; code: number; into: [number, number]; out: [number, number]; space?: [number, number, number, number] }
+export function written(s: string): Written[] {
   const out: Written[] = []
   for (const row of s.split(';')) {
     const f = row.split(','), v = single(f[1] ?? '')
@@ -53,7 +53,7 @@ function written(s: string): Written[] {
 }
 const HOLD = 4, SMOOTH = 5
 /** Slopes are given a second, and how far a handle reaches as a share of the way to the next key. */
-function numbers(keys: Written[], pick: (v: number | [number, number]) => number = (v) => v as number): Num {
+export function numbers(keys: Written[], pick: (v: number | [number, number]) => number = (v) => v as number): Num {
   return curve(
     keys.map((k, i): Knot => {
       const next = keys[i + 1], last = keys[i - 1]
@@ -67,7 +67,7 @@ function numbers(keys: Written[], pick: (v: number | [number, number]) => number
   )
 }
 /** A place over time: a share of the way along a line that may be bent. */
-function places(keys: Written[]): { x: Num; y: Num } {
+export function places(keys: Written[]): { x: Num; y: Num } {
   const bent = keys.some((k) => k.space?.some((v) => v))
   // The speed along the line, as a share of the way.
   const share: Knot[] = keys.map((k, i) => {
@@ -125,8 +125,25 @@ class Table {
     return at ? hex(this.bytes[at], this.bytes[at + 1], this.bytes[at + 2]) : undefined
   }
 }
+/** Titles of versions before 2020, and those in exported XML files, are plain JSON. */
+function jsonText(bytes: Uint8Array): Words | undefined {
+  const all = new TextDecoder('utf-16le').decode(bytes.subarray(0, bytes.length & ~1)), t = JSON.parse(all.slice(0, all.lastIndexOf('}') + 1)).mTextParam, s = t?.mStyleSheet
+  if (typeof s?.mText !== 'string') return
+  const first = (name: string, def: unknown = undefined) => s[name]?.mParamValues?.[0]?.[1] ?? def, num = (v: unknown, def: number) => (Number.isFinite(Number(v)) ? Number(v) : def), color = (v: unknown) => hex((num(v, 0) >> 16) & 255, (num(v, 0) >> 8) & 255, num(v, 0) & 255)
+  const font = String(first('mFontName', ''))
+  return {
+    text: s.mText.replace(/\r\n?|\u0003/g, '\n'), font, size: num(first('mFontSize'), 100), color: color(first('mFillColor', 0xffffff)), align: t.mAlignment === 2 ? 'center' : t.mAlignment === 1 ? 'right' : 'left',
+    bold: !!first('mFauxBold') || /bold|black|heavy/i.test(font), italic: !!first('mFauxItalic') || /italic|oblique/i.test(font), upper: first('mCapsOption') === 1,
+    ...(first('mStrokeVisible') && { outline: { color: color(first('mStrokeColor')), width: num(first('mStrokeWidth'), 1) } }),
+    ...(t.mShadowVisible && { shadow: Math.min(100, num(t.mShadowOpacity, 75)) }),
+    ...(t.mBackFillVisible && { box: { color: color(t.mBackFillColor), opacity: num(t.mBackFillOpacity, 75), pad: num(t.mBackFillSize, 0) } }),
+    tracking: num(first('mTracking'), 0), ...(num(t.mLeading, 0) && { leading: 100 + (num(t.mLeading, 0) * 100) / (1.2 * num(first('mFontSize'), 100)) }),
+    ...(t.mWidth > 0 && t.mHeight > 0 && { room: [t.mWidth, t.mHeight] as [number, number] }),
+  }
+}
 export function textOf(bytes: Uint8Array): Words | undefined {
   try {
+    if (bytes[8] === 0x7b && bytes[9] === 0) return jsonText(bytes.subarray(8))
     if (bytes.length < 24 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true) !== 0x11223344) return
     const t = new Table(bytes.subarray(12)), page = t.to(t.root(0), 0), runs = t.list(t.to(page, 0)), fonts = t.list(t.to(page, 1)).map((f) => t.text(f))
     const text = runs.map((r) => t.text(t.to(r, 0))).join('').replace(/\r\n?|\u0003/g, '\n')
@@ -251,7 +268,7 @@ export function readPremiere(xml: string, name: string): Foreign {
   function wordsPiece(chain: El[], W: number, H: number): { words: Words; p: Record<string, Param> }[] {
     const out: { words: Words; p: Record<string, Param> }[] = []
     for (const c of chain) {
-      if (matchOf(c) !== 'ADBE Text') continue
+      if (!/^(ADBE Text|GraphicAndType)$/.test(matchOf(c))) continue
       const p = params(c), blob = p[1], words = blob instanceof Uint8Array ? textOf(blob) : undefined
       if (words?.text.trim()) out.push({ words, p })
     }
@@ -285,7 +302,7 @@ export function readPremiere(xml: string, name: string): Foreign {
       const effects: Effect[] = []
       for (const c of chain) {
         const match = matchOf(c)
-        if (['ADBE Motion', 'ADBE Opacity', 'ADBE Text'].includes(match) || (sound && c.tag !== 'AudioFilterComponent')) continue
+        if (['ADBE Motion', 'ADBE Opacity', 'ADBE Text', 'GraphicAndType'].includes(match) || (sound && c.tag !== 'AudioFilterComponent')) continue
         effects.push({ match, name: said(c, 'Component/DisplayName') || said(c, 'AudioComponent/Component/DisplayName') || match, on: said(c, 'Component/Bypass') !== 'true', p: params(c), ...(sound ? {} : { masks: masksOf(c, size.w, size.h) }) })
       }
       const shapes = wordsPiece(chain, W, H)

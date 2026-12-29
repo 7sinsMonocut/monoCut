@@ -273,7 +273,7 @@ Work is saved on this device while you edit. **Save** writes a portable `.monocu
 
 ### Projects of other editors
 
-**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`), After Effects (`.aep`) and DaVinci Resolve (`.drp`, `.drt`).
+**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`), After Effects (`.aep`) and DaVinci Resolve (`.drp`, `.drt`), and the files with which editors pass on a timeline: Final Cut Pro (`.fcpxml`), `.xml`, OpenTimelineIO (`.otio`) and edit lists (`.edl`).
 
 1. Choose the project file. If it has several sequences or compositions, choose one. Those inside of it come along.
 2. A project only remembers where its media was. Show monoCut the files or the folder, and it finds them by their names. A file of the same name with another ending counts too, so a clip that browsers cannot play, such as ProRes, can be converted to MP4 first.
@@ -295,6 +295,13 @@ Cuts, speed, movement, masks, blend modes, transitions, titles, captions, marker
 - Titles and compositions of Fusion come over as text, shapes, masks and movements where they use the common tools. 3D, particles and expressions are left out.
 - Sound effects, equalizers and buses of Fairlight, Magic Mask and dynamic zoom are not there yet.
 - Recordings of ATEM video mixers end in `.drp` as well. They open with the cuts between the cameras.
+
+**From Final Cut Pro and other editors:** use **File → Export XML** in Final Cut Pro. If you get an `.fcpxmld`, which is a folder, choose the `Info.fcpxml` inside of it. Many other editors write one of these files too, which is a way to bring over a project that monoCut cannot open itself.
+
+- `.fcpxml` and `.xml` hold the most: cuts, connected clips, speed, positions, opacity, blend modes, volume, transitions, titles, markers and common effects.
+- `.otio` holds cuts, tracks, speed, transitions and markers. Further settings come over when DaVinci Resolve wrote the file.
+- `.edl` holds only one line of cuts with their speeds, dissolves and basic color values. It does not say how many frames a second has, so monoCut works that out and tells you. Check the first and last cut.
+- These files count in the timecode of the recordings. monoCut reads that from MP4 and MOV files once you have chosen them.
 
 This part is new. It was made by studying files, without the other programs at hand, so compare the result with your original.
 

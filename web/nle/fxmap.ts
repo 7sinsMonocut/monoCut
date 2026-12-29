@@ -1,6 +1,7 @@
 // Which of monoCut's own effects stands for an effect of another program. The names are the ones the
 // programs use inside of their files. Every entry says whether the result is the same or only close.
 import { at, Curve, isPair, join, map, type Effect, type Num, type Pair } from './model'
+import { APPLE } from './applefx'
 import { FUSION, RESOLVE } from './graderules'
 import { still, type Paint } from './paint'
 
@@ -51,6 +52,17 @@ function inside(p: Paint, r: Read, o: { anchor: Pair; place: Pair; wide: Num; ta
 type Maker = (r: Read, p: Paint, e: Effect) => Said
 const RULES: [RegExp, Maker][] = [
   ...RESOLVE,
+  [/^ASC CDL$/, (r, p) => {
+    const f = (c: string) => (x: number) => Math.max(0, Math.min(1, x * r.now('s' + c, 1) + r.now('o' + c))) ** r.now('p' + c, 1), sat = r.now('sat', 1)
+    if (!p.tones({ r: f('r'), g: f('g'), b: f('b') }, 'CDL')) return left('more color steps than monoCut has')
+    if (Math.abs(sat - 1) > 1e-6) {
+      const n = p.node('CDL: saturation')
+      if (!n) return left('more color steps than monoCut has')
+      p.set(n + '.saturation', sat * 100)
+    }
+    return SAME
+  }],
+  ...APPLE,
   ...FUSION,
   // --- Blur and sharpness
   [/^ADBE Gaussian Blur|^ADBE Fast Blur/, (r, p) => blur(p, r.num(1), r.now(2, 1))],

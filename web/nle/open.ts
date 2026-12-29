@@ -11,12 +11,15 @@ import { baseline, textSize } from '../text'
 import { build, type Built, type Found, type Kit, type Row } from './build'
 import { match, needed } from './find'
 import type { Foreign } from './model'
+import { timecodeOf } from '../timecode'
+import { lettersOf, type Known } from './exchange'
+import { readExchange } from './exchanged'
 import { readAfterEffects } from './aep'
 import { readResolve } from './drp'
 import { readPremiere } from './prproj'
 
 /** Project files of other editors, by their ending. */
-export const FOREIGN = ['.prproj', '.aep', '.drp', '.drt']
+export const FOREIGN = ['.prproj', '.aep', '.drp', '.drt', '.fcpxml', '.xml', '.otio', '.edl']
 export const isForeign = (name: string) => FOREIGN.some((end) => name.toLowerCase().endsWith(end))
 const MOST = 1024 * 1024 * 1024
 
@@ -38,6 +41,7 @@ async function unpacked(file: File): Promise<string> {
 export async function readForeign(file: File): Promise<Foreign> {
   if (file.size > MOST) throw Error('This project file is too large to read here.')
   if (/\.dr[pt]$/i.test(file.name)) return readResolve(file, file.name)
+  if (/\.(fcpxml|xml|otio|edl)$/i.test(file.name)) return readExchange(lettersOf(new Uint8Array(await file.arrayBuffer())), file.name)
   return /\.aep$/i.test(file.name) ? readAfterEffects(new Uint8Array(await file.arrayBuffer()), file.name) : readPremiere(await unpacked(file), file.name)
 }
 
@@ -212,7 +216,12 @@ export async function openForeign(file: File): Promise<{ project: Project; asset
     show()
   })
   if (!ready) return
-  const made: Built | undefined = await job('Rebuilding the project…', (j) => build(f, chosen, kitOf(found, j)))
+  const made: Built | undefined = await job('Rebuilding the project…', async (j) => {
+    if (!f.again) return build(f, chosen, kitOf(found, j))
+    const known: Known = new Map()
+    for (const [id, x] of found) known.set(id, { width: x.width, height: x.height, length: x.kind === 'image' ? 0 : Math.max(x.seen, x.heard), code: x.kind === 'image' ? undefined : await timecodeOf(x.file).catch(() => undefined) })
+    return build(f.again(known), chosen, kitOf(found, j))
+  })
   if (!made) return
   await sheet('What came over', (body, close) => {
     const go = button('Start editing', close, true)

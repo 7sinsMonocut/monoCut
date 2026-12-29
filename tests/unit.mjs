@@ -481,3 +481,49 @@ console.log('Shared encoders')
   calm.process(a, a.slice())
   for (let i = 96; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i - 96]) < 1e-6, 'quiet sound passes unchanged')
 }
+{
+  // One cut, passed on in four ways.
+  const T = await import('./swap.mjs'), { readExchange } = await load('./web/nle/exchanged.ts'), near = (a, b, what, by = 0.5) => assert.ok(Math.abs(a - b) < by, `${what}: ${a} instead of ${b}`)
+  const read = (kind, code = 3600) => {
+    const f = readExchange(T[kind], 'swap.' + (kind === 'xmeml' ? 'xml' : kind)), g = f.again(new Map([...f.media.keys()].map((id) => [id, { width: 640, height: 360, length: 6000, code }])))
+    assert.equal(f.order.length, 1), assert.deepEqual([...f.media.values()].map((m) => m.name), ['film.mov'])
+    return { f: g, line: g.lines.get(g.order[0]), first: f.lines.get(f.order[0]) }
+  }
+  for (const kind of ['fcpxml', 'xmeml', 'otio', 'edl']) {
+    const { line } = read(kind, kind === 'edl' ? 36000 : 3600), [a, b] = line.pieces.filter((p) => p.what.kind === 'media')
+    assert.deepEqual([a.start, a.end, a.from, a.speed], [0, 2000, 1000, 1], kind)
+    if (kind !== 'edl') assert.deepEqual([b.start, b.end, b.from, b.speed], kind === 'otio' ? [3000, 4000, 2000, 2] : [2000, 3000, 2000, 2], kind)
+    if (kind !== 'edl') assert.deepEqual(line.marks, [{ at: 1000, label: 'look' }], kind)
+    if (kind === 'fcpxml' || kind === 'xmeml') {
+      const { x, y, sx, turn, alpha } = a.place
+      for (const [is, want, what] of [[x, 1500, 'x'], [y, 270, 'y'], [sx, 50, 'size'], [turn, -10, 'turn'], [alpha, 50, 'opacity']]) near(is, want, `${kind} ${what}`)
+      assert.equal(a.blend, 'screen')
+      assert.equal(line.width, 1920)
+    } else assert.equal(line.width, 640, 'the frame is taken from the film')
+  }
+  const cut = read('fcpxml').line, title = cut.pieces.find((p) => p.what.kind === 'text')
+  assert.deepEqual([title.start, title.end, title.track, title.what.words.text, title.what.words.color], [1000, 2000, 1, 'Hello', '#ff0000'])
+  near(cut.sounds[0].gain, 0.501, '-6 dB', 0.001)
+  assert.equal(read('xmeml').line.sounds.length, 1, 'both sides of a stereo sound are one')
+  const list = read('edl', 36000).line
+  assert.equal(list.pieces[1].head.name, 'Cross Dissolve')
+  assert.deepEqual([list.pieces[0].effects[0].match, list.pieces[0].effects[0].p.sr], ['ASC CDL', 1.2])
+  near(list.pieces[1].from, 4000, 'the edit list counts from the timecode of the film')
+  // Damaged files end with a sentence, not with a crash.
+  let seed = 11, fine = 0
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let n = 0; n < 400; n++) {
+    const kind = ['fcpxml', 'xmeml', 'otio', 'edl'][n % 4], c = [...T[kind]]
+    for (let k = 0; k < 4; k++) c.splice(Math.floor(random() * c.length), Math.floor(random() * 12), ...(random() < 0.5 ? ['9'] : []))
+    try {
+      const f = readExchange(c.join(''), 'x.' + (kind === 'xmeml' ? 'xml' : kind))
+      f.again(new Map())
+      for (const l of f.lines.values()) for (const p of [...l.pieces, ...l.sounds]) assert.ok(Number.isFinite(p.start) && p.end > p.start && Number.isFinite(p.from), kind + ' has a broken item')
+      fine++
+    } catch (e) {
+      assert.ok(e instanceof Error && !(e instanceof TypeError) && !(e instanceof RangeError) && e.code !== 'ERR_ASSERTION', `${kind}: ${e.stack}`)
+    }
+  }
+  assert.ok(fine > 80, fine + ' of 400 damaged timelines can still be read')
+  console.log('Timelines in four exchange formats')
+}
