@@ -159,12 +159,13 @@ The star at the top of the right panel, or **Edit → Save as preset**, keeps th
 
 Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades everything at once.
 
-- **Nodes** — A grade is a row of up to eight steps, each working on the result of the one before. **+** adds one, a double-click switches it off and on. **Strength** fades a node.
-- **Wheels** — Drag the point towards a color. Lift changes the dark parts most, Gamma the middle, Gain the bright parts, Offset everything. The bar below changes the level. **Log wheels** keep the three ranges apart more strictly.
+- **Nodes** — A grade is a row of up to sixteen steps, each working on the result of the one before. **+** adds one, a double-click switches it off and on. **Strength** fades a node.
+- **Wheels** — Drag the point towards a color. Lift changes the dark parts most, Gamma the middle, Gain the bright parts, Offset everything. The bar below changes the level. **Log wheels** keep the three ranges apart more strictly. **Keep brightness** lets the wheels change only the color. **RGB mixer** makes each of the three colors out of all of them, for swapped colors or a black and white picture of your own.
 - **Curves** — For all colors, or red, green and blue alone. The other curves change one thing depending on another, such as the saturation of a single hue. **Pick** marks the color you click in the preview.
 - **Color selection** — Click **Pick**, then a color in the preview, and the node changes only that color. **Add** widens the selection and **Show** displays it on gray.
 - **Window** — Limits a node to a circle, box or gradient. Put it around a face and click **Track**: it follows forwards and backwards through the clip, with size and turn.
 - **Auto** evens out the levels and part of a color cast. **White** does it from something you click that should be gray.
+- **Color space** — A node can take the picture from one color space to another, such as S-Gamut3.Cine/S-Log3, ARRI, DaVinci Wide Gamut, ACES, P3 or Rec.2020, before it does anything else. **Laid over** puts the result of the node over the picture it got, for example as Screen or Soft light.
 - **Camera** — Turns flat S-Log3, LogC3 and V-Log pictures into ordinary ones before the first node.
 - **Gallery** — **Grab a still** keeps the picture with its grade. **Apply** uses the grade on another clip, **Match** finds one that makes the clip look like the still, **Compare** lays the still over half of the preview. Stills stay on this device and are not part of the project file.
 
@@ -272,7 +273,7 @@ Work is saved on this device while you edit. **Save** writes a portable `.monocu
 
 ### Projects of other editors
 
-**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`) and After Effects (`.aep`).
+**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`), After Effects (`.aep`) and DaVinci Resolve (`.drp`, `.drt`).
 
 1. Choose the project file. If it has several sequences or compositions, choose one. Those inside of it come along.
 2. A project only remembers where its media was. Show monoCut the files or the folder, and it finds them by their names. A file of the same name with another ending counts too, so a clip that browsers cannot play, such as ProRes, can be converted to MP4 first.
@@ -287,6 +288,13 @@ Cuts, speed, movement, masks, blend modes, transitions, titles, captions, marker
 - Expressions are worked out while the project opens and become keyframes, one for each frame where that is needed. monoCut reads them with a small interpreter of its own, which knows the usual words such as `time`, `wiggle`, `loopOut`, `linear`, `valueAtTime`, `effect` and `thisComp.layer`. Code in a project never runs as a program. Where an expression uses something else, the keyframes below it are used and the list says so. `wiggle` shakes with the same speed and size, but goes its own way.
 - Not yet: animators of text, waves in a line and lines that get thinner, 3D models, and effects that work with earlier or later pictures, such as Echo.
 - A layer that follows a parent of uneven width and height and is turned as well is slanted there. Here it keeps its corners.
+
+**From DaVinci Resolve:** use **File → Export Project** for a `.drp`, or export a timeline as `.drt`. Timelines, compound clips, clips with several cameras, speed changes and ramps, keyframes, transitions, generators, adjustment clips, subtitles, markers and the levels of tracks and clips come over.
+
+- Grades become color nodes: wheels, curves, HDR zones, the RGB mixer, qualifiers, windows with their tracking, color space transforms and most sliders. Nodes that lie side by side run one after another here. A LUT is only named in a project, so add its `.cube` file yourself. DCTL scripts, noise reduction and repairs are left out.
+- Titles and compositions of Fusion come over as text, shapes, masks and movements where they use the common tools. 3D, particles and expressions are left out.
+- Sound effects, equalizers and buses of Fairlight, Magic Mask and dynamic zoom are not there yet.
+- Recordings of ATEM video mixers end in `.drp` as well. They open with the cuts between the cameras.
 
 This part is new. It was made by studying files, without the other programs at hand, so compare the result with your original.
 

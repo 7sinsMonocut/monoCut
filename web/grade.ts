@@ -9,8 +9,9 @@ import { capture, monitorTime, onFrame, peekAt, sequence } from './monitor'
 import { boxOf, pickPoint, view } from './gizmo'
 import { job } from './jobs'
 import { clampProp, putKey, value, type Curve, type Look } from './look'
-import { CAMERAS, FIELDS, floats, HUE_CURVES, LOGS, NODES, order, PARTS, RGB_CURVES, WHEELS, wheelTitle, type Peek } from './nodes'
+import { CAMERAS, FIELDS, floats, HUE_CURVES, isNodeName, LAID, LOGS, MIXER, NODES, order, PARTS, RGB_CURVES, WHEELS, wheelTitle, type Peek } from './nodes'
 import { scope } from './scopes'
+import { HOME, SPACES, spaceName } from './spaces'
 import { stills } from './stills'
 import { choose, ClipTarget, LayerTarget, MasterTarget, onSelection, target } from './target'
 import { follow, lostNote, putTrack, videoFile, type Spot } from './track'
@@ -78,7 +79,7 @@ function add(copy = false) {
     each(look, (part, name) => {
       if (parts(free)(name)) delete part[name]
     })
-    if (copy) each(look, (part, name) => parts(from)(name) && (part[`n${free}.` + name.slice(3)] = structuredClone(part[name])))
+    if (copy) each(look, (part, name) => parts(from)(name) && (part[`n${free}.` + name.slice(name.indexOf('.') + 1)] = structuredClone(part[name])))
   })
   node = free
   refresh()
@@ -293,13 +294,64 @@ function wheel(name: string) {
   })
   return wrap
 }
-const SLIDERS = ['exposure', 'contrast', 'pivot', 'saturation', 'boost', 'hue', 'temperature', 'tint', 'shadows', 'highlights', 'detail', 'sharpen', 'blur', 'mix']
+const SLIDERS = ['exposure', 'contrast', 'pivot', 'saturation', 'boost', 'hue', 'temperature', 'tint', 'shadows', 'highlights', 'detail', 'sharpen', 'blur', 'keep', 'mix']
+/** What color space the picture comes in at this node, and which one it leaves with. */
+function spaces() {
+  const line = el('div', '', 'grade-spaces'), from = el('select'), to = el('select'), laid = el('select')
+  const fill = (list: HTMLSelectElement, first: string, now: string) => {
+    const own = now && !SPACES.some((s) => s[0] === now) ? [[now, spaceName(now)] as [string, string]] : []
+    if (list.dataset.own !== (own[0]?.[0] ?? '-')) {
+      list.dataset.own = own[0]?.[0] ?? '-'
+      list.replaceChildren(new Option(first, ''), ...[...own, ...SPACES].map(([id, name]) => new Option(name, id)))
+    }
+    list.value = now
+  }
+  from.setAttribute('aria-label', 'Color space from')
+  to.setAttribute('aria-label', 'Color space to')
+  from.title = 'How the colors come into this node. It is turned into the other space before the wheels.'
+  to.title = 'How the colors leave this step'
+  from.onchange = () => flag('from', from.value)
+  to.onchange = () => flag('to', to.value)
+  syncs.push(() => {
+    fill(from, 'Colors as they are', mark('from'))
+    fill(to, spaceName(HOME), mark('to'))
+    to.disabled = !mark('from')
+  })
+  laid.append(...LAID.map(([id, name]) => new Option(name, id)))
+  laid.setAttribute('aria-label', 'Laid over the picture as')
+  laid.title = 'How what this node makes goes over the picture that came in. “Screen” over a blurred copy makes light glow.'
+  laid.onchange = () => flag('laid', laid.value)
+  syncs.push(() => (laid.value = mark('laid')))
+  line.append(el('small', 'Color space'), from, el('small', '→'), to, el('small', 'Laid over'), laid)
+  return line
+}
+/** How much of the three colors goes into one of them. */
+function mixes(name: string, names: string[]) {
+  const wrap = el('div', '', 'grade-wheel grade-mix'), head = el('header'), what = `Colors that make ${name.toLowerCase()}`
+  head.append(el('b', name), key(names, what))
+  wrap.append(head)
+  names.forEach((n, i) => {
+    const level = el('input'), line = el('div')
+    Object.assign(level, { type: 'range', min: -200, max: 200, step: 1, title: 'Double-click to reset' })
+    level.setAttribute('aria-label', FIELDS[n][0])
+    level.oninput = () => set({ [n]: level.valueAsNumber })
+    level.ondblclick = () => reset([n])
+    line.append(level, number(n, ['Red', 'Green', 'Blue'][i], true))
+    wrap.append(line)
+    syncs.push(() => {
+      if (document.activeElement !== level || target().keyed(full(n))) level.value = String(get(n))
+      level.style.setProperty('--at', (level.valueAsNumber + 200) / 4 + '%')
+    })
+  })
+  return wrap
+}
 function wheels() {
   const list = el('div', '', 'grade-wheels'),
     row = el('div', '', 'grade-numbers')
-  list.append(...(look === 'log' ? LOGS : WHEELS).map(wheel))
+  if (look === 'mixer') list.append(...['Red', 'Green', 'Blue'].map((name, i) => mixes(name, MIXER.slice(i * 3, i * 3 + 3))))
+  else list.append(...(look === 'log' ? LOGS : WHEELS).map(wheel))
   row.append(...(look === 'log' ? ['lowEnd', 'highStart'] : []).map((n) => number(n)), ...SLIDERS.map((n) => number(n)), key(SLIDERS, 'these numbers'))
-  return box('wide', tabs([['wheels', 'Primary wheels'], ['log', 'Log wheels']], () => look, (id) => (look = id)), list, row)
+  return box('wide', tabs([['wheels', 'Primary wheels'], ['log', 'Log wheels'], ['mixer', 'RGB mixer']], () => look, (id) => (look = id)), list, row, spaces())
 }
 
 // --- Curves --------------------------------------------------------------------------------
@@ -626,7 +678,7 @@ export const matchTo = (data: Uint8ClampedArray) =>
   })()
 
 // --- Whole grades --------------------------------------------------------------------------------
-const graded = (name: string) => /^n[1-8]\./.test(name) || name === 'nodes' || name === 'camera'
+const graded = (name: string) => isNodeName(name) || name === 'nodes' || name === 'camera'
 /** Only the grade of a look, for stills and other items. */
 export function gradeOf(look: Look | null | undefined): Look {
   const copy = structuredClone(look ?? {}) as Look

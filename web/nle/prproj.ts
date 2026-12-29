@@ -347,7 +347,7 @@ export function readPremiere(xml: string, name: string): Foreign {
   }
   function shiftBy(p: Piece, by: number) {
     shiftPlace(p, by)
-    for (const e of p.effects) for (const [n, v] of Object.entries(e.p)) if (typeof v === 'object' && !(v instanceof Uint8Array)) e.p[n] = 'x' in v ? { x: clockShift(v.x, by), y: clockShift(v.y, by) } : shifted(v, by)
+    for (const e of p.effects) for (const [n, v] of Object.entries(e.p)) if (typeof v === 'object' && !(v instanceof Uint8Array) && !('points' in v)) e.p[n] = 'x' in v ? { x: clockShift(v.x, by), y: clockShift(v.y, by) } : shifted(v, by)
     for (const m of [...p.masks, ...p.effects.flatMap((e) => e.masks ?? [])]) {
       for (const n of ['feather', 'opacity', 'grow'] as const) m[n] = clockShift(m[n], by)
       if (Array.isArray(m.line)) m.line = m.line.map((l) => ({ ...l, t: l.t - by }))

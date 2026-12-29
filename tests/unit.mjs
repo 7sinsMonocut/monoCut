@@ -390,6 +390,73 @@ const Y = await import('../web/lyrics.ts')
   }
   assert.ok(fine > 200, fine + ' of 400 damaged files can still be read')
 }
+{
+  // DaVinci Resolve: speed maps, keys, levels, cameras, layers of settings, and files that are damaged.
+  const { resolve } = await import('./made.mjs'), D = await load('./web/nle/drp.ts'), at = (n, t) => (typeof n === 'number' ? n : n.at(t)), near = (a, b, what, by = 0.5) => assert.ok(Math.abs(a - b) < by, `${what}: ${a} instead of ${b}`)
+  const film = { id: 'film', file: 'a.mp4', w: 1920, h: 1080, fps: 25, frames: 250 }, high = { id: 'high', file: 'b.png', w: 500, h: 1000, fps: 25, frames: 1 }, base = { id: 'main', name: 'Main', w: 1000, h: 500, fps: 25 }
+  const read = async (line, more = []) => { const f = await D.resolveProject(resolve({ name: 'X', media: [film, high], lines: [{ ...base, ...line }, ...more] }), 'x.drp'); return { f, line: f.lines.get('seq-main') } }
+  const one = async (item, more) => (await read({ video: [[{ start: 0, frames: 100, media: 'film', ...item }]] }, more)).line.pieces[0]
+
+  // The first frame of the timeline has the number of one hour.
+  const plain = await one({ start: 10, in: 50, map: [10] })
+  assert.deepEqual([plain.start, plain.end, plain.from, plain.speed, plain.fit], [400, 4400, 2000, 1, 'contain'])
+  const half = await one({ in: 25, map: [[0, 0], [20, 10]] })
+  near(half.speed, 0.5, 'half as fast', 1e-6), near(half.from, 500, 'from the first second of the map')
+  const back = await one({ map: [[0, 9], [9, 0]] })
+  assert.equal(back.back, true), near(back.speed, 1, 'backwards', 1e-6), near(back.from, 5000, 'and as low as it gets')
+  assert.equal((await one({ map: [[0, 3], [9, 3]] })).speed, 0)
+  // A ramp with a rounded corner: straight away from it, and inside of it beside the corner.
+  const ramp = await one({ map: [[0, 0], [2, 1, -0.5, -0.25, 0.5, 1], [4, 5]] })
+  for (const [t, s] of [[1000, 500], [2000, 1000 + (-250 + 1000) / 8], [3000, 3000], [4000, 5000]]) near(ramp.remap.at(t), s, 'the ramp at ' + t, 2)
+
+  // A high picture is fitted into the frame, and steps count in shares of what is seen of it.
+  const put = await one({ media: 'high', set: { 4: { 40: 0.5, 41: 0.1, 42: 2, 47: 30, 48: { pair: [0.5, 0] }, 50: { on: true } }, 2: { 0: { choice: 5 }, 1: 40 }, 72: { 137: 25 }, 6: { 54: 0.1 } } })
+  assert.equal(put.blend, 'screen')
+  near(at(put.place.x, 0), 500 + 250 * 1, 'across'), near(at(put.place.y, 0), 250 - 50, 'up'), near(at(put.place.ax, 0), 0, 'the anchor of a mirrored picture'), near(at(put.place.sx, 0), -200, 'mirrored'), near(at(put.place.sy, 0), 200, 'as high as wide'), near(at(put.place.turn, 0), -30, 'turned')
+  near(at(put.place.alpha, 500), 20, 'half of the way in'), near(at(put.place.alpha, 2000), 40, 'its strength'), near(at(put.place.crop.l, 0), 10, 'crop')
+  // Keys count like the source does, so an item that begins later in it has them earlier.
+  const moving = await one({ in: 25, map: [10], set: { 4: { 47: { keys: [[25, 0], [75, 90]] } } } })
+  near(at(moving.place.turn, 0), 0, 'the first key'), near(at(moving.place.turn, 1000), -45, 'between'), near(at(moving.place.turn, 2000), -90, 'the last key')
+
+  // Levels of the mixer, and sound that is switched off there.
+  const heard = (await read({ levels: [-20, null, 0], audio: [1, 2, 3].map(() => [{ start: 0, frames: 100, media: 'film', set: { 124: { 95: 6.0206 } } }]) })).line.sounds
+  near(at(heard[0].gain, 0), 0.2, 'level', 1e-3), near(at(heard[2].gain, 0), 2, 'level', 1e-3)
+  assert.deepEqual(heard.map((s) => s.hidden), [false, true, false])
+
+  // One of two cameras, captions, markers and a grade over everything.
+  const cameras = { id: 'cams', name: 'Cameras', w: 1000, h: 500, fps: 25, compound: 'cameras', video: [{ angle: 'one', items: [{ start: 0, frames: 200, media: 'film' }] }, { angle: 'two', items: [{ start: 0, frames: 200, media: 'high' }] }] }
+  const show = await read({ marks: [[50, 'Here']], words: [{ start: 25, frames: 25, text: 'A <i>word</i>' }], grade: { '6000005': 0 }, video: [[{ start: 0, frames: 100, line: 'cams', angle: 'two', map: [8] }]] }, [cameras])
+  assert.deepEqual(show.f.lines.get(show.line.pieces[0].what.id).pieces.map((p) => p.what.id), ['high'])
+  assert.deepEqual(show.line.marks, [{ at: 2000, label: 'Here' }])
+  assert.deepEqual(show.line.captions.map((c) => [c.from, c.to, c.words.text]), [[1000, 2000, 'A word']])
+  assert.deepEqual([show.line.pieces[1].what.kind, show.line.pieces[1].effects.map((e) => e.match)], ['adjust', ['Resolve node']])
+  assert.deepEqual(show.f.order, ['seq-main', 'seq-cams'])
+
+  // Tables in compositions are only read. What looks like a program is a value or a reason to stop, never run.
+  const { readTables } = await load('./web/nle/fusion.ts')
+  assert.equal(readTables('{ A = 1, ["b c"] = "x\\n", D = { 1, 2; -3.5e1 } }').get('b c'), 'x\n')
+  assert.throws(() => readTables('{ '.repeat(100000)), (e) => !/call stack/.test(e.message))
+
+  const good = resolve({ name: 'X', media: [film], lines: [{ ...base, levels: [0], marks: [[1, 'a']], grade: { '6000005': 0.5 }, video: [[{ start: 0, frames: 100, media: 'film', map: [[0, 0], [2, 1, -0.5, -0.25, 0.5, 1], [4, 5]], comp: '{ T = TextPlus { Inputs = { StyledText = Input { Value = "A" } } } }', set: { 4: { 40: { keys: [[0, 1], [9, 2]] } } } }]], audio: [[{ start: 0, frames: 100, media: 'film' }]] }] })
+  let seed = 11, fine = 0
+  const some = (n) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), (seed >> 8) % n)
+  for (let i = 0; i < 300; i++) {
+    const files = new Map([...good].map(([path, text]) => [path, text.replace(/>([0-9a-f]{16,})</g, (all, h) => {
+      if (some(3)) return all
+      const c = [...h]
+      for (let k = 0; k <= i % 5; k++) c[some(c.length)] = some(16).toString(16)
+      return `>${(i % 7 ? c : c.slice(0, some(c.length))).join('')}<`
+    })]))
+    try {
+      await D.resolveProject(files, 'x.drp')
+      fine++
+    } catch (e) {
+      assert.ok(e instanceof Error && !/call stack/.test(e.message), String(e))
+    }
+  }
+  assert.ok(fine > 250, fine + ' of 300 damaged projects can still be read')
+  await assert.rejects(D.readResolve(new Blob(['nothing']), 'x.drp'), /not a project of DaVinci Resolve/)
+}
 console.log('Lyric clean-up, timing files and alignment')
 
 // Several encoders share a long export, but only where the processor and the memory allow it.

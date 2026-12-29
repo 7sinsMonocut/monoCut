@@ -1,6 +1,7 @@
 // Color grading: wheels, curves, color selection, windows, nodes, balance, matching, keyframes, stills, export and reopening.
 import { join } from 'node:path'
 import { ffmpeg, run, assert } from './helper.mjs'
+import { convert, SPACES } from '../web/spaces.ts'
 await run(async (t, page, dir) => {
   // Left half dull red, right half dull blue, with a gray bar in the middle.
   const file = join(dir, 'two.mp4')
@@ -39,6 +40,44 @@ await run(async (t, page, dir) => {
   assert.ok(warm[0] > gray[0] + 8 && warm[2] < gray[2], 'warmer middle: ' + warm)
   await page.keyboard.press('Control+z')
   near(await middle(), gray, 2, 'one step for one drag')
+
+  // Red of the gain alone, first as it is and then without changing how bright it is.
+  await type('Gain red', 60)
+  const redder = await middle(), light = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  assert.ok(light(redder) > light(gray) + 10, 'brighter as well: ' + redder)
+  await type('Keep brightness', 100)
+  const kept = await middle()
+  assert.ok(kept[0] > gray[0] + 20 && kept[1] < gray[1] - 5 && Math.abs(light(kept) - light(gray)) < 3, 'another color, as bright as before: ' + kept)
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  near(await middle(), gray, 2, 'wheels undone')
+
+  // From one color space to another: the GPU gives what the sums give.
+  for (const [from, to] of [['sgamut3cine/slog3', ''], ['rec2020/applelog', 'rec709/srgb'], ['rec709/g24', 'dwg/davinci'], ['rec2020/nlog', 'rec709/rec709'], ['rec709/srgb', 'awg4/logc4'], ['ap1/acescct', 'p3/g26'], ['cinema/clog3', '']]) {
+    await box('Color space from').selectOption(from)
+    await box('Color space to').selectOption(to)
+    for (const [name, now, was] of [['left', await left(), red], ['middle', await middle(), gray]])
+      near(now, convert(from, to || SPACES[0][0], was.map((v) => v / 255)).map((v) => Math.max(0, Math.min(255, v * 255))), 3, `${from} to ${to || 'the screen'}, ${name}`)
+  }
+  await box('Color space from').selectOption('')
+  near(await middle(), gray, 2, 'colors as they are')
+
+  // Red made of blue alone, and the node laid over its own input.
+  const tab = (name) => page.locator('#grade').getByText(name, { exact: true }).first().click(), part = async (label, v) => { const i = page.locator(`.grade-mix input[type=number][aria-label="${label}"]`); await i.fill(String(v)); await i.press('Tab') }
+  await tab('RGB mixer')
+  await part('Red in red', 0)
+  await part('Blue in red', 100)
+  near(await left(), [red[2], red[1], red[2]], 3, 'red made of blue')
+  await part('Red in red', 100)
+  await part('Blue in red', 0)
+  near(await left(), red, 2, 'mixer back')
+  for (const [mode, sum] of [['screen', (v) => 255 - ((255 - v) * (255 - v)) / 255], ['multiply', (v) => (v * v) / 255], ['add', (v) => v * 2]]) {
+    await box('Laid over the picture as').selectOption(mode)
+    near(await left(), red.map((v) => Math.min(255, sum(v))), 3, 'laid over as ' + mode)
+  }
+  await box('Laid over the picture as').selectOption('')
+  near(await left(), red, 2, 'in place of the picture')
+  await tab('Primary wheels')
 
   // Pick the red half and turn only that one.
   const stage = await page.locator('#stage').boundingBox()

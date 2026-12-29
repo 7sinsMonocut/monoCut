@@ -94,6 +94,11 @@
 .wheel-values .grade-number input { width:100%; text-align:center }
 .grade-numbers { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:0 14px }
 .grade-numbers .grade-number { min-height:20px }
+.grade-mix div { width:100% }
+.grade-mix .grade-number { font-size:11px }
+.grade-spaces { display:flex; align-items:center; gap:6px; margin-top:6px }
+.grade-spaces small { flex:none; opacity:.7 }
+.grade-spaces select { flex:1; min-width:0 }
 .grade-row { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center }
 .grade-curve { width:100%; flex:1; min-height:130px; height:0; border:1px solid var(--line); border-radius:3px; background:var(--field); touch-action:none; cursor:crosshair }
 .grade-strip { display:grid; grid-template-columns:62px minmax(0,1fr) 78px; align-items:center; gap:8px }

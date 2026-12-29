@@ -1,6 +1,7 @@
 // Which of monoCut's own effects stands for an effect of another program. The names are the ones the
 // programs use inside of their files. Every entry says whether the result is the same or only close.
 import { at, Curve, isPair, join, map, type Effect, type Num, type Pair } from './model'
+import { FUSION, RESOLVE } from './graderules'
 import { still, type Paint } from './paint'
 
 export type How = 'same' | 'close' | 'left'
@@ -11,7 +12,7 @@ const left = (note?: string): Said => ({ how: 'left', note })
 const once = (done: boolean, said: Said): Said => (done ? said : left('the same effect twice on one item'))
 
 /** Reads the settings of one effect. */
-class Read {
+export class Read {
   constructor(private e: Effect) {}
   num(id: number | string, def = 0): Num {
     const v = this.e.p[id]
@@ -49,6 +50,8 @@ function inside(p: Paint, r: Read, o: { anchor: Pair; place: Pair; wide: Num; ta
 }
 type Maker = (r: Read, p: Paint, e: Effect) => Said
 const RULES: [RegExp, Maker][] = [
+  ...RESOLVE,
+  ...FUSION,
   // --- Blur and sharpness
   [/^ADBE Gaussian Blur|^ADBE Fast Blur/, (r, p) => blur(p, r.num(1), r.now(2, 1))],
   [/^Impact_Blur_FX/, (r, p) => blur(p, r.num(3))],

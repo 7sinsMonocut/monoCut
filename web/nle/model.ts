@@ -11,9 +11,12 @@ export class Curve {
 }
 export type Num = number | Curve
 export type Pair = { x: Num; y: Num }
-/** A setting of an effect: a number, a place, a color or text, or bytes that belong to the effect. */
-export type Param = Num | Pair | string | Uint8Array
+/** A line through points, as programs keep curves over brightness or hue. */
+export interface Points { points: [number, number][] }
+/** A setting of an effect: a number, a place, a color or text, points, or bytes that belong to the effect. */
+export type Param = Num | Pair | string | Points | Uint8Array
 export const isPair = (p: Param | undefined): p is Pair => typeof p === 'object' && 'x' in p
+export const isPoints = (p: Param | undefined): p is Points => typeof p === 'object' && 'points' in p
 export const at = (n: Num, ms = 0) => (typeof n === 'number' ? n : n.at(ms))
 /** The same movement with every value changed. */
 export const map = (n: Num, f: (v: number) => number): Num => (typeof n === 'number' ? f(n) : new Curve(n.times, (ms) => f(n.at(ms)), n.holds))

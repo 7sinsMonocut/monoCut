@@ -1,6 +1,6 @@
 // Writes a project file by hand, for what no button makes yet.
 import { createHash } from 'node:crypto'
-import { gzipSync } from 'node:zlib'
+import { deflateSync, gzipSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -171,4 +171,77 @@ export function afterEffects(items) {
   }
   const inner = Buffer.concat([Buffer.from('Egg!'), box('Fold', ...items.map(item))])
   return Buffer.concat([Buffer.from('RIFX'), bytes(4, (b) => b.writeUInt32BE(inner.length)), inner])
+}
+
+/** Numbered fields, as Resolve keeps nearly everything: [number, value]. Bytes and lists of fields are nested, `{ whole }` is a number without a point. */
+const count7 = (n) => (n < 128 ? [n] : [(n % 128) + 128, ...count7(Math.floor(n / 128))])
+export const fields = (...list) => Buffer.concat(list.flatMap(([n, v]) => {
+  if (v === undefined) return []
+  if (typeof v === 'object' && 'whole' in v) return [Buffer.from([...count7(n * 8), ...count7(v.whole)])]
+  if (typeof v === 'object' && 'float' in v) return [Buffer.from(count7(n * 8 + 5)), bytes(4, (b) => b.writeFloatLE(v.float))]
+  if (typeof v === 'number') return [Buffer.from(count7(n * 8 + 1)), bytes(8, (b) => b.writeDoubleLE(v))]
+  const data = Buffer.isBuffer(v) ? v : typeof v === 'string' ? Buffer.from(v) : fields(...v)
+  return [Buffer.from([...count7(n * 8 + 2), ...count7(data.length)]), data]
+}))
+const wide = (text) => Buffer.from(text, 'utf16le').swap16()
+/** A table with names: numbers, texts and bytes. */
+const named2 = (o) => Buffer.concat([bytes(8, (b) => (b.writeUInt32BE(1, 0), b.writeUInt32BE(Object.keys(o).length, 4))), ...Object.entries(o).flatMap(([k, v]) => {
+  const key = wide(k), kind = Buffer.isBuffer(v) ? 12 : Array.isArray(v) ? 11 : typeof v === 'string' ? 10 : typeof v === 'object' ? 6 : 2, body = kind === 12 ? v : kind === 10 ? wide(v) : undefined
+  return [bytes(4, (b) => b.writeUInt32BE(key.length)), key, bytes(5, (b) => b.writeUInt32BE(kind)), body ? Buffer.concat([bytes(4, (b) => b.writeUInt32BE(body.length)), body]) : kind === 6 ? bytes(8, (b) => b.writeDoubleBE(v.real)) : bytes(4, (b) => b.writeInt32BE(kind === 11 ? 0 : v))]
+})])
+const twice = (a, b) => bytes(16, (x) => (x.writeDoubleLE(a, 0), x.writeDoubleLE(b, 8))), sized = (w, h) => bytes(16, (x) => (x.writeBigUInt64BE(BigInt(w), 0), x.writeBigUInt64BE(BigInt(h), 8)))
+/** Bytes in one block of the packer that Resolve uses, without packing them. */
+const zstd = (data) => Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0xa0]), bytes(4, (b) => b.writeUInt32LE(data.length)), bytes(3, (b) => b.writeUIntLE(data.length * 8 + 1, 0, 3)), data])
+const block = (data, packed) => { const own = Buffer.concat([Buffer.from([packed ? 0x81 : 0x80]), packed ? zstd(data) : data]); return Buffer.concat([bytes(8, (b) => (b.writeUInt32BE(2, 0), b.writeUInt32BE(own.length, 4))), own]) }
+const zlibbed = (data) => Buffer.concat([bytes(4, (b) => b.writeUInt32BE(data.length)), deflateSync(data)])
+/** Settings of an item: { kind: { number: value } }. A value is a number, `{ choice }`, `{ on }`, `{ pair }`, `{ color }`, `{ text }` or `{ keys: [[frame, value]] }`. */
+const settings2 = (o) => block(fields(...Object.entries(o).map(([kind, list]) => [1, [[1, { whole: Number(kind) }], ...Object.entries(list).map(([id, v]) => {
+  if (v.keys) return [9, [[1, { whole: Number(id) }], [10, Buffer.concat([bytes(4, (b) => b.writeInt32BE(-16 * v.keys.length)), ...v.keys.map(([f, x]) => bytes(16, (b) => (b.writeUInt32LE(f, 0), b.writeDoubleLE(x, 8))))])]]]
+  const c = v.color, plain = typeof v === 'number' ? [2, v] : v.choice !== undefined ? [4, { whole: v.choice }] : v.on !== undefined ? [5, { whole: Number(v.on) }] : v.pair ? [7, bytes(16, (b) => (b.writeDoubleBE(v.pair[0], 0), b.writeDoubleBE(v.pair[1], 8)))] : c ? [6, Buffer.from([1, 255, 255, ...[1, 3, 5].flatMap((i) => [parseInt(c.slice(i, i + 2), 16), parseInt(c.slice(i, i + 2), 16)]), 0, 0])] : [3, v.text]
+  return [9, [[1, { whole: Number(id) }], [3, [[1, [plain]]]]]]
+})]])), true)
+/** A grade of one node: { id of a setting: value }, or a list of [frame, settings] when it moves. */
+const grade = (own, w, h) => {
+  const states = Array.isArray(own) ? own : [[0, own]]
+  return Buffer.concat([Buffer.from([0x81]), zstd(fields([1, [
+    [3, [[1, { whole: w }], [2, { whole: h }]]], [7, [[1, { whole: 1 }], [7, { whole: 1 }], [8, { whole: 44 }], [9, [[1, [[1, { whole: 1 }], ...states.map(([f, p]) => [6, [[1, { whole: f * 2 }], [2, Object.entries(p).map(([id, v]) => [3, [[1, { whole: parseInt(id, 16) }], [2, [[2, { float: v }]]]]])]]])]]]]]], [10, [[3, [[4, { whole: 1 }]]]]],
+  ]]))])
+}
+/**
+ * The files of a small project the way DaVinci Resolve writes one. `media`: [{ id, file, w, h, fps, frames, sound }].
+ * `lines`: [{ id, name, w, h, fps, hour, compound, video, audio, words, marks, grade, levels }], where a track is a list of items or
+ * { off, items }. An item has start and frames, and media, line, kind, set, comp, grade, map, in, off or join (a transition).
+ */
+export function resolve({ name, media = [], lines }) {
+  const el = (tag, ...inside) => `<${tag}>${inside.join('')}</${tag}>`, own = (tag, id, ...inside) => `<${tag} DbId="${id}">${inside.join('')}</${tag}>`, hex = (tag, b) => (b ? el(tag, b.toString('hex')) : `<${tag}/>`), safe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const files = new Map(), graded = (g, id, w, h) => (g ? el('pLmVerTable', own('ListMgt::LmVersionTable', id + '-v', el('pActive', id + '-1'), el('Locals', el('Element', own('ListMgt::LmVersion', id + '-1', el('HasCorrection', 'true'), hex('Body', grade(g, w, h))))))) : '')
+  let made = 0
+  const item = (l, base) => (o) => {
+    const id = 'item-' + ++made, m = media.find((x) => x.id === o.media), tag = o.join ? 'Sm2TiTransition' : o.audio ? 'Sm2TiAudioClip' : m || o.line || o.comp ? 'Sm2TiVideoClip' : 'Sm2TiGenerator'
+    const comp = o.comp && el('CompositionTable', own('Sm2TiCompositionTable', id + '-c', hex('CompositionBA', zlibbed(named2({ count: 1, '0_name': 'Composition 1', '0_mediaIdList': [], '0_data': Buffer.concat([Buffer.from('Composition { CurrentTime = 0, Compressed = true, }'), deflateSync(Buffer.from(o.comp))]) }))), el('ActiveCompositionIdx', 0)))
+    return el('Element', own(tag, id, el('PrettyType', o.kind ?? ''), el('Name', safe(o.name ?? m?.file ?? o.kind ?? '')), el('Start', base + o.start), el('Duration', o.frames), el('Flags', o.off ? 2 : 0), hex('EffectFiltersBA', o.set && settings2(o.set)), o.angle ? hex('FieldsBlob', block(fields([1, [[3, o.angle]]]))) : '', el('In', o.in ?? ''), el('MediaRef', o.media ?? o.line ?? ''), m ? el('MediaFilePath', '/Films/' + m.file) : '', hex('MediaTimemapBA', o.map && (Array.isArray(o.map[0]) ? named2({ XMax: { real: o.map[o.map.length - 1][0] }, KeyframesBA: Buffer.concat([Buffer.from([0x80]), fields([2, o.map[0][1]], ...o.map.slice(1).map(([x, y, ...ease]) => [1, [[1, x], [2, y], ...(ease.length ? [[3, Buffer.concat(ease.map((n) => bytes(8, (b) => b.writeDoubleLE(n))))]] : [])]]))]) }) : Buffer.concat([Buffer.from([2]), ...o.map.map((n) => bytes(8, (b) => b.writeDoubleBE(n)))]))), comp ?? '', graded(o.grade, id, l.w, l.h)))
+  }
+  const sequence = (l) => own('Sm2Sequence', 'seq-' + l.id, hex('FieldsBlob', named2({ Thumbnail: '', ...(l.levels && { FLStudioModelBA: zlibbed(mixed(l.levels)) }) })), hex('MediaExtents', twice(l.compound ? 0 : 3600, 10)), hex('FrameRate', twice(l.fps, 0)), hex('Resolution', sized(l.w, l.h)), graded(l.grade, 'seq-' + l.id, l.w, l.h))
+  files.set('project.xml', '<?xml version="1.0" encoding="UTF-8"?>' + own('SM_Project', 'p', el('ProjectName', safe(name)), el('LockableBlobMap', own('Sm2LockableBlobMap', 'b', el('LocableBlobSet', ...lines.filter((l) => l.marks).map((l) => el('Element', own('Sm2SequenceLockableBlob', 'b' + l.id, hex('FieldsBlob', named2({ BlobData: Buffer.concat([bytes(4, (b) => b.writeUInt32BE(0x2711)), block(fields([2, l.marks.map(([f, text]) => [2, [[1, [[1, { whole: f * 2 }]]], [2, Buffer.concat([Buffer.alloc(8), fields([1, [[4, text]]])])]]])])).subarray(4)]) })), el('BlobOwner', 'seq-' + l.id)))))))))
+  files.set('MediaPool/Master/MpFolder.xml', own('Sm2MpFolder', 'f', el('Name', 'Master'), el('MediaVec', ...media.map((m) => {
+    const clip = hex('Clip', block(fields([1, '/Films'], [2, m.file]), true)), sound = m.sound && el('EmbeddedAudioVec', el('Element', own('BtAudioInfo', m.id + '-a', clip, hex('TracksBA', named2({ 0: named2({ Duration: m.sound * 48000, SampleRate: 48000 }) })))))
+    return el('Element', own(m.w ? 'Sm2MpVideoClip' : 'Sm2MpAudioClip', m.id, el('Name', m.file), m.w ? el('Video', own('BtVideoInfo', m.id + '-v', clip, hex('Time', named2({ NumFrames: m.frames, FrameRate: twice(m.fps, 0) })), hex('Geometry', named2({ Resolution: sized(m.w, m.h) })))) : '', sound || ''))
+  }), ...lines.map((l) => el('Element', l.compound ? own(l.compound === 'cameras' ? 'Sm2MpMulticamClip' : 'Sm2MpCompoundClip', l.id, el('Name', l.name), el('Sequence', sequence(l))) : own('Sm2MpTimelineClip', l.id, el('Name', l.name), el('TimelineSharedHandle', own('Sm2Timeline', 't' + l.id, el('Name', l.name), el('Sequence', sequence(l))))))))))
+  for (const l of lines) {
+    const base = l.compound ? 0 : Math.round(l.fps) * 3600, track = (type, audio) => (t) => { const { items = t, off, angle } = Array.isArray(t) ? {} : t; return el('Element', own('Sm2TiTrack', 'track-' + ++made, hex('FieldsBlob', named2({ NumLayers: 0, ...(angle && { AngleId: angle }) })), el('Type', type), el('Flags', off ? 2 : 0), el('Sequence', 'seq-' + l.id), el('Items', ...items.map((o) => ({ ...o, audio })).map(item(l, base))))) }
+    files.set(`SeqContainer/${l.id}.xml`, own('Sm2SequenceContainer', 'c' + l.id, el('VideoTrackVec', ...(l.video ?? []).map(track(0))), el('AudioTrackVec', ...(l.audio ?? []).map(track(1, true))), l.words ? el('SubtitleTrackVec', track(2)(l.words.map((w) => ({ kind: 'Subtitle', name: w.text, start: w.start, frames: w.frames })))) : '<SubtitleTrackVec/>'))
+  }
+  return files
+}
+/** The table of the mixer with one row for each thing: levels in decibels, or null for a silent track. */
+const mixed = (levels) => {
+  const row = (item, list) => bytes(12 + list.length * 4, (b) => [1, item, list.length, ...list].forEach((n, i) => b.writeInt32LE(n, i * 4)))
+  return Buffer.concat([Buffer.alloc(33, 7), row(1, levels.map((v) => Math.round((v ?? 0) * 10))), row(2, levels.map((v) => Number(v === null))), ...[3, 4, 5].map((n) => row(n, levels.map(() => 0))), bytes(12, (b) => [1, 0xbc, levels.length].forEach((n, i) => b.writeInt32LE(n, i * 4))), ...levels.map((_, i) => { const name = Buffer.from('Audio ' + (i + 1)); return Buffer.concat([bytes(4, (b) => b.writeUInt32LE(name.length)), name]) }), row(0xdf, levels.map(() => 1)), row(0x458, levels.map((_, i) => i)), Buffer.alloc(40)])
+}
+/** The same as one file. */
+export function packed(dir, name, files) {
+  const at = join(dir, name + '-files'), out = join(dir, name)
+  for (const [path, text] of files) (mkdirSync(join(at, path, '..'), { recursive: true }), writeFileSync(join(at, path), text))
+  execFileSync('zip', ['-q', '-r', '-X', out, ...[...files.keys()].map((p) => p.split('/')[0]).filter((p, i, all) => all.indexOf(p) === i)], { cwd: at })
+  return out
 }

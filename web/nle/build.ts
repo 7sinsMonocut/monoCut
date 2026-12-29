@@ -68,6 +68,17 @@ function playing(p: Piece, r: Run, since: number): Piece {
   })
 }
 
+/** The same item, begun earlier. What moves on the time since its start stays where it was. */
+function sooner(p: Piece, by: number): Piece {
+  const film = p.what.kind === 'media' || p.what.kind === 'line', q = { ...p, start: p.start - by, from: p.from - by * (film ? p.speed : 1) }
+  return by && p.own && film ? clocked(q, (t) => t + by, (t) => t - by) : q
+}
+/** A sound whose movements count from its start, on the clock of its source. */
+function sourced(s: Piece): Piece {
+  if (!s.own) return s
+  const [r] = runs(s)
+  return { ...(r.way === 'back' ? clocked(s, (t) => r.to - t * r.speed, (t) => (r.to - t) / r.speed) : playing(s, r, r.start - s.start)), own: false }
+}
 /** A stretch of an item that plays in one way. */
 interface Run { start: number; end: number; from: number; to: number; speed: number; ramp?: Key[]; way: 'on' | 'still' | 'back' }
 export function runs(p: Piece): Run[] {
@@ -599,7 +610,7 @@ class Builder {
           // Both items are seen while one becomes the other.
           const room = p.what.kind === 'media' && this.kit.found(p.what.id)?.kind === 'video' ? p.from / p.speed : Infinity, before = Math.max(0, Math.min(head.before, room))
           start -= before
-          q = { ...p, start, from: p.what.kind === 'media' || p.what.kind === 'line' ? p.from - before * p.speed : p.from - before }
+          q = sooner(p, before)
           for (const l of near.layers) grow(l, down(p.start + head.length - head.before) - down(p.start), this.assets)
         }
         let layers = await this.layersOf(q)
@@ -728,7 +739,7 @@ class Builder {
       if (head && joined && !p.remap) {
         const cut = Math.max(cutOf(head, p), pos), before = p.start - cut
         trans = { trans: head.id, ms: before + head.length - head.before }
-        p = { ...p, start: cut, from: p.from - before * p.speed }
+        p = sooner(p, before)
         this.sayJoin(head)
       } else if (head && p.start >= 1) {
         trans = { trans: head.id, ms: head.length }
@@ -805,7 +816,7 @@ class Builder {
   /** The sounds of a sequence with those of the sequences inside of it. */
   private heard(line: Timeline, deep = 0): Piece[] {
     const out: Piece[] = []
-    for (const s of line.sounds) {
+    for (const s of line.sounds.map(sourced)) {
       if (s.what.kind !== 'line') {
         out.push(s)
         continue

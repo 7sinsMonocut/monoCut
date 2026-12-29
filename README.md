@@ -55,7 +55,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
 - **Another world** — Take a character out of its shot and put it in a new place, in the same light and colors. [How it works](docs/editing.md#another-world)
 - **Beat edit** — A song and some clips become a fast edit on the beat, in which every shot leads into the next. [How it works](docs/editing.md#beat-edit)
-- **Projects of Premiere Pro and After Effects** — Open a `.prproj` or `.aep` with its cuts, keyframes, effects, colors, masks, titles, shape layers, cameras, parents and expressions. monoCut rebuilds them with its own effects and lists what is only close and what is missing. [How it works](docs/editing.md#projects-of-other-editors)
+- **Projects of Premiere Pro, After Effects and DaVinci Resolve** — Open a `.prproj`, `.aep`, `.drp` or `.drt` with its cuts, keyframes, effects, colors, masks, titles, shape layers, cameras, parents and expressions. monoCut rebuilds them with its own effects and lists what is only close and what is missing. [How it works](docs/editing.md#projects-of-other-editors)
 - **Export** — MP4, WebM, GIF, WAV and PNG stills, plus a check of the finished file for loudness, silence, black and frozen pictures.
 
 ### Start and manage projects

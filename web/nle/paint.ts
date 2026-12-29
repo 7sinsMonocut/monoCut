@@ -1,5 +1,6 @@
 // Collects the settings of one item while its effects are translated, then writes them as a look.
 import { EASES, PROPS, type Curve as Line, type Key, type Look } from '../look'
+import { NODES } from '../nodes'
 import type { Outline } from '../outlines'
 import { colorsOf, EFFECTS } from '../stylize'
 import { at, Curve, join, keysOf, map, type Num } from './model'
@@ -46,11 +47,22 @@ export class Paint {
   }
   /** A color node of its own, such as "n1". */
   node(name = ''): string | undefined {
-    if (this.nodes >= 8) return
+    if (this.nodes >= NODES) return
     const id = 'n' + ++this.nodes
     this.s.nodes = Array.from({ length: this.nodes }, (_, i) => i + 1).join(',')
     if (name) this.s[id + '.name'] = name.slice(0, 40)
     return id
+  }
+  /** Take the last color node back when nothing was set on it. */
+  idle(id: string) {
+    const own = id + '.', set = [...this.n].some(([name, v]) => name.startsWith(own) && (typeof v !== 'number' || v !== PROPS[name].def)) || Object.keys(this.s).some((k) => k.startsWith(own) && k !== own + 'name') || Object.keys(this.c).some((k) => k.startsWith(own))
+    if (set || id !== 'n' + this.nodes) return false
+    for (const name of [...this.n.keys()]) if (name.startsWith(own)) this.n.delete(name)
+    delete this.s[own + 'name']
+    this.nodes--
+    this.s.nodes = Array.from({ length: this.nodes }, (_, i) => i + 1).join(',')
+    if (!this.nodes) delete this.s.nodes
+    return true
   }
   /** A curve over brightness as a node: `f` takes and gives 0 to 1. */
   tone(f: (v: number) => number, name = '', part: 'm' | 'r' | 'g' | 'b' = 'm'): boolean {

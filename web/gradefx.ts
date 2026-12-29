@@ -1,6 +1,7 @@
 // The GPU side of the grade: one pass per node, in 16-bit floating point where the device can,
 // so values beyond white survive from node to node.
-import { WHEELS, LOGS, type Grade, type NodeAt, type Peek } from './nodes'
+import { FIELDS, LAID, MIXER, WHEELS, LOGS, type Grade, type NodeAt, type Peek } from './nodes'
+import { packed, way } from './spaces'
 
 const VERT = `#version 300 es
 in vec2 p; out vec2 uv;
@@ -32,11 +33,35 @@ void main(){
   vec3 c = mix(l*4.5, 1.099*pow(l, vec3(.45))-.099, step(.018, l));
   o = vec4(c*src.a, src.a);
 }`
+/** From one color space to another, by the sums in spaces.ts: to light, to the other colors, and stored again. */
+const SPACE = COMMON + `
+uniform vec4 a0, a1, a2, b0, b1, b2; uniform vec3 mr, mg, mb; uniform float roll;
+vec3 power(vec3 v, float q){ return sign(v)*pow(abs(v), vec3(q)); }
+vec3 light(vec3 y, vec4 p, vec4 e, vec4 r){
+  if(p.x < .5) return y;
+  if(p.x < 1.5) return power(y, r.x);
+  if(p.x < 2.5) return mix(y/p.z, power((y+p.y-1.)/p.y, r.x), step(p.z*r.y, y));
+  vec3 u = (y-e.z)/e.y; if(r.x != 1.) u = pow(max(u, 0.), vec3(1./r.x));
+  return mix(u-e.w, (pow(vec3(10.), (y-e.x)/p.y)-p.w)/p.z, step(r.z+1e-7, y)); }
+vec3 store(vec3 x, vec4 p, vec4 e, vec4 r){
+  if(p.x < .5) return x;
+  if(p.x < 1.5) return power(x, 1./r.x);
+  if(p.x < 2.5) return mix(x*p.z, p.y*pow(max(x, 0.), vec3(1./r.x))-p.y+1., step(r.y, x));
+  vec3 u = x+e.w; if(r.x != 1.) u = pow(max(u, 0.), vec3(r.x));
+  return mix(e.y*u+e.z, p.y*log(max(p.z*x+p.w, 1e-9))/2.302585093+e.x, step(r.y+1e-9, x)); }
+void main(){
+  vec4 src = texture(tex, uv); vec3 l = light(plain(src), a0, a1, a2);
+  // Bright light bends softly into what a screen can show, and back.
+  if(roll < -.5){ vec3 over = max(l-.6, 0.); l = min(l, .6) + .4*over/max(.4-over, .02); }
+  l = vec3(dot(mr,l), dot(mg,l), dot(mb,l));
+  if(roll > .5){ l = max(l, 0.); vec3 over = max(l-.6, 0.); l = min(l, .6) + .4*over/(over+.4); }
+  o = vec4(clamp(store(l, b0, b1, b2), -.5, 64.)*src.a, src.a);
+}`
 const NODE = COMMON + `
 uniform sampler2D curveTex; uniform vec2 size;
-uniform float exposure, contrast, pivot, saturation, boost, hue, temperature, tint, shadows, highlights, detail, blur, sharpen, mixed;
-uniform vec4 lift, gammaC, gain, offset, low, middle, high; uniform vec2 ranges;
-uniform float curveOn, hueOn, selectOn, selectInvert, windowKind, windowInvert, qBlur, peek;
+uniform float exposure, contrast, pivot, saturation, boost, hue, temperature, tint, shadows, highlights, detail, blur, sharpen, mixed, keepLight;
+uniform vec4 lift, gammaC, gain, offset, low, middle, high; uniform vec2 ranges; uniform vec3 mixR, mixG, mixB;
+uniform float laid, mixOn, curveOn, hueOn, selectOn, selectInvert, windowKind, windowInvert, qBlur, peek;
 uniform vec3 qHue, qSat, qLum; uniform vec4 box; uniform vec2 turn; uniform float wSoft;
 vec3 hsl(vec3 c){
   c = clamp(c,0.,1.); float hi = max(c.r,max(c.g,c.b)), lo = min(c.r,min(c.g,c.b)), d = hi-lo, l = (hi+lo)*.5, h = 0.;
@@ -65,7 +90,24 @@ float matte(vec3 c){
     else w = 1.-smoothstep(-s*.5, s*.5, d.y/max(r.y*2.,.001));
     k *= windowInvert > .5 ? 1.-w : w; }
   return k; }
+/** What the node made over what came in, in the order of LAID. */
+vec3 over(vec3 a, vec3 b){
+  if(laid < 1.5) return 1.-(1.-min(a,1.))*(1.-min(b,1.));
+  if(laid < 2.5) return a+b;
+  if(laid < 3.5) return a-b;
+  if(laid < 4.5) return a*b;
+  if(laid < 5.5) return mix(2.*a*b, 1.-2.*(1.-a)*(1.-b), step(.5,a));
+  if(laid < 6.5){ vec3 d = mix(((16.*a-12.)*a+4.)*a, sqrt(max(a,0.)), step(.25,a)); return mix(a-(1.-2.*b)*a*(1.-a), a+(2.*b-1.)*(d-a), step(.5,b)); }
+  if(laid < 7.5) return mix(2.*a*b, 1.-2.*(1.-a)*(1.-b), step(.5,b));
+  if(laid < 8.5) return min(a,b);
+  if(laid < 9.5) return max(a,b);
+  if(laid < 10.5) return abs(a-b);
+  return laid < 11.5 ? b+(dot(a,LUMA)-dot(b,LUMA)) : a+(dot(b,LUMA)-dot(a,LUMA)); }
 vec3 level(vec4 w){ return w.rgb+w.a; }
+/** Lift, gamma, gain and offset. With \`own\` 0 only what all colors have in common. */
+vec3 wheels(vec3 c, float own){
+  c = c*exp2((gain.rgb*own+gain.a)*1.2) + (lift.rgb*own+lift.a)*.35*(1.-c) + level(offset)*.35;
+  return sign(c)*pow(abs(c), exp2(-(gammaC.rgb*own+gammaC.a)*1.6)); }
 void main(){
   vec4 src = texture(tex, uv); vec3 from = plain(src), c = from;
   float keep = matte(from);
@@ -81,11 +123,12 @@ void main(){
   c *= vec3(1.+temperature*.28, 1.-tint*.22, 1.-temperature*.28);
   float l = clamp(dot(c,LUMA),0.,1.);
   c += shadows*.42*(1.-smoothstep(0.,.62,l))*(c*.7+.08) + highlights*.42*smoothstep(.38,1.,l)*(1.1-c*.6);
-  c = c*exp2(level(gain)*1.2) + level(lift)*.35*(1.-c) + level(offset)*.35;
-  c = sign(c)*pow(abs(c), exp2(-level(gammaC)*1.6));
+  vec3 before = c; c = wheels(before, 1.);
+  if(keepLight > 0.) c += keepLight*(dot(wheels(before, 0.), LUMA)-dot(c, LUMA));
   l = clamp(dot(c,LUMA),0.,1.);
   float dark = 1.-smoothstep(ranges.x-.18, ranges.x+.18, l), light = smoothstep(ranges.y-.18, ranges.y+.18, l);
   c += (level(low)*dark + level(high)*light + level(middle)*clamp(1.-dark-light,0.,1.))*.35;
+  if(mixOn > .5) c = vec3(dot(mixR,c), dot(mixG,c), dot(mixB,c));
   c = (c-pivot)*contrast+pivot;
   if(hue != 0.){ float q = cos(hue), s = sin(hue); vec3 k = vec3(.57735); c = c*q + cross(k,c)*s + k*dot(k,c)*(1.-q); }
   if(curveOn > .5){
@@ -101,6 +144,7 @@ void main(){
     much *= mix(1., line(k.x,1.,1)*2., sure)*line(k.z,1.,3)*2.*mix(1., line(k.y,2.,0)*2., sure);
     c *= 1.+(line(k.x,1.,2)-.5)*1.6*sure; }
   c = mix(vec3(dot(c,LUMA)), c, much);
+  if(laid > .5) c = over(from, c);
   c = clamp(mix(from, c, keep*mixed), -.5, 8.);
   o = vec4(c*src.a, src.a);
 }`
@@ -109,6 +153,7 @@ type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> 
 export class Grader {
   private node: Program
   private camera: Program
+  private space?: Program
   private curve: WebGLTexture
   private curveKey = ''
   private targets: { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }[] = []
@@ -190,6 +235,17 @@ export class Grader {
     if (kind > 0) pass(this.camera, (set) => set('camera', kind))
     for (const node of grade.nodes) {
       if (peek?.show === 'input' && peek.node === node.id) break
+      if (node.space) {
+        const w = way(...node.space), [a, b] = [packed(w.from), packed(w.to)]
+        pass((this.space ??= this.build(SPACE)), (set) => {
+          for (let i = 0; i < 3; i++) (set('a' + i, ...a.slice(i * 4, i * 4 + 4)), set('b' + i, ...b.slice(i * 4, i * 4 + 4)), set('m' + 'rgb'[i], ...w.m.slice(i * 3, i * 3 + 3)))
+          set('roll', w.roll)
+        })
+        if (node.plain && !(peek?.show === 'matte' && peek.node === node.id)) {
+          if (peek?.node === node.id) break
+          continue
+        }
+      }
       this.draw(node, w, h, from, pass, peek?.show === 'matte' && peek.node === node.id)
       if (peek?.node === node.id) break
     }
@@ -218,7 +274,11 @@ export class Grader {
       set('hue', (n.hue * Math.PI) / 180)
       for (const name of ['contrast', 'pivot', 'saturation', 'boost', 'temperature', 'tint', 'shadows', 'highlights', 'detail', 'blur', 'sharpen', 'qBlur', 'wSoft']) set(name, n[name] / 100)
       set('mixed', n.mix / 100)
+      set('keepLight', n.keep / 100)
       for (const wheel of [...WHEELS, ...LOGS]) set(wheel === 'gamma' ? 'gammaC' : wheel, n[wheel + '.r'] / 100, n[wheel + '.g'] / 100, n[wheel + '.b'] / 100, n[wheel + '.m'] / 100)
+      set('laid', LAID.findIndex((l) => l[0] === node.laid))
+      set('mixOn', MIXER.some((name) => n[name] !== FIELDS[name][1]) ? 1 : 0)
+      ;['mixR', 'mixG', 'mixB'].forEach((name, i) => set(name, ...MIXER.slice(i * 3, i * 3 + 3).map((k) => n[k] / 100)))
       set('ranges', n.lowEnd / 100, n.highStart / 100)
       set('curveOn', node.curves ? 1 : 0)
       set('hueOn', node.curves && node.hueCurves ? 1 : 0)

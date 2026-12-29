@@ -16,6 +16,7 @@
     "@noble/hashes": "2.0.1",
     "@pixiv/three-vrm": "^3.7.0",
     "@zip.js/zip.js": "^2.29.0",
+    "fzstd": "^0.1.1",
     "mediabunny": "^1.66.8",
     "three": "^0.188.0"
   },

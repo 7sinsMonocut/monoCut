@@ -1,9 +1,10 @@
-// The color grade of an item: up to eight nodes, one after the other. Each has its own wheels,
+// The color grade of an item: up to sixteen nodes, one after the other. Each has its own wheels,
 // curves, color selection and window. Settings are ordinary look properties named "n1.lift.r",
 // so keyframes, undo, copying and saving work on them like on everything else.
 import type { Curve, Look, Prop } from './look'
+import { HOME, isSpace } from './spaces'
 
-export const NODES = 8
+export const NODES = 16
 export const WHEELS = ['lift', 'gamma', 'gain', 'offset'] as const
 export const LOGS = ['low', 'middle', 'high'] as const
 export const PARTS = ['m', 'r', 'g', 'b'] as const
@@ -25,6 +26,8 @@ export const FIELDS: Record<string, Row> = {
   blur: ['Blur', 0, 0, 100],
   sharpen: ['Sharpen', 0, 0, 100],
   mix: ['Strength', 100, 0, 100, 1, '%'],
+  /** How far red, green and blue of the wheels change the color alone. */
+  keep: ['Keep brightness', 0, 0, 100, 1, '%'],
   lowEnd: ['Low range', 33, 0, 100, 0.5, '%'],
   highStart: ['High range', 55, 0, 100, 0.5, '%'],
   qHue: ['Hue center', 0, 0, 360, 1, '°'],
@@ -45,11 +48,19 @@ export const FIELDS: Record<string, Row> = {
   wSoft: ['Window softness', 25, 0, 100, 0.5, '%'],
 }
 for (const wheel of [...WHEELS, ...LOGS]) for (const part of PARTS) FIELDS[`${wheel}.${part}`] = [`${TITLES[wheel]} ${COLORS[part]}`, 0, -100, 100, 0.1]
+/** How much of each color goes into each: "mx.rg" is the green that goes into red. */
+export const MIXER = ['r', 'g', 'b'].flatMap((to) => ['r', 'g', 'b'].map((from) => `mx.${to}${from}`))
+for (const name of MIXER) FIELDS[name] = [`${COLORS[name[4]][0].toUpperCase() + COLORS[name[4]].slice(1)} in ${COLORS[name[3]]}`, name[3] === name[4] ? 100 : 0, -400, 400, 1, '%']
 export const wheelTitle = (wheel: string) => TITLES[wheel]
 /** Curves over brightness, over hue, over brightness and over saturation. */
 export const RGB_CURVES = ['m', 'r', 'g', 'b'] as const
 export const HUE_CURVES = ['hh', 'hs', 'hl', 'ls', 'ss'] as const
 export const WINDOWS = ['', 'ellipse', 'rect', 'linear']
+/** How what a node made is laid over what came in. */
+export const LAID: [string, string][] = [
+  ['', 'In place of the picture'], ['screen', 'Screen'], ['add', 'Add'], ['subtract', 'Subtract'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['hard-light', 'Hard light'],
+  ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['color', 'Color'], ['luminosity', 'Brightness'],
+]
 /** Camera pictures that are stored flat, and what turns them into an ordinary picture. */
 export const CAMERAS: [string, string][] = [
   ['', 'Ordinary picture'],
@@ -65,7 +76,7 @@ const yes = (v: string) => v === '' || v === '1'
 export const nodeStrings = (): Record<string, (v: string) => boolean> => ({
   camera: (v) => CAMERAS.some((c) => c[0] === v),
   /** Order of the nodes in use, such as "1,3,2". */
-  nodes: (v) => v === '' || (/^[1-8](,[1-8]){0,7}$/.test(v) && new Set(v.split(',')).size === v.split(',').length),
+  nodes: (v) => v === '' || (/^\d\d?(,\d\d?)*$/.test(v) && v.split(',').every((n, i, all) => Number(n) >= 1 && Number(n) <= NODES && n === String(Number(n)) && all.indexOf(n) === i)),
   gradeOff: yes,
   ...each<(v: string) => boolean>((node) => [
     [node + '.off', yes],
@@ -74,9 +85,15 @@ export const nodeStrings = (): Record<string, (v: string) => boolean> => ({
     [node + '.selectInvert', yes],
     [node + '.window', (v) => WINDOWS.includes(v)],
     [node + '.windowInvert', yes],
+    [node + '.laid', (v) => LAID.some((l) => l[0] === v)],
+    // The color space the picture comes in, and the one this node makes of it before anything else.
+    [node + '.from', (v) => v === '' || isSpace(v)],
+    [node + '.to', (v) => v === '' || isSpace(v)],
   ]),
 })
-export const isNodeCurve = (name: string) => /^n[1-8]\.(m|r|g|b|hh|hs|hl|ls|ss)$/.test(name)
+/** Whether a setting belongs to a color node. */
+export const isNodeName = (name: string) => /^n([1-9]|1[0-6])\./.test(name)
+export const isNodeCurve = (name: string) => isNodeName(name) && /^n\d+\.(m|r|g|b|hh|hs|hl|ls|ss)$/.test(name)
 export const order = (look: Look | null | undefined) => (look?.s?.nodes ? look.s.nodes.split(',').map(Number) : [])
 
 export interface NodeAt {
@@ -86,10 +103,14 @@ export interface NodeAt {
   selectInvert: boolean
   window: string
   windowInvert: boolean
+  laid: string
   /** Three rows of 256 RGBA numbers: red green blue master, hue curves, saturation over saturation. */
   curves?: Float32Array
   curveKey: string
   hueCurves: boolean
+  /** From one color space to another, and whether that is all this node does. */
+  space?: [from: string, to: string]
+  plain: boolean
 }
 /** What to show of one node: its color selection, or the picture before or after it. */
 export type Peek = 'matte' | 'input' | 'output'
@@ -156,17 +177,18 @@ export function gradeAt(look: Look, value: (name: string) => number, shown = 0):
     const node = 'n' + id
     if (look.s?.[node + '.off'] && id !== shown) continue
     const n: Record<string, number> = {}
-    let used = id === shown
+    const laid = look.s?.[node + '.laid'] ?? ''
+    let used = id === shown || !!laid
     for (const [name, row] of Object.entries(FIELDS)) {
       n[name] = value(`${node}.${name}`)
-      if (n[name] !== row[1] && name !== 'mix' && !/^[qw][A-Z]|^lowEnd$|^highStart$|^pivot$/.test(name)) used = true
+      if (n[name] !== row[1] && name !== 'mix' && name !== 'keep' && !/^[qw][A-Z]|^lowEnd$|^highStart$|^pivot$/.test(name)) used = true
     }
-    const curves = curvesOf(look, node)
-    if (!used && !curves) continue
+    const curves = curvesOf(look, node), from = look.s?.[node + '.from'] ?? '', to = look.s?.[node + '.to'] || HOME, space: NodeAt['space'] = from && from !== to ? [from, to] : undefined
+    if (!used && !curves && !space) continue
     nodes.push({
-      id, n, curves: curves?.table, curveKey: curves?.key ?? '', hueCurves: !!curves?.hue,
+      id, n, space, plain: !used && !curves, curves: curves?.table, curveKey: curves?.key ?? '', hueCurves: !!curves?.hue,
       select: !!look.s?.[node + '.select'], selectInvert: !!look.s?.[node + '.selectInvert'],
-      window: look.s?.[node + '.window'] ?? '', windowInvert: !!look.s?.[node + '.windowInvert'],
+      window: look.s?.[node + '.window'] ?? '', windowInvert: !!look.s?.[node + '.windowInvert'], laid,
     })
   }
   return camera || nodes.length ? { camera, nodes } : undefined
