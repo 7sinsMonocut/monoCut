@@ -66,6 +66,7 @@ async function compose(c: Context, files: Map<string, File>) {
     })
     if (!got) return false
     got.forEach((take, k) => state.made.set(idOf(scenes[todo[k]], want[todo[k]]), new File([take.sound], scenes[todo[k]].name.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + '.flac', { type: 'audio/flac' })))
+    if (got.length < todo.length) throw Error(`${got.length} of ${todo.length} pieces are ready, then the graphics card ran out of memory. Close other programs or exports that use it and start again: only the missing pieces are made.`)
   }
   // Music that an earlier run placed makes way for the new one.
   layers.tracks = layers.tracks.filter((t) => !t.name?.startsWith(NAME))

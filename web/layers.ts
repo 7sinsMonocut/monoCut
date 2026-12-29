@@ -371,6 +371,13 @@ export async function restore(project: Project, assets: Map<string, File>) {
     if (bytes.length !== l.size ** 3 * 3) throw Error('Invalid LUT in this project.')
     luts.set(id, { name: String(l.name).slice(0, 80), size: l.size, data: bytes })
   }
+  // A sound effect is made from its settings, so a project may come without its file.
+  if (Array.isArray(data.tracks))
+    for (const t of stored(data))
+      if (t && !t.gen && t.look?.s?.sfx && !data.library.has(t.assetId)) {
+        validateLook(t.look)
+        restoreSound(t, data.library)
+      }
   validateLayers(data)
   return data
 }
@@ -401,10 +408,10 @@ function usedNests(data: Layers) {
   return Object.keys(out).length ? out : undefined
 }
 /** The file of a sound effect can always be made again from its settings. */
-export function restoreSound(t: Layer) {
-  if (t.gen || layers.library.has(t.assetId) || !t.look?.s?.sfx) return
+export function restoreSound(t: Layer, library = layers.library) {
+  if (t.gen || library.has(t.assetId) || !t.look?.s?.sfx) return
   const r = recipeOf(t.look)
-  if (r && sfxId(r) === t.assetId) layers.library.set(t.assetId, sfxItem(t.look)!)
+  if (r && sfxId(r) === t.assetId) library.set(t.assetId, sfxItem(t.look)!)
 }
 export const NAMES: Record<string, string> = {
   rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
@@ -420,7 +427,7 @@ export function snapshot() {
 }
 export function rollback(json: string) {
   const settings = JSON.parse(json) as Omit<Layers, 'library'>
-  for (const t of settings.tracks) restoreSound(t)
+  for (const t of stored(settings as Layers)) restoreSound(t)
   const there = (t: Layer) => t.gen || layers.library.has(t.assetId)
   settings.tracks = settings.tracks.filter(there)
   for (const n of Object.values(settings.nests ?? {})) n.tracks = n.tracks.filter(there)

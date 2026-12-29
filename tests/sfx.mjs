@@ -1,5 +1,6 @@
 // The sound effects library: adding, listening, changing, cutting, undo, copies, export and reopening.
 import { run, assert, ffmpeg } from './helper.mjs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
 await run(async (t, page, dir) => {
@@ -85,5 +86,22 @@ await run(async (t, page, dir) => {
   await slide('Pitch of the sound', -5)
   const again = await t.export('mp4')
   assert.ok(t.peak(again, 0, 0.5) > 2000, 'heard after reopening')
+
+  // A project without the files of its sound effects makes them again from their settings.
+  const bare = join(dir, 'bare.monocut')
+  const names = execFileSync('python3', ['-c', `
+import json, sys, zipfile
+a = zipfile.ZipFile(sys.argv[1]); p = json.loads(a.read('project.json')); gone = [x for x in p['assets'] if x['id'].startswith('sfx-')]
+p['assets'] = [x for x in p['assets'] if x not in gone]
+with zipfile.ZipFile(sys.argv[2], 'w') as out:
+    for n in a.namelist():
+        if n not in [x['path'] for x in gone]: out.writestr(n, json.dumps(p) if n == 'project.json' else a.read(n))
+print(len(gone))`, project, bare]).toString()
+  assert.ok(Number(names) > 0, 'files were left out')
+  await page.reload()
+  await page.locator('input[type=file][accept*="monocut"]').first().setInputFiles(bare)
+  await page.locator('.mt-bar', { hasText: 'Footsteps' }).first().waitFor()
+  const whole = await t.export('mp4')
+  assert.ok(t.peak(whole, 0, 0.5) > 2000 && t.peak(whole, 4, 0.5) > 2000, 'heard without the files')
   console.log('Search, listening, pitch and length, undo, cuts, kinds, copies, export and reopening')
 })

@@ -51,7 +51,7 @@ for (const name of [...parts.files.map((f) => 'models/' + f), 'source/' + parts.
   await writeFile(file, name !== 'env/bin/python' ? '' : `#!/usr/bin/env python3
 import json, os, subprocess, zipfile
 o = json.load(open('options'))
-if o['mode'] == 'score': o['count'] = len(o['scenes'])
+if o['mode'] == 'score': o['count'] = len(o['scenes']) - (len(o['scenes']) > 1)
 open(os.path.expanduser('~/asked.jsonl'), 'a').write(json.dumps({**o, 'heard': os.path.exists('original.wav')}) + '\\n')
 if o['mode'] == 'read':
     json.dump({'words': [{'text': w, 'start': 1000 + 400 * i, 'end': 1300 + 400 * i} for i, w in enumerate('A lamp in every window'.split())], 'language': 'en'}, open('result.json', 'w'))
@@ -203,6 +203,24 @@ try {
     const score = (await asked()).at(-1)
     assert.deepEqual([score.mode, score.scenes.length, score.scenes[0].tempo, score.scenes[0].seconds], ['score', 1, 60, 10])
     assert.match(score.scenes[0].style, /^lonely harp, instrumental/)
+    // When the card runs out of memory, the finished pieces stay and only the others are made again.
+    // Scenes begin with a caption, and this video has only one.
+    const said = page.locator('.mt-bar-text', { hasText: 'A lamp in every window' })
+    while (await said.count()) {
+      await said.first().click()
+      await page.keyboard.press('Delete')
+      await page.waitForTimeout(200)
+    }
+    await page.locator('.tool-row', { hasText: 'Music for every scene' }).click()
+    await page.getByLabel('Answer from the AI').fill('{"scenes": [{"at": 0, "name": "One", "mood": "sad", "style": "slow cello", "tempo": 60}, {"at": 3, "name": "Two", "mood": "happy", "style": "quick banjo", "tempo": 120}]}')
+    await page.getByLabel('Music of scene 2').waitFor()
+    await page.waitForTimeout(400)
+    await t.click('Add the music')
+    await page.getByText('1 of 2 pieces are ready').first().waitFor({ timeout: 25000 })
+    await t.click('Add the music')
+    await page.getByText('Music for 2 scenes added').waitFor({ timeout: 25000 })
+    const rest = (await asked()).at(-1)
+    assert.deepEqual(rest.scenes.map((s) => s.style.split(',')[0]), ['quick banjo'])
     console.log('Music for a scene from the song model')
     console.log('Page, token, cloned voice, enlarged panel, still framing without captions')
   }, { start: false, network: true })

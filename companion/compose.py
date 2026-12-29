@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -230,7 +231,10 @@ def job(options):
                           env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "ACESTEP_CHECKPOINTS_DIR": str(MODELS),
                                "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
     if done.returncode or not (Path("result.zip").is_file() or Path("result.json").is_file()):
-        raise ValueError("The song could not be made: " + done.stderr.decode(errors="replace").strip()[-400:])
+        said = done.stderr.decode(errors="replace").strip()
+        if "out of memory" in said:
+            raise ValueError("The graphics card has too little free memory. Close other programs or exports that use it and try again.")
+        raise ValueError("The song could not be made: " + said[-400:])
 
 
 def times(singer, made, want):
@@ -344,11 +348,23 @@ def compose():
     memory = torch.cuda.get_device_properties(0).total_memory / 1024**3 if gpu else 0
     # Below 16 GB the parts take turns on the graphics card.
     turns = gpu and memory < 15.5
-    writer = LLMHandler()
-    if want["mode"] != "remake":
-        said, good = writer.initialize(checkpoint_dir=str(MODELS), lm_model_path=WRITER, backend="pt", device="auto", offload_to_cpu=turns)
+
+    def words():
+        writer = LLMHandler()
+        if want["mode"] != "remake":
+            said, good = writer.initialize(checkpoint_dir=str(MODELS), lm_model_path=WRITER, backend="pt", device="auto", offload_to_cpu=turns)
+            if not good:
+                raise ValueError(said)
+        return writer
+
+    def voice():
+        singer = AceStepHandler()
+        said, good = singer.initialize_service(project_root=str(HOME), config_path=SINGER, device="auto", offload_to_cpu=turns)
         if not good:
             raise ValueError(said)
+        return singer
+
+    writer = words()
     if want["mode"] == "idea":
         # The language option only labels the song; the writer follows it when the request says so too.
         about = want["about"] + (f"\nThe vocals and lyrics are in {LANGUAGES[want['language']]}." if want["language"] and not want["instrumental"] else "")
@@ -359,20 +375,31 @@ def compose():
             "style": got.caption, "lyrics": "" if got.instrumental else got.lyrics, "tempo": got.bpm, "key": got.keyscale,
             "seconds": got.duration, "language": got.language, "instrumental": bool(got.instrumental)}), encoding="utf8")
         return
-    singer = AceStepHandler()
-    said, good = singer.initialize_service(project_root=str(HOME), config_path=SINGER, device="auto", offload_to_cpu=turns)
-    if not good:
-        raise ValueError(said)
+    singer = voice()
     if want["mode"] == "score":
         from progress import tell
         made, parts = [], []
         for i, scene in enumerate(want["scenes"]):
-            tell(f"Piece {i + 1} of {len(want['scenes'])}", i / len(want["scenes"]))
-            got = generate_music(singer, writer, GenerationParams(
-                task_type="text2music", caption=scene["style"], lyrics="[Instrumental]", instrumental=True, vocal_language="unknown",
-                bpm=scene["tempo"] and int(scene["tempo"]), keyscale=scene["key"], duration=scene["seconds"], inference_steps=8, shift=3.0, thinking=True),
-                GenerationConfig(batch_size=1, use_random_seed=False, seeds=[(want["seed"] + i) % 2**31], audio_format="flac"), save_dir="made")
+            for again in range(3):
+                tell(f"Piece {i + 1} of {len(want['scenes'])}", i / len(want["scenes"]))
+                got = generate_music(singer, writer, GenerationParams(
+                    task_type="text2music", caption=scene["style"], lyrics="[Instrumental]", instrumental=True, vocal_language="unknown",
+                    bpm=scene["tempo"] and int(scene["tempo"]), keyscale=scene["key"], duration=scene["seconds"], inference_steps=8, shift=3.0, thinking=True),
+                    GenerationConfig(batch_size=1, use_random_seed=False, seeds=[(want["seed"] + i) % 2**31], audio_format="flac"), save_dir="made")
+                if (got.success and got.audios) or again == 2:
+                    break
+                # Another program took the memory, which leaves the models half on the card. Load them again after a moment.
+                del singer, writer
+                gc.collect()
+                if gpu:
+                    torch.cuda.empty_cache()
+                time.sleep(15 * (again + 1))
+                writer, singer = words(), voice()
             if not got.success or not got.audios:
+                # The finished pieces are kept; the editor asks for the others again.
+                if made:
+                    print(got.error or got.status_message, file=sys.stderr)
+                    break
                 raise ValueError(got.error or got.status_message)
             parts.append(Path(got.audios[0]["path"]))
             made.append({"seed": want["seed"] + i, "tempo": scene["tempo"], "key": scene["key"], "timed": ""})
