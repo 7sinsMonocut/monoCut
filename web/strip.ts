@@ -114,6 +114,8 @@ export function findPanels(g: Gray, { rightToLeft = false, gap = 0.012 }: Option
       }
       const crossed = crossedSplit(g, box, colors, least)
       if (crossed) return (crossed.upright && rightToLeft ? crossed.parts.reverse() : crossed.parts).forEach((c) => visit(c, depth + 1))
+      const drawn = borderSplit(g, box)
+      if (drawn) return (drawn.upright && rightToLeft ? drawn.parts.reverse() : drawn.parts).forEach((c) => visit(c, depth + 1))
     }
     found.push(box)
   }
@@ -212,6 +214,49 @@ function crossedSplit(g: Gray, [x, y, w, h]: Box, colors: number[], least: numbe
         const score = (before + after) / 2 / long
         if (score > 0.57 && score > (best?.score ?? 0)) best = { upright, at, score }
       }
+  }
+  if (!best) return
+  const { upright, at } = best
+  const parts: Box[] = upright ? [[x, y, at, h], [x + at, y, w - at, h]] : [[x, y, w, at], [x, y + at, w, h - at]]
+  return { upright, parts }
+}
+/**
+ * Panels that nearly touch, or that lie on a larger one: the drawn border itself divides them. It is a thin
+ * dark line from side to side with paper or an even tone along one side of it. Two lines close together
+ * may be covered more, by hair or a balloon, than a lone one.
+ */
+function borderSplit(g: Gray, [x, y, w, h]: Box) {
+  const margin = Math.round(g.w * 0.13)
+  let best: { upright: boolean; at: number; score: number } | undefined
+  for (const upright of [false, true]) {
+    if (best) break
+    const long = upright ? h : w,
+      wide = upright ? w : h
+    if (long < g.w * 0.2 || wide < margin * 2) continue
+    const value = (across: number, along: number) => g.d[upright ? (y + along) * g.w + x + across : (y + across) * g.w + x + along]
+    /** Share of the length with a dark line at `at`, and bright on the side before or after it. */
+    const line = (at: number) => {
+      let before = 0, after = 0, dark = 0
+      for (let i = 0; i < long; i++) {
+        const v = Math.min(value(at - 1, i), value(at, i), value(at + 1, i))
+        if (v > 120) continue
+        dark++
+        if (Math.max(value(at - 2, i), value(at - 3, i)) > v + 90) before++
+        if (Math.max(value(at + 2, i), value(at + 3, i)) > v + 90) after++
+      }
+      return { before: before / long, after: after / long, dark: dark / long }
+    }
+    const lines = Array.from({ length: wide }, (_, at) => (at < 4 || at >= wide - 4 ? { before: 0, after: 0, dark: 0 } : line(at)))
+    for (let at = margin; at < wide - margin; at++) {
+      const l = lines[at]
+      // The far border of the gutter that starts here.
+      let far = 0, gap = 0
+      for (let k = 3; k <= Math.round(g.w * 0.035) && at + k < wide - 4; k++)
+        if (lines[at + k].before > far) (far = lines[at + k].before), (gap = k)
+      const pair = Math.min(l.after, far) + Math.max(l.after, far)
+      const score = Math.max(pair > 1.36 && Math.min(l.after, far) > 0.55 ? pair / 2 + 0.1 : 0, Math.max(l.before, l.after) > 0.86 ? Math.max(l.before, l.after) : 0)
+      if (score > (best?.score ?? 0)) best = { upright, at: score === pair / 2 + 0.1 ? at + (gap >> 1) : at, score }
+    }
   }
   if (!best) return
   const { upright, at } = best

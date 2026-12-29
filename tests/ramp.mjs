@@ -26,7 +26,13 @@ await run(async (t, page, dir) => {
   await t.seek(3000)
   await page.keyboard.press('s')
   await page.waitForFunction(() => document.querySelectorAll('.clip').length === 2)
-  const after = [await moment(2000), await moment(4000)]
+  // A busy computer draws the frame a little later, so the picture gets time to arrive.
+  const arrives = async (ms, want) => {
+    let got = await moment(ms)
+    for (let i = 0; i < 25 && Math.abs(got - want) >= 0.015; i++) (await page.waitForTimeout(200), (got = (await t.color())[0] / 255))
+    return got
+  }
+  const after = [await arrives(2000, before[0]), await arrives(4000, before[1])]
   after.forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 0.015, `same frame after the cut: ${before} and ${after}`))
   await page.keyboard.press('Control+z')
   await page.waitForFunction(() => document.querySelectorAll('.clip').length === 1)

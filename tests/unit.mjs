@@ -114,6 +114,16 @@ const { findPanels, pageCuts, readingOrder } = await import('../web/strip.ts')
   const crossed = findPanels(page((x, y) => frame(x, y) && (Math.abs(y - 200) > 4 || (x > 120 && x < 180))))
   assert.equal(crossed.length, 2, 'crossed gutter ' + JSON.stringify(crossed))
   assert.ok(Math.abs(crossed[1][1] - 200) < 9)
+  // Panels that touch: only the drawn line between them, or two lines without paper in between, divide them.
+  const lined = page(frame)
+  for (let y = 10; y < 410; y++) for (let x = 10; x < 290; x++) lined.d[y * w + x] = 170 + (noise() >> 1)
+  for (let y = 198; y < 201; y++) lined.d.fill(0, y * w + 10, y * w + 290)
+  const touching = findPanels(lined)
+  assert.equal(touching.length, 2, 'one line between two panels ' + JSON.stringify(touching))
+  assert.ok(Math.abs(touching[1][1] - 199) < 5)
+  // A line that ends in the drawing is part of it.
+  for (let y = 198; y < 201; y++) for (let x = 150; x < 290; x++) lined.d[y * w + x] = 170 + (noise() >> 1)
+  assert.equal(findPanels(lined).length, 1, 'half a line divides nothing')
   // Two stacked on the right, one tall on the left, one wide below.
   const boxes = [[0, 5, 50, 55], [55, 0, 45, 28], [55, 32, 45, 28], [0, 62, 100, 38]]
   assert.deepEqual(readingOrder(boxes, (b) => b, true), [boxes[1], boxes[2], boxes[0], boxes[3]])
@@ -141,6 +151,8 @@ const S = await import('../web/story.ts')
   for (const bad of ['In this panel he falls.', 'We see a man.', 'The narrator lies.']) assert.equal(S.check({ lines: new Map([['a', bad]]), skips: new Map() }, ['a']).length, 1, bad)
   assert.equal(S.check({ lines: new Map([['a', 'He crosses the first gate and we lose sight of him.']]), skips: new Map() }, ['a']).length, 0)
   assert.equal(S.check({ lines: new Map(), skips: new Map([['a', 'merged']]) }, ['a']).length, 2)
+  const many = [...'abcdefgh'], half = { lines: new Map(many.slice(4).map((c) => [c, 'He runs home as fast as he can.'])), skips: new Map(many.slice(0, 4).map((c) => [c, 'merged'])) }
+  assert.deepEqual(S.check(half, many).map((i) => [i.code, i.note]), [['a', true]], 'panels without words are pointed out')
   assert.equal(S.speakable('Café costs $5 — 3/4 of #1 fans agree!!! 😀 50%'), 'Cafe costs 5 dollars, 3 out of 4 of number 1 fans agree! 50 percent')
   assert.equal(S.speakable('রিকু দেরিতে জেগে ওঠে।'), 'রিকু দেরিতে জেগে ওঠে।'.normalize('NFC'))
   assert.equal(S.speakable('A loud ドーン shakes the hall'), 'A loud shakes the hall')

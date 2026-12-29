@@ -92,8 +92,11 @@ Language: ${language}
 Panels, in reading order (${codes.length}): ${codes.join(', ')}
 
 ## How to write
-- Read the whole chapter first. Then tell it as one flowing story, in the present tense, to someone who cannot see the page.
-- One to three sentences for each panel, about 12 to 45 words. Action needs fewer words and reveals can take more.
+- Read the whole chapter first. Then tell it as one flowing story, in the present tense, to someone who has never read a comic and does not know this one.
+- Every panel is its own shot, so every panel gets its own words: one or two short, simple sentences, about 6 to 25 words. Quick action needs only a few, and a reveal can take more.
+- The words belong to what that panel shows. Do not tell something before its panel comes or after it is gone. Who speaks, who reacts and what changes is enough for a small panel.
+- Let each sentence lead into the next panel, so the lines read together as one story.
+- Explain words of this world, such as skills, ranks, places and titles, in passing when they first come up.
 - Say what happens and why it matters. Turn dialogue into told story and do not use quotation marks.
 - Use names as soon as they are known, and spell them the same way every time.
 - Never mention the panel, the page, the reader, the artist or the narrator. No links, no emoji, no headings.
@@ -101,7 +104,7 @@ Panels, in reading order (${codes.length}): ${codes.join(', ')}
 - Only tell what the pictures show or the story so far says. Put anything you could not read or understand in "problems".
 
 ## Skipping
-Every code needs an entry. When a panel has nothing to tell, write "skip " and one reason:
+Every code needs an entry. Tell nearly all of them, because a picture without words makes people feel that they missed something. Only when a panel holds nothing at all to tell, write "skip " and one reason:
 ${Object.entries(SKIPS).map(([k, v]) => `- skip ${k}: ${v.toLowerCase()}`).join('\n')}
 
 ## The story so far
@@ -114,7 +117,7 @@ Reply with this JSON and nothing else:
   "narration": {
     "chapter": ${JSON.stringify(chapter)},
     "problems": [],
-    "panels": { "${a}": "…", "${b}": "skip merged" }
+    "panels": { "${a}": "…", "${b}": "…" }
   },
   "memory": {
     "summary": "the chapter in two sentences",
@@ -238,6 +241,8 @@ export function check(r: Reply, codes: string[], cut = false): Issue[] {
     const words = t.split(/\s+/).length
     if (words > 90) out.push({ code: c, text: `${words} words is long for one picture.`, note: true })
   })
+  const silent = codes.filter((c) => /^merged/.test(r.skips.get(c) ?? '') && wanted.has(c))
+  if (silent.length > 3 && silent.length > codes.length * 0.1) out.push({ code: silent[0], text: `${silent.length} panels are shown without a sentence of their own. Viewers follow more easily when every panel is told.`, note: true })
   if (codes.length && !codes.some((_, i) => told(i)) && !missing.length) out.push({ code: codes[0], text: 'Every panel is skipped, so there is nothing to narrate.' })
   if (r.memory) {
     const bad = (['characters', 'places', 'terms', 'faces'] as const).filter((k) => r.memory![k] !== undefined && !plain(r.memory![k]))
