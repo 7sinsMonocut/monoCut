@@ -23,6 +23,8 @@ export interface Setting {
   /** Only does something with Local Tools. */
   tools?: boolean
 }
+/** A frame of any size, the way src/settings.rs reads it. */
+const ownFrame = (v: string) => /^\d{2,4}x\d{2,4}$/.test(v) && v.split('x').every((n) => Number(n) >= 16 && Number(n) <= 8192)
 const pairs = (list: [Value, string][]) => () => list
 /** Feature modules add their settings here. */
 export const SETTINGS: Setting[] = [
@@ -32,7 +34,10 @@ export const SETTINGS: Setting[] = [
   { id: 'keyboard.custom', group: 'Keyboard', label: 'Your own keys', note: 'Written as JSON: { "split": "S, Ctrl B" }. An empty text takes the keys away.', usual: {}, editor: 'own_keys' },
   { id: 'interface.tools', group: 'Interface', label: 'Tools to show', note: 'Tools that cannot work on this device are left out of menus, tabs and search.', usual: 'fitting', options: pairs([['fitting', 'The ones that work here'], ['all', 'All of them']]) },
   { id: 'interface.lowPower', group: 'Interface', label: 'Low power', note: 'Smaller previews and exports for slow computers.', usual: false, editor: 'eco' },
-  { id: 'project.frame', group: 'Projects', label: 'Frame shape', usual: 'source', editor: 'frame', options: pairs([['source', 'Same as first clip'], ['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square'], ['4:5', '4:5 portrait'], ['4:3', '4:3 classic'], ['21:9', '21:9 cinema']]) },
+  { id: 'project.frame', group: 'Projects', label: 'Frame shape', usual: 'source', note: 'Or a size of its own, written as "2048x858" in the settings file.', editor: 'frame', options: () => {
+      const own = String(values['project.frame'] ?? '')
+      return [['source', 'Same as first clip'], ['16:9', '16:9 landscape'], ['9:16', '9:16 vertical'], ['1:1', '1:1 square'], ['4:5', '4:5 portrait'], ['4:3', '4:3 classic'], ['21:9', '21:9 cinema'], ...(ownFrame(own) ? [[own, own.replace('x', ' × ')] as [Value, string]] : [])]
+    } },
   { id: 'project.autosave', group: 'Projects', label: 'Autosave on this device', note: 'Clearing the site data of this browser removes autosaved projects. Save a .monocut file for anything you want to keep.', usual: true, editor: 'autosave' },
   { id: 'project.addImports', group: 'Projects', label: 'Add imports to timeline', usual: true, editor: 'append' },
   { id: 'playback.loop', group: 'Playback', label: 'Loop playback', usual: false, editor: 'repeat' },
@@ -113,7 +118,7 @@ let text = '',
   problem = '',
   started: Promise<void> | undefined
 const fits = (s: Setting, v: unknown): v is Value =>
-  s.options ? s.options().some(([o]) => o === v) || (s.id.startsWith('models.') && typeof v === 'string')
+  s.options ? s.options().some(([o]) => o === v) || (s.id.startsWith('models.') && typeof v === 'string') || (s.id === 'project.frame' && typeof v === 'string' && ownFrame(v))
   : typeof s.usual === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string')
   : typeof v === typeof s.usual && (typeof v !== 'number' || (Number.isFinite(v) && v >= (s.range?.[0] ?? -Infinity) && v <= (s.range?.[1] ?? Infinity)))
 export function setting(id: string): Value {

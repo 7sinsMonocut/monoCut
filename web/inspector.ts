@@ -7,8 +7,9 @@ import { hasPoses } from './face'
 import { family, offered } from './fonts'
 import { luts } from './fx'
 import { drawPoints, pickPoint } from './gizmo'
+import { masksPanel } from './masks'
 import { cameraPanel, lightPanel, shape3d, solidPanel, space3d } from './inspector3d'
-import { layers, layerSpan, ownLane, seen, type Layer, type Layers } from './layers'
+import { layerName, layers, layerSpan, ownLane, seen, type Layer, type Layers } from './layers'
 import { ANIMS, BLENDS, curveTable, EASES, PROPS, TRANSITIONS, type Curve, type Ease } from './look'
 import { strength, useRamp } from './ramp'
 import { RAMPS } from './shapes'
@@ -153,7 +154,7 @@ const FORCED = new Set(['Animation', 'Letters and words', 'Move the whole text']
 export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
-  d.open = open.has(name) || name === 'Added effects' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
+  d.open = open.has(name) || name === 'Added effects' || name === 'Nest' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
   d.ontoggle = () => {
     if (d.open) open.add(name)
     else open.delete(name)
@@ -385,13 +386,21 @@ const beat = () => {
   l.classList.add('beat')
   return l
 }
+/** Rarely needed, so it stays folded until something in it is used. */
+function stretch() {
+  const all = el('details', '', 'more'), names = ['scaleX', 'scaleY', 'anchorX', 'anchorY']
+  all.append(el('summary', 'Stretch and turning point'), prop('scaleX', 'Stretch sideways', [-200, 300]), prop('scaleY', 'Stretch up', [-200, 300]), prop('anchorX', 'Turning point X', [-50, 150]), prop('anchorY', 'Turning point Y', [-50, 150]))
+  all.open = names.some((n) => target().look?.v?.[n] !== undefined || target().look?.k?.[n])
+  return all
+}
 function transform(size = true) {
   section(
     'Position and size', [...group('transform'), 'flipX', 'flipY', 'fit'],
-    prop('x'), prop('y'), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'),
+    prop('x', 'Position X', [-100, 200]), prop('y', 'Position Y', [-100, 200]), size && prop('scale', 'Scale', [5, 300]), prop('rotation', 'Rotation', [-180, 180]), prop('opacity'),
     target() instanceof ClipTarget && style('Fit in frame', 'fit', [['contain', 'Show everything'], ['cover', 'Fill the frame'], ['blur', 'Blurred background'], ['stretch', 'Stretch']], 'contain'),
     target() instanceof ClipTarget && backLight(),
     line(flag('Mirror', 'flipX'), flag('Flip', 'flipY')),
+    !(target() instanceof CueTarget) && stretch(),
   )
 }
 function color(master = false) {
@@ -456,6 +465,7 @@ function cutout(kind: Target) {
     prop('maskX'), prop('maskY'), prop('maskW', 'Mask width', [1, 150]), prop('maskH', 'Mask height', [1, 150]), prop('maskRot', 'Mask rotation', [-180, 180]), prop('maskFeather'),
     line(flag('Invert', 'maskInvert'), flag('Smooth corners', 'maskSmooth')),
   )
+  masksPanel()
   section('Light', [...group('light'), 'lightColor'], prop('lightPower'), prop('lightAmbient'), prop('lightX'), prop('lightY'), prop('lightSize'), colored('Light color', 'lightColor', '#ffffff'))
   if (!(kind instanceof LayerTarget && kind.layer.gen === 'null')) section('Crop', group('crop'), ...group('crop').map((n) => prop(n)))
 }
@@ -581,8 +591,11 @@ function layerPanel(t: LayerTarget) {
   }
   const solid = isSolid(layers, t.layer)
   if (t.layer.gen !== 'adjust') {
+    if (t.layer.gen === 'text') wordsPanel()
+    if (t.layer.gen === 'nest')
+      section('Nest', [], el('p', 'Several layers that are moved, colored and masked as one picture.'), press('Take it apart', () => emit('cmd', 'unnest'), 'Puts its layers back on the timeline, where you can change each of them'))
     const width = el('div')
-    width.append(widthRow(() => layer().width, (v) => patch({ width: v }, 'width')))
+    if (t.layer.gen !== 'text') width.append(widthRow(() => layer().width, (v) => patch({ width: v }, 'width')))
     root!.append(beat())
     transform()
     root!.lastElementChild!.querySelector('summary')!.after(width)
@@ -617,7 +630,7 @@ function layerPanel(t: LayerTarget) {
       prop('sceneMany', 'Amount'), prop('sceneSize', 'Size', [20, 400]), prop('sceneSpeed', 'Speed', [-300, 300]), prop('sceneSoft', 'Softness'), prop('sceneTurn', 'Direction', [-180, 180]), prop('sceneSeed', 'Variation', [0, 99]),
       prop('ratio', 'Height ratio', [1, 300]),
     )
-  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll'].includes(t.layer.gen)) {
+  if (t.layer.gen && !['adjust', 'null', 'sound', 'mouth', 'scene', 'doll', 'text', 'nest'].includes(t.layer.gen)) {
     const open = t.layer.gen === 'line' || t.layer.gen === 'path'
     section(
       'Shape', [...group('shape').filter((n) => n !== 'ratio')],
@@ -636,9 +649,9 @@ function layerPanel(t: LayerTarget) {
   section(
     'Layering', ['blend', 'parent', 'matte', 'shot'],
     style('Blend', 'blend', BLENDS.map((b): [string, string] => [b, b === 'normal' ? 'Normal' : b === 'lighter' ? 'Add' : b[0].toUpperCase() + b.slice(1).replace('-', ' ')]), 'normal'),
-    pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || seen(layers.library.get(x.assetId)?.kind))).map((x): [string, string] => [x.id, x.name || x.gen || layers.library.get(x.assetId)?.file.name || 'Layer'])], () => target().text('parent'), (v) => target().setText('parent', v)),
+    pickOne('Follow layer', [['', 'None'], ...layers.tracks.filter((x) => x.id !== t.id && (x.gen || seen(layers.library.get(x.assetId)?.kind))).map((x): [string, string] => [x.id, layerName(x)])], () => target().text('parent'), (v) => target().setText('parent', v)),
     style('Belongs to', 'shot', [['', 'The whole video'], ['1', 'The shot under it, and moves with its cuts']]),
-    style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'By its shape'], ['luma', 'By its brightness'], ['luma-invert', 'By its darkness']]),
+    style('Cut out using the layer above', 'matte', [['', 'No'], ['alpha', 'By its shape'], ['alpha-invert', 'By what is around it'], ['luma', 'By its brightness'], ['luma-invert', 'By its darkness']]),
   )
   if (item?.hasAudio) sound()
   color()
@@ -666,6 +679,36 @@ export function fonts(): [string, string][] {
   const list: [string, string][] = [['sans-serif', 'Sans'], ['system-ui', 'System'], ['serif', 'Serif'], ['monospace', 'Mono']]
   for (const [id, item] of layers.library) if (item.face) list.push(['mc-' + id, item.file.name.replace(/\.[^.]+$/, '')])
   return list
+}
+const WEIGHTS: [string, string][] = [['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]
+const lettering = () =>
+  section(
+    'Text details', [...group('type'), 'outlineColor', 'boxColor'],
+    ...['spacing', 'leading', 'outlineW', 'shadow', 'textGlow', 'boxPad', 'boxRadius', 'boxOpacity'].map((n) => prop(n)),
+    colored('Outline color', 'outlineColor', '#000000'), colored('Box color', 'boxColor', '#000000'),
+  )
+/** A text that is a layer keeps everything in its look. */
+function wordsPanel() {
+  const area = el('textarea')
+  area.setAttribute('aria-label', 'Text')
+  area.maxLength = 10000
+  area.rows = 3
+  area.oninput = () => area.value.trim() && target().change((look) => void ((look.s ??= {}).words = area.value), 'words')
+  syncs.push(() => {
+    if (!busy(area)) area.value = target().text('words', 'Text')
+  })
+  const now = target().text('face'), list = [...fonts(), ...offered()]
+  section(
+    'Text', [...group('words'), 'words', 'face', 'align', 'fill', 'fill2', 'weight', 'italic', 'upper', 'outlined', 'boxed'],
+    area,
+    pickOne('Font', [...(now && !list.some(([id]) => id === now) ? [[now, now] as [string, string]] : []), ...list], () => target().text('face') || 'sans-serif', (v) => void family(v).then((f) => target().setText('face', f))),
+    prop('size', 'Size', [8, 300]), prop('wide', 'Line width', [0, 100]),
+    colored('Color', 'fill', '#ffffff'), colored('Second color', 'fill2', '', 'None'),
+    style('Align', 'align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], 'center'),
+    style('Weight', 'weight', WEIGHTS, '600'),
+    line(flag('Italic', 'italic'), flag('Capitals', 'upper')), line(flag('Outline', 'outlined'), flag('Box', 'boxed')),
+  )
+  lettering()
 }
 function cuePanel(t: CueTarget) {
   const cue = () => (target() instanceof CueTarget ? (target() as CueTarget).cue : t.cue)
@@ -701,7 +744,7 @@ function cuePanel(t: CueTarget) {
     sizeRow, wideRow,
     tint('Color', () => cue().color, (v) => patch({ color: v }, 'color')),
     pickOne('Align', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], () => cue().alignment, (v) => patch({ alignment: v as 'left' })),
-    style('Weight', 'weight', [['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']], '600'),
+    style('Weight', 'weight', WEIGHTS, '600'),
     line(flag('Italic', 'italic'), flag('Capitals', 'upper')),
     line(tick('Outline', () => cue().outline, (v) => patch({ outline: v })), tick('Box', () => cue().background, (v) => patch({ background: v }))),
     style('Place', 'shot', [['', 'In front of everything'], ['1', 'Behind the cut-out subject, moves with the shot'], ['front', 'In front of the subject, moves with the shot']]),
@@ -718,11 +761,7 @@ function cuePanel(t: CueTarget) {
   root!.append(easing(), beat())
   transform()
   space3d(t)
-  section(
-    'Text details', [...group('type'), 'outlineColor', 'boxColor'],
-    ...['spacing', 'leading', 'outlineW', 'shadow', 'textGlow', 'boxPad', 'boxRadius', 'boxOpacity'].map((n) => prop(n)),
-    colored('Outline color', 'outlineColor', '#000000'), colored('Box color', 'boxColor', '#000000'),
-  )
+  lettering()
   stackPanel()
 }
 function masterPanel() {
@@ -744,7 +783,7 @@ function masterPanel() {
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look), !!t.look?.s?.sfx, t.layer.name] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look)])
+  return JSON.stringify([t.kind, t.id, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look), t.look?.m?.map((o) => [o.name, o.lines.length])])
 }
 /** Show how far each slider is along its track. */
 function fill() {
@@ -775,7 +814,7 @@ export function inspector() {
   const name =
     t instanceof ClipTarget ? 'Clip' : t instanceof CueTarget ? (t.cue.kind === 'title' ? 'Title' : 'Caption')
     : t instanceof ChannelTarget ? (t.id === 'M' ? 'Whole mix' : 'Channel ' + t.id)
-    : t instanceof LayerTarget ? t.layer.name || layers.library.get(t.layer.assetId)?.file.name || 'Layer' : 'Project'
+    : t instanceof LayerTarget ? layerName(t.layer) : 'Project'
   title.append(el('h2', name))
   const lock = el('small', '')
   syncs.push(() => (lock.textContent = target().locked ? 'Locked' : ''))

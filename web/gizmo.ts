@@ -59,7 +59,7 @@ function inside(box: Box | undefined, x: number, y: number, slack: number) {
   const a = (-box.rotation * Math.PI) / 180,
     dx = x - box.cx,
     dy = y - box.cy
-  return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= box.w / 2 + slack && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= box.h / 2 + slack
+  return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= Math.abs(box.w) / 2 + slack && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= Math.abs(box.h) / 2 + slack
 }
 function pick(x: number, y: number, slack: number): Target | undefined {
   const seq = sequence(),
@@ -103,8 +103,8 @@ export function drawGizmo() {
   if (deep) return drawHandles(svg, t!)
   if (!box) return
   const g = node('g', { transform: `translate(${v.x + box.cx * v.k} ${v.y + box.cy * v.k}) rotate(${box.rotation})`, class: quiet ? 'quiet' : '' })
-  const w = box.w * v.k,
-    h = box.h * v.k
+  const w = Math.abs(box.w) * v.k,
+    h = Math.abs(box.h) * v.k
   g.append(node('rect', { x: -w / 2, y: -h / 2, width: w, height: h, class: 'frame' }))
   if (!t!.locked) {
     g.append(node('line', { x1: 0, y1: -h / 2, x2: 0, y2: -h / 2 - 22, class: 'frame' }))
@@ -192,7 +192,7 @@ function press(e: PointerEvent) {
       item.set('rotation', turn0 + (((a - box.rotation + 540) % 360) - 180), tag)
     } else if (grip === 'size') {
       const k = Math.hypot(now[0] - box.cx, now[1] - box.cy) / Math.max(1, Math.hypot(start[0] - box.cx, start[1] - box.cy))
-      if (item instanceof LayerTarget && !item.keyed('scale')) item.patch({ width: Math.max(1, Math.min(400, Math.round(width0 * k * 10) / 10)) }, tag)
+      if (item instanceof LayerTarget && item.layer.gen !== 'text' && !item.keyed('scale')) item.patch({ width: Math.max(1, Math.min(400, Math.round(width0 * k * 10) / 10)) }, tag)
       else item.set('scale', Math.round(scale0 * k * 10) / 10, tag)
     } else {
       let dx = now[0] - start[0],

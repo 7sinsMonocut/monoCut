@@ -28,6 +28,7 @@ import { visualize, visualNames, WINDOW } from './visualize'
 import { TRANSITIONS, type Key, type Look } from './look'
 import { isFlow } from './flow'
 import { change, onSettings } from './settings'
+import { stored } from './nest'
 import { sources } from './sources'
 import { sourceAt, spanOf, warpOf } from './warp'
 import { monitorTime, sequence } from './monitor'
@@ -68,6 +69,7 @@ function texts() {
     el('small', 'With text selected, a style restyles it. Letter animations are under Animations.', 'shelf-note'),
     ...[...new Set(STYLES.map((s) => s.group))].flatMap((g) => [heading(g), grid(...STYLES.filter((s) => s.group === g).map(styleCard))]),
     heading('More'),
+    Object.assign(button('Text as a layer', () => addLayer({ gen: 'text', name: 'Text', look: { v: { size: 80 }, s: { words: 'Your text', weight: '700' } } }, at())), { title: 'Can lie between pictures, follow a layer, and take masks, effects and blend modes' }),
     button('Edit all captions', () => emit('cmd', 'captions')),
     picker('Import SRT, VTT, ASS or LRC', '.srt,.vtt,.ass,.ssa,.lrc', async (files) => {
       for (const f of files) emit('subtitles', { name: f.name, text: await f.text() })
@@ -351,7 +353,7 @@ function audio() {
     }
     drop.title = 'Remove from the project'
     drop.setAttribute('aria-label', 'Remove ' + item.file.name)
-    drop.disabled = layers.tracks.some((t) => t.assetId === id)
+    drop.disabled = stored(layers).some((t) => t.assetId === id)
     drop.onclick = () => {
       layers.library.delete(id)
       emit('edit')

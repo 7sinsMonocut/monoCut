@@ -84,7 +84,9 @@ Neighboring 3D items share one space, so they can stand in front of and behind e
 
 Click a card in **Effects** to use it on the selected clip, or on the whole video when nothing is selected. Fine-tune it on the right. **Adjustment** adds a layer that changes everything below it for as long as it lasts. Load a `.cube` file to use your own LUT. **Color scopes** in Tools shows waveform, RGB parade, vectorscope and histogram.
 
-Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte, by its shape, its brightness or its darkness.
+Chroma key removes a backdrop color. Masks limit a clip to a rectangle, ellipse, star, heart or a path you draw. A layer can also use the layer above it as its matte, by its shape, by what is around it, by its brightness or its darkness.
+
+**Masks** in the inspector holds a list of masks with curved lines. Each one adds to what is seen, takes away from it or keeps only what lies inside, and has its own softness, size and strength.
 
 **Tools → Remove the background** finds the character or subject with a model on your own computer. In a picture it becomes a layer of its own and the background is painted in behind it. In a video a mask follows it, and you can tighten, soften or turn around that mask under **Background**. This needs [Local Tools](../companion/README.md#extensions).
 
@@ -100,7 +102,7 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds 63 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 75 effects with live previews: outlines, shadows, glow and rim light around a cut-out, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
@@ -257,6 +259,18 @@ While playing, the preview becomes smaller when the device cannot keep up. It is
 ## Projects
 
 Work is saved on this device while you edit. **Save** writes a portable `.monocut` file with the media inside, for a backup or another device. Clearing the browser's site data removes the copy on the device but not saved files.
+
+### Projects of other editors
+
+**Browse projects** and **Open** also take projects of Premiere Pro (`.prproj`).
+
+1. Choose the project file. If it has several sequences, choose one. Sequences inside of it come along.
+2. A project only remembers where its media was. Show monoCut the files or the folder, and it finds them by their names. A file of the same name with another ending counts too, so a clip that browsers cannot play, such as ProRes, can be converted to MP4 first.
+3. **What came over** lists what is the same, what is only close and what is left out. **Save this list** keeps it.
+
+Cuts, speed, movement, masks, blend modes, transitions, titles, captions, markers, volume and nested sequences become ordinary clips, layers and keyframes that you can go on editing. Effects are rebuilt with monoCut's own ones, not run from the other program. A plug-in that is not known gets monoCut's nearest effect of that kind when its name tells what it does. The curves of Lumetri Color come over, its color wheels and the second color selection do not yet. A clip whose file is missing becomes a card with its name.
+
+This part is new. It was made by studying files, without the other program at hand, so compare the result with your original.
 
 ## Export
 

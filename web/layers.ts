@@ -7,6 +7,7 @@ import { validateLook, value, type Look } from './look'
 import { readModel, type Model } from './models'
 import { recipeOf, sfxId, sfxItem } from './sfx'
 import { usedRecipes } from './recipe'
+import { circular, stored, type Nest } from './nest'
 import { spanOf } from './warp'
 
 export type Kind = 'audio' | 'overlay' | 'font' | 'model'
@@ -42,7 +43,7 @@ export interface Layer {
   link?: string
   sync?: boolean
 }
-export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene', 'doll']
+export const GENERATED = ['rect', 'ellipse', 'polygon', 'star', 'heart', 'line', 'arrow', 'path', 'sound', 'adjust', 'null', 'solid', 'camera', 'light', 'mouth', 'scene', 'doll', 'text', 'nest']
 /** Stills have no natural end. An hour is ample and keeps range checks simple. */
 export const STILL_MS = 3600000
 export const layerSpan = (t: Pick<Layer, 'from' | 'to' | 'speed' | 'look'>) => spanOf(t)
@@ -76,6 +77,8 @@ export type Style = Pick<
 export interface Layers {
   version: 1
   tracks: Layer[]
+  /** Timelines that layers of the kind 'nest' show, by ID. */
+  nests?: Record<string, Nest>
   visual: Visual
   blur: number
   color?: ColorGrade
@@ -303,7 +306,14 @@ export function validateLayers(data: Layers) {
       validateLook(c.look)
     }
   }
-  for (const t of data.tracks) {
+  if (data.nests !== undefined) {
+    if (!data.nests || typeof data.nests !== 'object' || Array.isArray(data.nests) || Object.keys(data.nests).length > 2000) throw Error('Invalid nests.')
+    for (const [id, n] of Object.entries(data.nests))
+      if (!/^[-a-z0-9]{1,80}$/i.test(id) || typeof n?.name !== 'string' || n.name.length > 256 || ![n.width, n.height, n.length].every(Number.isSafeInteger) || !valid(n.width, 1, 32768) || !valid(n.height, 1, 32768) || !valid(n.length, 1, 86400000) || !Array.isArray(n.tracks) || n.tracks.length > 10000)
+        throw Error('Invalid nests.')
+    if (circular(data.nests)) throw Error('A nest contains itself.')
+  }
+  for (const t of stored(data)) {
     const item = data.library.get(t.assetId)
     validateLook(t.look)
     if (
@@ -314,6 +324,7 @@ export function validateLayers(data: Layers) {
       (t.sync !== undefined && typeof t.sync !== 'boolean') ||
       typeof t.id !== 'string' ||
       !t.id ||
+      t.id.includes('/') ||
       ids.has(t.id) ||
       typeof t.panel !== 'string' ||
       typeof t.locked !== 'boolean' ||
@@ -326,8 +337,8 @@ export function validateLayers(data: Layers) {
       !valid(t.from, 0, t.to - 1) ||
       t.to > (item?.duration ?? STILL_MS) ||
       !valid(t.gain, 0, 4) ||
-      !valid(t.x, -100, 200) ||
-      !valid(t.y, -100, 200) ||
+      !valid(t.x, -5000, 5000) ||
+      !valid(t.y, -5000, 5000) ||
       !valid(t.width, 1, 400) ||
       !valid(t.opacity, 0, 1) ||
       !valid(t.fade, 0, 60000)
@@ -375,12 +386,33 @@ function usedLuts(looks: (Look | null | undefined)[]) {
   }
   return out
 }
+/** Nests that nothing shows any more are left out when a project is saved. */
+function usedNests(data: Layers) {
+  const out: Record<string, Nest> = {}
+  const take = (tracks: Layer[]) => {
+    for (const t of tracks) {
+      const id = t.gen === 'nest' ? (t.look?.s?.nest ?? '') : '', nest = data.nests?.[id]
+      if (!nest || out[id]) continue
+      out[id] = nest
+      take(nest.tracks)
+    }
+  }
+  take(data.tracks)
+  return Object.keys(out).length ? out : undefined
+}
 /** The file of a sound effect can always be made again from its settings. */
 export function restoreSound(t: Layer) {
   if (t.gen || layers.library.has(t.assetId) || !t.look?.s?.sfx) return
   const r = recipeOf(t.look)
   if (r && sfxId(r) === t.assetId) layers.library.set(t.assetId, sfxItem(t.look)!)
 }
+export const NAMES: Record<string, string> = {
+  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
+  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent', solid: '3D object', camera: 'Camera', light: 'Light', mouth: 'Mouth', scene: 'Background', doll: 'Character', text: 'Text', nest: 'Nest',
+}
+/** What a layer is called: its own name, its words, its nest or its file. */
+export const layerName = (t: Layer) =>
+  t.name || (t.gen === 'text' && t.look?.s?.words?.trim().split('\n')[0].slice(0, 80)) || (t.gen === 'nest' && layers.nests?.[t.look?.s?.nest ?? '']?.name) || layers.library.get(t.assetId)?.file.name || NAMES[t.gen ?? ''] || 'Layer'
 /** Everything undo needs. Media files stay in memory and are referenced by ID. */
 export function snapshot() {
   const { library, ...settings } = layers
@@ -389,8 +421,10 @@ export function snapshot() {
 export function rollback(json: string) {
   const settings = JSON.parse(json) as Omit<Layers, 'library'>
   for (const t of settings.tracks) restoreSound(t)
-  settings.tracks = settings.tracks.filter((t) => t.gen || layers.library.has(t.assetId))
-  Object.assign(layers, { master: undefined, mixer: undefined }, settings)
+  const there = (t: Layer) => t.gen || layers.library.has(t.assetId)
+  settings.tracks = settings.tracks.filter(there)
+  for (const n of Object.values(settings.nests ?? {})) n.tracks = n.tracks.filter(there)
+  Object.assign(layers, { master: undefined, mixer: undefined, nests: undefined }, settings)
 }
 export function pack(
   assets: ProjectAsset[],
@@ -400,7 +434,9 @@ export function pack(
 ) {
   validateLayers(layers)
   const { library, ...settings } = layers
-  const all = [...looks, layers.master, ...layers.tracks.map((t) => t.look)], lut = usedLuts(all), effects = usedRecipes(all)
+  settings.nests = usedNests(layers)
+  if (!settings.nests) delete settings.nests
+  const all = [...looks, layers.master, ...stored(layers).map((t) => t.look)], lut = usedLuts(all), effects = usedRecipes(all)
   plugins.studio = { ...settings, ...(Object.keys(lut).length ? { luts: lut } : {}), ...(effects.length ? { effects } : {}) }
   for (const [id, item] of library) {
     const file = item.file

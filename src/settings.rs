@@ -41,6 +41,13 @@ pub const FRAMES: &[(&str, u32, u32)] = &[
     ("21:9", 2520, 1080),
 ];
 
+/// A frame of any size, written as "2048x858".
+pub fn own_frame(name: &str) -> Option<(u32, u32)> {
+    let (w, h) = name.split_once('x')?;
+    let size = |n: &str| n.parse::<u32>().ok().filter(|n| (16..=8192).contains(n));
+    Some((size(w)?, size(h)?))
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -90,7 +97,7 @@ impl Settings {
 
     pub fn valid(&self) -> bool {
         matches!(self.format.as_str(), "mp4" | "webm" | "wav" | "gif")
-            && FRAMES.iter().any(|f| f.0 == self.frame)
+            && (own_frame(&self.frame).is_some() || FRAMES.iter().any(|f| f.0 == self.frame))
             && [854, 1280, 1920, 2560, 3840].contains(&self.edge)
             && [24, 25, 30, 48, 60].contains(&self.fps)
             && [1, 3, 6, 12, 24, 50].contains(&self.mbps)
@@ -113,6 +120,9 @@ impl Settings {
 
     /// Source size, or a fixed frame large enough to hold it.
     pub fn frame_size(&self, w: u32, h: u32) -> (u32, u32) {
+        if let Some(own) = own_frame(&self.frame) {
+            return own;
+        }
         let Some((_, fw, fh)) = FRAMES.iter().find(|f| f.0 == self.frame && f.1 > 0) else {
             return (w, h);
         };
@@ -163,6 +173,12 @@ mod tests {
         assert_eq!(s.frame_size(1920, 1080), (1080, 1920));
         assert_eq!(s.frame_size(3840, 2160), (2160, 3840));
         s.frame = "7:3".into();
+        assert!(!s.valid());
+        // Any size of its own, as other editors have it.
+        s.frame = "2048x858".into();
+        assert!(s.valid());
+        assert_eq!(s.frame_size(640, 360), (2048, 858));
+        s.frame = "2048x9".into();
         assert!(!s.valid());
     }
 

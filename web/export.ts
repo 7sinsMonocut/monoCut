@@ -9,6 +9,7 @@ import { soundCodec } from './codec'
 import { mix, rate } from './audio'
 import { CUT, Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
+import { parts, stored } from './nest'
 import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
 import { soundsOf } from './listen'
 import { PROPS, text, value, type Look } from './look'
@@ -46,7 +47,10 @@ interface Picture {
   max: number
 }
 /** Largest scale this look ever reaches, so decoding keeps enough detail. */
-const largest = (look?: Look | null) => Math.max(100, value(look, 'scale', 0), ...(look?.k?.scale?.map((k) => k.v) ?? [])) / 100
+const largest = (look?: Look | null) => {
+  const most = (name: string) => Math.max(...[value(look, name, 0), ...(look?.k?.[name]?.map((k) => k.v) ?? [])].map(Math.abs))
+  return Math.max(100, (most('scale') * Math.max(most('scaleX'), most('scaleY'))) / 100) / 100
+}
 
 /** Sequential decoder pool. Each picture is decoded once, in order. */
 class Decoder {
@@ -180,7 +184,7 @@ export async function encode(
     // Panel-linked recordings start where their scene starts.
     const mixData: Layers = { ...data, tracks: tracksFor(data, scenes).map((t) => ({ ...t, panel: '' })) }
     const seq: Sequence = toSequence({ ...plan, width, height })
-    if (!sound) await crowd(mixData.tracks, (id) => data.library.get(id)?.model?.avatar)
+    if (!sound) await crowd(stored(mixData), (id) => data.library.get(id)?.model?.avatar)
     const pictures: Picture[] = []
     let elapsed = seq.total
     const showPrimary = primaryVisible(data) && !sound
@@ -204,14 +208,15 @@ export async function encode(
         pictures.push({ ...range, video })
       }
     }
-    for (const t of mixData.tracks) {
+    for (const { t, lo, hi, top } of parts(mixData)) {
       signal.throwIfAborted()
       if (t.gen || data.library.get(t.assetId)?.kind === 'model') continue
       const item = data.library.get(t.assetId)!
-      if (isPicture(data, t) && isVisible(data, t) && !sound) {
+      if (isPicture(data, t) && !t.hidden && isVisible(data, top) && !sound) {
+        const start = Math.max(t.start, lo), late = start - t.start
         const range = {
-          id: t.id, start: t.start, end: layerEnd(t), from: t.from, to: t.to, source: (ms: number) => sourceAt(t, ms),
-          max: Math.max(width, height) * largest(t.look) * Math.max(0.05, t.width / 100) * (text(t.look, 'space') ? 2.6 : 1.8),
+          id: t.id, start, end: Math.min(layerEnd(t), hi), from: t.from, to: t.to, source: (ms: number) => sourceAt(t, ms + late),
+          max: Math.max(width, height) * largest(t.look) * (t === top ? 1 : largest(top.look)) * Math.max(0.05, t.width / 100) * (text(t.look, 'space') ? 2.6 : 1.8),
         }
         if (item.image) pictures.push({ ...range, image: item.image })
         else {
@@ -221,7 +226,7 @@ export async function encode(
         }
         const cut = t.look?.s?.cut ? data.library.get(t.look.s.cut) : undefined
         if (cut) {
-          const late = value(t.look, 'cutFrom', 0), mask = { ...range, id: t.id + CUT, from: t.from - late, to: Math.max(1, t.to - late), source: (ms: number) => sourceAt(t, ms) - late }
+          const by = value(t.look, 'cutFrom', 0), mask = { ...range, id: t.id + CUT, from: t.from - by, to: Math.max(1, t.to - by), source: (ms: number) => sourceAt(t, ms + late) - by }
           if (cut.image) pictures.push({ ...mask, image: cut.image })
           else {
             const video = await source(cut.file).getPrimaryVideoTrack()

@@ -80,7 +80,7 @@ export function cameraPanel(t: LayerTarget) {
     'Camera', [...group('camera').filter((n) => !['aperture', 'focus', 'haze', 'shake'].includes(n)), ...group('space'), 'rotation', 'aim'],
     prop('dist', 'Distance', [5, 400]), prop('lens', 'Lens', [12, 200]), ...angles(), prop('rotation', 'Roll', [-180, 180]),
     aim(t, 'Look at'),
-    ...(t.text('aim') ? [] : [prop('x', 'Look at: across'), prop('y', 'Look at: down'), prop('z', 'Look at: depth', [-200, 600])]),
+    ...(t.text('aim') ? [] : [prop('x', 'Look at: across', [-100, 200]), prop('y', 'Look at: down', [-100, 200]), prop('z', 'Look at: depth', [-200, 600])]),
     line(press('Look around…', () => emit('cmd', 'view-free'), 'Turn the view without moving the camera, then use Camera here')),
     el('small', 'At 100 % distance, things at depth 0 have the size they have without a camera, with every lens.'),
   )

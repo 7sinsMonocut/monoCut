@@ -175,7 +175,7 @@ export function animPanel() {
   const t = target()
   if (!canMove(t)) return
   const s = t.look?.s ?? {},
-    words = t instanceof CueTarget,
+    words = t instanceof CueTarget || (t instanceof LayerTarget && t.layer.gen === 'text'),
     letters = !!(LETTERS[s.anim ?? ''] || LETTERS[s.animLeave ?? ''])
   if (words)
     section(

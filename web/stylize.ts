@@ -125,6 +125,39 @@ export const EFFECTS: Record<string, Effect> = {
     code: `vec2 p = plane(at); float r = length(p)*100./zoom, w = 6.28318/floor(parts), a = mod(atan(p.y,p.x)+radians(turn), w); a = abs(a-w*.5);
       return pick(paper(vec2(cos(a),sin(a))*r+spot(x,y)));`,
   },
+  frame: {
+    name: 'Move and turn', group: 'Distort', about: 'Moves, turns and stretches the picture inside of itself. Past its edge there is nothing, a mirror image, or the picture again.',
+    set: {
+      x: ['Place X', 50, -5000, 5000, 0.1, '%'], y: ['Place Y', 50, -5000, 5000, 0.1, '%'], wide: ['Width', 100, -5000, 5000, 0.5, '%'], tall: ['Height', 100, -5000, 5000, 0.5, '%'], turn: ['Turn', 0, -36000, 36000, 0.5, '°'],
+      lean: ['Slant', 0, -85, 85, 0.5, '°'], leanWay: ['Slant direction', 0, -360, 360, 1, '°'], mx: ['Turning point X', 50, -5000, 5000, 0.1, '%'], my: ['Turning point Y', 50, -5000, 5000, 0.1, '%'], edge_: ['Past the edge', 0, 0, 2, 1], clear: ['Opacity', 100, 0, 100, 1, '%'],
+    },
+    code: `vec4 s = vec4(0.); vec2 k = vec2(wide,tall)*.01; k = sign(k+1e-9)*max(abs(k),vec2(1e-4)); mat2 l = rot(radians(leanWay)); float t = tan(radians(lean));
+      for(int i=0;i<4;i++){ vec2 b = at+(vec2(float(i&1),float(i>>1))-.5)*.5/size, p = rot(-radians(turn))*(plane(b)-spot(x,y)); p = p*l; p.x += t*p.y; p = l*p; vec2 g = paper(p/k+spot(mx,my));
+        if(edge_ > 1.5) s += pick(fract(g)); else if(edge_ > .5) s += pick(1.-abs(mod(g,2.)-1.)); else { vec2 w = size*abs(k); vec2 e = clamp(g*w+.5,0.,1.)*clamp((1.-g)*w+.5,0.,1.); s += pick(clamp(g,0.,1.))*e.x*e.y; } }
+      return s*.25*clear*.01;`,
+  },
+  pinned: {
+    name: 'Four corners', group: 'Distort', about: 'Pulls each corner to its own place, to lay a picture on a screen or a wall.',
+    set: { ax: ['Upper left X', 0, -500, 500, 0.1, '%'], ay: ['Upper left Y', 0, -500, 500, 0.1, '%'], bx: ['Upper right X', 100, -500, 500, 0.1, '%'], by: ['Upper right Y', 0, -500, 500, 0.1, '%'], cx: ['Lower left X', 0, -500, 500, 0.1, '%'], cy: ['Lower left Y', 100, -500, 500, 0.1, '%'], dx: ['Lower right X', 100, -500, 500, 0.1, '%'], dy: ['Lower right Y', 100, -500, 500, 0.1, '%'] },
+    code: `vec2 a = vec2(ax,ay)*.01, b = vec2(bx,by)*.01, c = vec2(cx,cy)*.01, d = vec2(dx,dy)*.01, u = b-d, v = c-d, w = a-b-c+d; float q = u.x*v.y-u.y*v.x; if(abs(q) < 1e-7) return vec4(0.);
+      float g = (w.x*v.y-w.y*v.x)/q, h = (u.x*w.y-u.y*w.x)/q; mat3 m = mat3(vec3(b-a+g*b,g),vec3(c-a+h*c,h),vec3(a,1.)); vec3 r = inverse(m)*vec3(at,1.); vec2 e = r.xy/r.z, f = fwidth(e)+1e-5;
+      vec2 z = clamp(e/f+.5,0.,1.)*clamp((1.-e)/f+.5,0.,1.); return r.z*determinant(m) == 0. ? vec4(0.) : pick(clamp(e,0.,1.))*z.x*z.y;`,
+  },
+  waves: {
+    name: 'Waves', group: 'Distort', about: 'The picture swims like a flag or a reflection.',
+    set: { high: ['Height', 3, -100, 100, 0.1, '%'], wide: ['Length', 30, 0.5, 400, 0.5, '%'], way: angle(0), flow: ['Waves a second', 0.5, -20, 20, 0.05], phase: ['Phase', 0, -36000, 36000, 1, '°'], shape: ['Shape', 0, 0, 3, 1] },
+    code: `vec2 p = plane(at), d = vec2(cos(radians(way)),sin(radians(way))); float a = dot(p,d)*100./wide-time*flow-phase/360., f = fract(a), v = shape < .5 ? sin(a*6.283185) : shape < 1.5 ? (f < .5 ? 1. : -1.) : shape < 2.5 ? abs(f*4.-2.)-1. : f*2.-1.; return pick(paper(p+vec2(-d.y,d.x)*v*high*.01));`,
+  },
+  melt: {
+    name: 'Turbulence', group: 'Distort', about: 'Pulls the picture apart like water, smoke or heat. Animate "Change" to keep it moving.',
+    set: { power: ['Strength', 20, 0, 400, 1], grain: ['Size', 20, 0.5, 300, 0.5, '%'], change: ['Change', 0, -36000, 36000, 1, '°'], fine: ['Detail', 2, 1, 6, 0.5] },
+    code: `vec2 p = plane(at), n = p*100./grain; float z = change/90., k = 0.; vec2 s = vec2(0.); float a = 1.; for(int i=0;i<6;i++){ float w = clamp(fine-float(i),0.,1.)*a; s += (vec2(noise(n+vec2(z,31.7)),noise(n+vec2(83.1,-z)))-.5)*w; k += a; n = n*2.03+17.3; a *= .5; } return pick(paper(p+s*power*grain*.0001));`,
+  },
+  mosaic: {
+    name: 'Mosaic', group: 'Style', about: 'Large blocks, with their own number across and down.',
+    set: { across: ['Across', 40, 1, 1000, 1], down: ['Down', 24, 1, 1000, 1] },
+    code: `vec2 n = floor(vec2(across,down)+.5), q = floor(at*n); vec4 s = vec4(0.); for(int i=0;i<16;i++) s += pick((q+(vec2(float(i&3),float(i>>2))+.5)*.25)/n); return s/16.;`,
+  },
   tiles: {
     name: 'Tiles', group: 'Distort', about: 'The picture many times, side by side.',
     set: { many: ['Across', 3, 1, 24, 0.1], gap: ['Gap', 0, 0, 50, 0.5, '%'], flip: ['Turn every second one', 0, 0, 1, 1], slide: ['Slide', 0, -400, 400, 1, '%'] },
@@ -368,6 +401,27 @@ export const EFFECTS: Record<string, Effect> = {
     set: { mix, level: ['Balance', 50, 1, 99, 1, '%'] }, colors: { dark: ['Dark parts', '#1b1464'], light: ['Bright parts', '#ffd166'] },
     code: `vec4 c = pick(at); vec3 q = plain(c); float l = pow(clamp(dot(q,LUMA),0.,1.), log(.5)/log(clamp(level*.01,.01,.99))); return vec4(mix(q, mix(dark,light,l), mix_*.01)*c.a, c.a);`,
   },
+  tones: {
+    name: 'Three colors', group: 'Color', about: 'One color for the dark, the middle and the bright parts.',
+    set: { mix }, colors: { dark: ['Dark parts', '#101020'], mid: ['Middle', '#b04a5a'], light: ['Bright parts', '#fff0d0'] },
+    code: `vec4 c = pick(at); vec3 q = plain(c); float l = dot(q,LUMA); vec3 v = l < .5 ? mix(dark,mid,l*2.) : mix(mid,light,l*2.-1.); return vec4(mix(q,v,mix_*.01)*c.a, c.a);`,
+  },
+  levels: {
+    name: 'Levels', group: 'Color', about: 'Sets what counts as black and as white, and the middle between them.',
+    set: { black: ['Black from', 0, -100, 200, 0.2, '%'], white: ['White from', 100, -100, 200, 0.2, '%'], middle_: ['Middle', 1, 0.05, 10, 0.01], low: ['Darkest result', 0, -100, 200, 0.2, '%'], high: ['Brightest result', 100, -100, 200, 0.2, '%'], part: ['All, red, green or blue', 0, 0, 3, 1] },
+    code: `vec4 c = pick(at); vec3 q = plain(c), v = mix(vec3(low),vec3(high),pow(clamp((q*100.-black)/(abs(white-black) < .01 ? .01 : white-black),0.,1.),vec3(1./middle_)))*.01; v = clamp(v,0.,1.);
+      if(part > .5) v = part < 1.5 ? vec3(v.r,q.gb) : part < 2.5 ? vec3(q.r,v.g,q.b) : vec3(q.rg,v.b); return vec4(v*c.a, c.a);`,
+  },
+  mixer: {
+    name: 'Channel mixer', group: 'Color', about: 'Builds red, green and blue anew from each other.',
+    set: Object.fromEntries((['r', 'g', 'b'] as const).flatMap((to, i) => (['r', 'g', 'b', 'k'] as const).map((from, k): [string, Setting] => [to + from, [`${['Red', 'Green', 'Blue'][i]}: ${['of red', 'of green', 'of blue', 'more light'][k]}`, i === k ? 100 : 0, -200, 200, 1, '%']]))),
+    code: `vec4 c = pick(at); vec4 q = vec4(plain(c),1.)*.01; vec3 v = clamp(vec3(dot(q,vec4(rr,rg,rb,rk)),dot(q,vec4(gr,gg,gb,gk)),dot(q,vec4(br,bg,bb,bk))),0.,1.); return vec4(v*c.a, c.a);`,
+  },
+  gradient: {
+    name: 'Gradient', group: 'Color', about: 'A blend of two colors between two points, over the picture or instead of it.',
+    set: { mix, x: ['From X', 0, -500, 500, 0.5, '%'], y: ['From Y', 50, -500, 500, 0.5, '%'], x2: ['To X', 100, -500, 500, 0.5, '%'], y2: ['To Y', 50, -500, 500, 0.5, '%'], ring: ['Round', 0, 0, 1, 1] }, colors: { ink: ['From', '#101a3a'], other: ['To', '#ff8a5c'] },
+    code: `vec4 c = pick(at); vec2 a = spot(x,y), d = spot(x2,y2)-a, p = plane(at)-a; float k = clamp(ring > .5 ? length(p)/max(length(d),1e-4) : dot(p,d)/max(dot(d,d),1e-6),0.,1.); return vec4(mix(plain(c),mix(ink,other,k),mix_*.01)*c.a, c.a);`,
+  },
   moonlit: {
     name: 'Moonlight', group: 'Color', about: 'Turns a day into a blue night and leaves lamps warm.',
     set: { mix, dark: ['Darkness', 45, 0, 100, 1, '%'], keep: ['Keep warm lights', 60, 0, 100, 1, '%'] }, colors: { ink: ['Night color', '#6f93d8'] },
@@ -440,6 +494,16 @@ export const EFFECTS: Record<string, Effect> = {
     name: 'Wipe', group: 'Appear', about: 'Uncovers the picture along a line. Animate "Shown".',
     set: { shown: ['Shown', 60, 0, 100, 0.5, '%'], way: angle(), soft: ['Soft edge', 5, 0, 100, 0.5, '%'] },
     code: `float a = radians(way); vec2 d = vec2(cos(a),sin(a)); float reach_ = abs(d.x)*.5+abs(d.y)*.5, k = (dot(at-.5,d)+reach_)/(2.*reach_), s = soft*.01+.0005; return pick(at)*smoothstep(0.,s,shown*.01*(1.+s)-k);`,
+  },
+  clock: {
+    name: 'Clock hand', group: 'Appear', about: 'Uncovers the picture around a point. Animate "Shown".',
+    set: { shown: ['Shown', 60, 0, 100, 0.5, '%'], way: ['Starts at', 0, -36000, 36000, 1, '°'], soft: ['Soft edge', 0, 0, 100, 0.5, '%'], back: ['Backwards', 0, 0, 1, 1], ...middle },
+    code: `vec2 p = plane(at)-spot(x,y); float f = fract((atan(p.x,-p.y)-radians(way))/6.283185), s = soft*.01+.0008; if(back > .5) f = 1.-f; return pick(at)*(shown > 99.95 ? 1. : smoothstep(0.,s,shown*.01*(1.+s)-f));`,
+  },
+  luma: {
+    name: 'See-through by brightness', group: 'Appear', about: 'Dark or bright parts vanish, for smoke, fire and light on black.',
+    set: { from: ['Dark up to', 10, 0, 100, 0.5, '%'], to: ['Fully there from', 40, 0, 100, 0.5, '%'], other: ['Bright parts instead', 0, 0, 1, 1] },
+    code: `vec4 c = pick(at); float l = dot(plain(c),LUMA), k = smoothstep(min(from,to-.1)*.01, to*.01, l); return c*(other > .5 ? 1.-k : k);`,
   },
   slats: {
     name: 'Strips', group: 'Appear', about: 'Opens in strips, one after the other. Animate "Shown".',

@@ -1,0 +1,231 @@
+// Opening a project of another editor: which files it needs, which of its timelines, and afterwards an
+// honest list of what came over the same, what is only close and what is missing.
+import { CanvasSink } from 'mediabunny'
+import { reverse, reverseSound } from '../bake'
+import { button, el, row, select } from '../controls'
+import { findFace } from '../faces'
+import { job, sheet, type Job } from '../jobs'
+import { isImage, openInput, STILL_MS } from '../layers'
+import type { Project } from '../project'
+import { baseline, textSize } from '../text'
+import { build, type Built, type Found, type Kit, type Row } from './build'
+import { match, needed } from './find'
+import type { Foreign } from './model'
+import { readPremiere } from './prproj'
+
+/** Project files of other editors, by their ending. */
+export const FOREIGN = ['.prproj']
+export const isForeign = (name: string) => FOREIGN.some((end) => name.toLowerCase().endsWith(end))
+const MOST = 1024 * 1024 * 1024
+
+async function unpacked(file: File): Promise<string> {
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return file.text()
+  // A small file can unpack into a huge one, so it is counted while it comes.
+  const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader(), parts: BlobPart[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > MOST) throw Error('This project file is too large to read here.')
+    parts.push(value)
+  }
+  return new Blob(parts).text()
+}
+export async function readForeign(file: File): Promise<Foreign> {
+  if (file.size > MOST) throw Error('This project file is too large to read here.')
+  return readPremiere(await unpacked(file), file.name)
+}
+
+const lengthOf = async (track: { computeDuration(): Promise<number>; getFirstTimestamp(): Promise<number> }) => Math.round(((await track.computeDuration()) - (await track.getFirstTimestamp())) * 1000)
+/** What the editor will find in a file, or a sentence about why it cannot be used. */
+async function look(file: File): Promise<Found | string> {
+  if (isImage(file)) {
+    try {
+      const b = await createImageBitmap(file), found: Found = { file, kind: 'image', width: b.width, height: b.height, plays: 5000, seen: STILL_MS, heard: 0 }
+      b.close()
+      return found
+    } catch {
+      return 'is a kind of picture that browsers cannot show. Save it as PNG'
+    }
+  }
+  const input = openInput(file)
+  try {
+    const video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack(), heard = audio && (await audio.canDecode()) ? await lengthOf(audio) : 0
+    if (!video) return heard > 0 ? { file, kind: 'audio', width: 0, height: 0, plays: 0, seen: 0, heard } : 'has no sound that can be played here. Convert it to WAV'
+    const plays = (await video.canDecode()) ? await playerLength(file) : 0
+    if (plays < 100) return 'uses a video format that browsers cannot play, as cameras and studios do. Convert it to MP4 (H.264) under the same name'
+    return { file, kind: 'video', width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), plays, seen: await lengthOf(video), heard }
+  } catch {
+    return 'cannot be read here'
+  } finally {
+    input.dispose()
+  }
+}
+function playerLength(file: File) {
+  return new Promise<number>((done) => {
+    const v = el('video'), url = URL.createObjectURL(file), end = (ms: number) => {
+      clearTimeout(timer)
+      v.onloadedmetadata = v.onerror = null
+      v.removeAttribute('src')
+      v.load()
+      URL.revokeObjectURL(url)
+      done(ms)
+    }
+    const timer = setTimeout(() => end(0), 20000)
+    v.preload = 'metadata'
+    v.muted = true
+    v.onloadedmetadata = () => end(v.videoWidth && Number.isFinite(v.duration) ? Math.round(v.duration * 1000) : 0)
+    v.onerror = () => end(0)
+    v.src = url
+  })
+}
+
+const blobOf = (c: HTMLCanvasElement | OffscreenCanvas) => ('convertToBlob' in c ? c.convertToBlob({ type: 'image/png' }) : new Promise<Blob | null>((done) => c.toBlob(done, 'image/png')))
+export async function card(name: string, w: number, h: number, words: string[]): Promise<File> {
+  const k = Math.min(1, 1920 / Math.max(w, h)), c = el('canvas'), ctx = c.getContext('2d')!
+  c.width = Math.max(2, Math.round(w * k))
+  c.height = Math.max(2, Math.round(h * k))
+  ctx.fillStyle = words.length ? '#26262b' : '#000'
+  ctx.fillRect(0, 0, c.width, c.height)
+  if (words.length) {
+    const size = Math.max(6, Math.min(c.width, c.height) / 14)
+    ctx.strokeStyle = '#ffffff26'
+    ctx.lineWidth = Math.max(1, size / 14)
+    ctx.strokeRect(size / 2, size / 2, c.width - size, c.height - size)
+    ctx.fillStyle = '#ffffffb8'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    words.forEach((line, i) => {
+      ctx.font = `${i ? 400 : 700} ${size * (i ? 0.62 : 1)}px sans-serif`
+      ctx.fillText(line, c.width / 2, c.height / 2 + (i - (words.length - 1) / 2) * size * 1.3, c.width - size * 2)
+    })
+  }
+  return new File([(await blobOf(c))!], name.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 180), { type: 'image/png' })
+}
+function kitOf(found: Map<string, Found>, task: Job): Kit {
+  return {
+    found: (id) => found.get(id),
+    async still(f, ms) {
+      const input = openInput(f.file)
+      try {
+        const track = await input.getPrimaryVideoTrack(), shot = track && (await new CanvasSink(track).getCanvas(Math.max(0, ms) / 1000 + (await track.getFirstTimestamp()) + 0.002)), blob = shot && (await blobOf(shot.canvas))
+        return blob ? new File([blob], f.file.name.replace(/\.[^.]*$/, '') + ` at ${(ms / 1000).toFixed(2)} s.png`, { type: 'image/png' }) : undefined
+      } finally {
+        input.dispose()
+      }
+    },
+    async back(f, from, to, sound) {
+      try {
+        const made = await look(await (sound ? reverseSound : reverse)(f.file, Math.round(from), Math.round(to), { signal: task.signal, report: () => {} }))
+        return typeof made === 'string' ? undefined : made
+      } catch (e) {
+        if (task.signal.aborted) throw e
+      }
+    },
+    card,
+    letters(cue, W, H) {
+      const s = textSize(cue, W, H)
+      return { ...s, base: baseline(cue, s.size) }
+    },
+    face: findFace,
+    report: (done, text) => task.report(done, text),
+  }
+}
+
+const SIGNS = { same: ['Came over', 'The same as in the other program, or as near as the eye can tell.'], close: ['Came over, but look at it', 'monoCut has an effect of its own for this, or a part of it is missing.'], left: ['Left out', 'monoCut has nothing for this yet.'] } as const
+function listed(rows: Row[], how: Row['how']) {
+  const own = rows.filter((r) => r.how === how)
+  if (!own.length) return
+  const box = el('details', '', 'came ' + how), head = el('summary', SIGNS[how][0]), list = el('ul')
+  box.open = how !== 'same'
+  head.append(el('b', String(own.reduce((n, r) => n + r.count, 0))))
+  for (const r of own) {
+    const line = el('li')
+    line.append(el('span', r.kind), el('strong', r.name + (r.count > 1 ? ` × ${r.count}` : '')))
+    if (r.note || (how === 'left' && r.where)) line.append(el('small', [r.note, how === 'left' ? r.where : ''].filter(Boolean).join(' · ')))
+    list.append(line)
+  }
+  box.append(head, el('p', SIGNS[how][1]), list)
+  return box
+}
+const words = (f: Foreign, rows: Row[]) => [`${f.app}: ${f.name}`, ...(['left', 'close', 'same'] as const).flatMap((how) => ['', SIGNS[how][0] + ':', ...rows.filter((r) => r.how === how).map((r) => `- ${r.kind}: ${r.name}${r.count > 1 ? ' x ' + r.count : ''}${r.note ? ' (' + r.note + ')' : ''}${r.where && how === 'left' ? ' [' + r.where + ']' : ''}`)])].join('\n')
+
+/** Ask for its media, build it and tell what happened. Undefined when the person changes their mind. */
+export async function openForeign(file: File): Promise<{ project: Project; assets: Map<string, File> } | undefined> {
+  const f = await job('Reading the project…', async (j) => (j.report(NaN, file.name), readForeign(file)))
+  if (!f) return
+  if (!f.order.length) throw Error('There is no timeline with anything on it in this project.')
+  let chosen = f.order[0], ready = false
+  const files: File[] = [], found = new Map<string, Found>(), bad = new Map<string, string>()
+  await sheet('Open a project of ' + f.app, (body, close) => {
+    const info = el('p'), list = el('ul', '', 'need'), go = button('Open', () => ((ready = true), close()), true), wait = el('p', '', 'quiet')
+    go.classList.add('go')
+    const show = () => {
+      const all = needed(f, chosen), gone = all.filter((m) => !found.has(m.id)), line = f.lines.get(chosen)!
+      info.textContent = all.length ? (gone.length ? `“${line.name}” uses ${all.length} ${all.length === 1 ? 'file' : 'files'}. A project only remembers where they are, so show monoCut the files, or the folder they are in. ${gone.length === all.length ? '' : `${gone.length} still missing.`}` : `All ${all.length} files of “${line.name}” are here.`) : `“${line.name}” needs no files.`
+      list.replaceChildren(
+        ...all.map((m) => {
+          const item = el('li', '', found.has(m.id) ? 'here' : 'gone'), why = bad.get(m.id)
+          item.append(el('span', m.name), el('small', found.has(m.id) ? 'Found' : why ? 'It ' + why + '.' : 'Missing'))
+          item.title = m.path
+          return item
+        }),
+      )
+      go.textContent = gone.length && gone.length < all.length ? `Open without ${gone.length} ${gone.length === 1 ? 'file' : 'files'}` : gone.length ? 'Open without any files' : 'Open'
+    }
+    const take = async (more: File[]) => {
+      if (!more.length) return
+      files.push(...more)
+      go.disabled = true
+      const all = [...new Map(f.order.flatMap((id) => needed(f, id)).map((m) => [m.id, m])).values()].filter((m) => !found.has(m.id))
+      // The ones for the chosen timeline first, a few at a time.
+      const now = new Set(needed(f, chosen).map((m) => m.id)), queue = all.sort((a, b) => Number(now.has(b.id)) - Number(now.has(a.id)))
+      let n = 0
+      const work = async () => {
+        for (let m; (m = queue.shift()); ) {
+          const own = match(m, more), got = own && (await look(own))
+          if (typeof got === 'string') bad.set(m.id, got)
+          else if (got) (found.set(m.id, got), bad.delete(m.id))
+          wait.textContent = `Looking at the files… ${++n} of ${all.length}`
+        }
+      }
+      await Promise.all([work(), work(), work()])
+      wait.textContent = ''
+      go.disabled = false
+      show()
+    }
+    const ask = (folder: boolean) => {
+      const input = el('input')
+      Object.assign(input, { type: 'file', multiple: true, webkitdirectory: folder, className: folder ? 'folder' : 'files', hidden: true })
+      input.onchange = () => void take([...(input.files ?? [])])
+      body.append(input)
+      return input
+    }
+    const one = ask(false), many = ask(true)
+    if (f.order.length > 1) body.append(select('Timeline', chosen, f.order.map((id): [string, string] => [id, f.lines.get(id)!.name]), (id) => ((chosen = id), show())))
+    body.append(info, row(button('Choose files…', () => one.click()), button('Choose a folder…', () => many.click())), wait, list, go)
+    show()
+  })
+  if (!ready) return
+  const made: Built | undefined = await job('Rebuilding the project…', (j) => build(f, chosen, kitOf(found, j)))
+  if (!made) return
+  await sheet('What came over', (body, close) => {
+    const go = button('Start editing', close, true)
+    go.classList.add('go')
+    body.classList.add('came-over')
+    for (const how of ['left', 'close', 'same'] as const) body.append(...[listed(made.rows, how)].filter((x) => x !== undefined))
+    body.append(
+      button('Save this list', () => {
+        const a = el('a')
+        a.href = URL.createObjectURL(new Blob([words(f, made.rows)], { type: 'text/plain' }))
+        a.download = f.name + ' - what came over.txt'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+      }),
+      go,
+    )
+  })
+  return made
+}

@@ -74,17 +74,20 @@ const MOUSE: &[(&str, &str)] = &[
     ("Esc", "Back to the selection tool, then select nothing to change the whole video"),
 ];
 
+/// Files that "Open" takes: our own, and projects of other editors.
+const PROJECTS: &str = ".monocut,application/vnd.monocut.project+zip,.prproj";
+
 impl App {
     pub fn project_home(&self, ctx: &Context<Self>) -> Html {
         let link=ctx.link();
         let picker=self.project_picker.clone();
         let open=Callback::from(move |_|picker.cast::<HtmlInputElement>().unwrap().click());
         html! {<main class="project-home" data-colors={self.settings.colors.clone()}>
-            <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
+            <input type="file" hidden=true accept={PROJECTS} ref={self.project_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
-                    file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
+                    file.map_or(Msg::Error("Choose a project file.".into()),Msg::OpenProject)
                 })}/>
             <header class="home-header">
                 <div class="brand"><svg width="32" height="26" viewBox="0 0 32 26" fill="#fff" aria-hidden="true"><path d="M0 23V3h13L6 23zM10 23l7-20h5l-7 20zM19 23l7-20h6v20z"/></svg><strong>{"monoCut"}</strong></div>
@@ -108,9 +111,9 @@ impl App {
                     </section>
                     <section class="home-card">
                         <div class="home-card-icon">{icon("media")}</div>
-                        <div><h2>{"Open a project"}</h2><p>{"Open a shared .monocut file, including its media and timeline."}</p></div>
+                        <div><h2>{"Open a project"}</h2><p>{"Open a .monocut file with its media and timeline, or a project of Premiere Pro."}</p></div>
                         <button class="subtle home-button" disabled={self.loading} onclick={open.clone()}>{if self.loading {"Opening project…"}else{"Browse projects"}}</button>
-                        <small class="home-format">{"Project files use the .monocut extension."}</small>
+                        <small class="home-format">{".monocut or .prproj"}</small>
                         
                     </section>
                 </div>
@@ -159,11 +162,11 @@ impl App {
                 })}/>
             <input type="file" hidden=true multiple=true accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,.cbz,.zip" ref={self.manga_picker.clone()}
                 onchange={link.callback(|e:Event|{let node=e.target_unchecked_into::<HtmlInputElement>();let msg=image_files(node.files());node.set_value("");msg})}/>
-            <input type="file" hidden=true accept=".monocut,application/vnd.monocut.project+zip" ref={self.project_picker.clone()}
+            <input type="file" hidden=true accept={PROJECTS} ref={self.project_picker.clone()}
                 onchange={link.callback(|e:Event| {
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let file=node.files().and_then(|l|l.get(0));node.set_value("");
-                    file.map_or(Msg::Error("Choose a .monocut project file.".into()),Msg::OpenProject)
+                    file.map_or(Msg::Error("Choose a project file.".into()),Msg::OpenProject)
                 })}/>
             <input type="file" hidden=true accept=".srt,.vtt,.ass,.lrc,.txt,text/vtt,application/x-subrip,text/plain" ref={self.text_picker.clone()}
                 onchange={link.callback(|e:Event| {
@@ -587,7 +590,7 @@ impl App {
                 <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else if self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else if self.subtitle_download {"Download subtitles"} else {"Download video"}}</a>
             } else {
                 {select("Format",vec![("mp4","MP4 video"),("webm","WebM video"),("gif","Animated GIF"),("wav","WAV sound only")],s.format.clone(),|s,v|s.format=v)}
-                {select("Frame shape",FRAME_NAMES.to_vec(),s.frame.clone(),|s,v|s.frame=v)}
+                {select("Frame shape",FRAME_NAMES.iter().copied().chain(crate::settings::own_frame(&s.frame).map(|_|("own","Its own size"))).collect(),if crate::settings::own_frame(&s.frame).is_some(){"own".into()}else{s.frame.clone()},|s,v|if v!="own"{s.frame=v})}
                 {low_power}
                 if s.eco {<p>{"Low power limits export to 854 px, 24 fps and 1 Mbps."}</p>} else {
                 {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")].into_iter().filter(|(v,_)|v.parse::<u32>().is_ok_and(|v|v<=crate::browser::max_edge().max(s.edge))).collect(),s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}

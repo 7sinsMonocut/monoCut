@@ -4,6 +4,7 @@
 import { dollProps, dollStrings } from './doll'
 import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
+import { goodOutlines, type Outline } from './outlines'
 import { moveProps, moveStrings } from './moves'
 import { puppetProps } from './puppet'
 import { sfxProps, sfxStrings } from './sfx'
@@ -23,6 +24,8 @@ export interface Look {
   s?: Record<string, string>
   c?: Record<string, Curve | undefined>
   p?: [number, number][]
+  /** Masks of curved lines, from the first to the last. */
+  m?: Outline[]
 }
 export interface Prop {
   label: string
@@ -43,10 +46,14 @@ const prop = (
   unit = '',
 ): Prop => ({ group, label, def, min, max, step, unit })
 export const PROPS: Record<string, Prop> = {
-  x: prop('transform', 'Position X', 50, -100, 200, 0.1, '%'),
-  y: prop('transform', 'Position Y', 50, -100, 200, 0.1, '%'),
+  x: prop('transform', 'Position X', 50, -5000, 5000, 0.1, '%'),
+  y: prop('transform', 'Position Y', 50, -5000, 5000, 0.1, '%'),
   scale: prop('transform', 'Scale', 100, 1, 1000, 0.5, '%'),
-  rotation: prop('transform', 'Rotation', 0, -3600, 3600, 0.5, '°'),
+  rotation: prop('transform', 'Rotation', 0, -36000, 36000, 0.5, '°'),
+  scaleX: prop('transform', 'Stretch sideways', 100, -1000, 1000, 0.5, '%'),
+  scaleY: prop('transform', 'Stretch up', 100, -1000, 1000, 0.5, '%'),
+  anchorX: prop('transform', 'Turning point X', 50, -2000, 2000, 0.5, '%'),
+  anchorY: prop('transform', 'Turning point Y', 50, -2000, 2000, 0.5, '%'),
   opacity: prop('transform', 'Opacity', 100, 0, 100, 1, '%'),
   backLight: prop('transform', 'Background brightness', 62, 0, 100, 1, '%'),
   cropL: prop('crop', 'Crop left', 0, 0, 95, 0.5, '%'),
@@ -153,6 +160,8 @@ export const PROPS: Record<string, Prop> = {
   smile: prop('face', 'Smile', 25, -100, 100),
   hop: prop('face', 'Hop while talking', 0, 0, 100),
   breath: prop('face', 'Breathing and swaying', 0, 0, 100),
+  size: prop('words', 'Text size', 60, 1, 4000, 0.5),
+  wide: prop('words', 'Line width', 0, 0, 400, 0.5, '%'),
   spacing: prop('type', 'Letter spacing', 0, -20, 100, 0.5),
   leading: prop('type', 'Line height', 124, 60, 300, 1, '%'),
   outlineW: prop('type', 'Outline width', 14, 0, 60, 1),
@@ -286,7 +295,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   strokeColor: color,
   lut: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   parent: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
-  matte: oneOf('', 'alpha', 'luma', 'luma-invert'),
+  matte: oneOf('', 'alpha', 'alpha-invert', 'luma', 'luma-invert'),
   pitch: oneOf('keep', 'shift'),
   /** The outer bands are shelves unless set to a bell. */
   e1t: oneOf('', 'bell'),
@@ -303,6 +312,8 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   mouth: oneOf('', 'bold', 'flat', 'lips'),
   /** Which drawn background, and whether what lies under it shows through. */
   scene: (v) => /^[a-z]{1,20}$/.test(v),
+  /** Which nest a layer shows. */
+  nest: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
   clear: oneOf('', '1'),
   sound: (v) => v !== 'off' && VISUALS.includes(v),
   /** Lies on the picture, under everything else, and moves with it through a flow cut. A text can also stand in front of the cut-out subject. */
@@ -315,7 +326,10 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   space: oneOf('', '1'),
   lit: oneOf('', '1'),
   mesh: (v) => SOLIDS.some((s) => s[0] === v),
-  words: (v) => v.length <= 500,
+  words: (v) => v.length <= 10_000,
+  align: oneOf('', 'left', 'center', 'right'),
+  outlined: oneOf('', '1'),
+  boxed: oneOf('', '1'),
   face: (v) => v.length <= 120,
   finish: oneOf('', 'toon', 'wire', 'flat'),
   tex: (v) => /^[-a-z0-9]{0,80}$/i.test(v),
@@ -430,6 +444,7 @@ export function tidy(look: Look): Look | undefined {
   const c = Object.entries(look.c ?? {}).filter(([, x]) => x?.length)
   if (c.length) out.c = Object.fromEntries(c)
   if (look.p?.length) out.p = look.p
+  if (look.m?.length) out.m = look.m
   return Object.keys(out).length ? out : undefined
 }
 export function validateLook(look: unknown): asserts look is Look | undefined | null {
@@ -464,6 +479,7 @@ export function validateLook(look: unknown): asserts look is Look | undefined | 
     if (!(['m', 'r', 'g', 'b'].includes(n) || isNodeCurve(n)) || !Array.isArray(curve) || curve.length < 2 || curve.length > 16 || !curve.every((q) => point(q, 0, 1)))
       fail()
   if (l.p !== undefined && (!Array.isArray(l.p) || l.p.length > 512 || !l.p.every((q) => point(q, -200, 300)))) fail()
+  if (l.m !== undefined && !goodOutlines(l.m)) fail()
 }
 export function curveTable(points: Curve | undefined): Uint8Array | undefined {
   const line = floats(points)

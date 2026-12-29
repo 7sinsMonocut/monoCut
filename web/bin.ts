@@ -11,6 +11,7 @@ import { connected } from './local'
 import { fileOf, monitorTime, sequence } from './monitor'
 import { sources } from './sources'
 import { target, type Kind } from './target'
+import { stored } from './nest'
 
 export type What = 'image' | 'video' | 'audio' | 'model'
 interface Held {
@@ -244,7 +245,7 @@ let shown = '',
 export function bin() {
   const now = document.querySelector<HTMLElement>('#bin')
   if (!now) return void (root = null)
-  const key = JSON.stringify([[...layers.library.keys()], [...sources.keys()], layers.tracks.map((t) => t.assetId)])
+  const key = JSON.stringify([[...layers.library.keys()], [...sources.keys()], stored(layers).map((t) => t.assetId)])
   if (now === root && key === shown) return
   root = now
   shown = key
@@ -258,7 +259,7 @@ export function bin() {
       cards.at(-1)!.querySelectorAll('button').forEach((b, i) => {
         const h = some[i]
         b.title = `Add ${h.name} at the playhead`
-        if (layers.tracks.some((t) => t.assetId === h.asset || Object.values(t.look?.s ?? {}).includes(h.asset!))) return
+        if (stored(layers).some((t) => t.assetId === h.asset || Object.values(t.look?.s ?? {}).includes(h.asset!))) return
         const hold = el('div', '', 'held'),
           x = el('button', '×', 'icon')
         x.title = 'Not used. Remove it from the project'

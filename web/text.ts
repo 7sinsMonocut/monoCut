@@ -3,6 +3,7 @@ import type { TextCue } from './project'
 import { animated, ease, text, value } from './look'
 import { hasLetters, LETTERS, partOf, pieces, SWINGS, turnOf, type Bit, type Piece } from './letters'
 import { hasMoves, moveAt } from './moves'
+import { faceOf, faces } from './faces'
 
 const measure = document.createElement('canvas').getContext('2d')!
 interface Line {
@@ -20,7 +21,7 @@ interface Layout {
 const cache = new Map<string, Layout>()
 export function fontOf(c: TextCue, size: number) {
   const style = text(c.look, 'italic') ? 'italic ' : ''
-  return style + text(c.look, 'weight', '600') + ' ' + size + 'px ' + (c.fontFamily || 'sans-serif')
+  return style + text(c.look, 'weight', '600') + ' ' + size + 'px ' + faceOf(c.fontFamily)
 }
 const spaced = (ctx: CanvasRenderingContext2D, px: number) => {
   // Older Safari ignores this property; text still renders with normal tracking.
@@ -28,10 +29,10 @@ const spaced = (ctx: CanvasRenderingContext2D, px: number) => {
 }
 function layout(c: TextCue, width: number, height: number): Layout {
   const words = text(c.look, 'upper') ? c.text.toLocaleUpperCase() : c.text
-  const size = Math.max(4, Math.min((c.fontSize * height) / 540, height))
+  const size = Math.max(4, Math.min((c.fontSize * height) / 540, height * 4))
   const tracking = (value(c.look, 'spacing', 0) * size) / 100
   const font = fontOf(c, size)
-  const key = [words, font, tracking, c.maxWidth, width, document.fonts.status].join('|')
+  const key = [words, font, tracking, c.maxWidth, width, height, faces, document.fonts.status].join('|')
   const known = cache.get(c.id)
   if (known?.key === key) return known
   measure.font = font
@@ -63,6 +64,21 @@ function layout(c: TextCue, width: number, height: number): Layout {
   cache.set(c.id, made)
   return made
 }
+/** Width and height of a text without any place, size or turn of its own. */
+export function textSize(c: TextCue, width: number, height: number) {
+  const l = layout(c, width, height)
+  return { w: Math.max(...l.lines.map((s) => s.width), 1), h: l.lines.length * l.advance, size: l.size, advance: l.advance, lines: l.lines.length }
+}
+/** How far the baseline lies under the middle of a line. */
+export function baseline(c: TextCue, size: number) {
+  measure.font = fontOf(c, size)
+  measure.textBaseline = 'alphabetic'
+  const a = measure.measureText('Hx').fontBoundingBoxAscent
+  measure.textBaseline = 'middle'
+  const b = measure.measureText('Hx').fontBoundingBoxAscent
+  measure.textBaseline = 'alphabetic'
+  return a - b
+}
 /** Bounding box in canvas pixels before animation, for the on-screen handles. */
 export function textBox(c: TextCue, width: number, height: number, ms: number) {
   const l = layout(c, width, height)
@@ -79,8 +95,9 @@ export function textBox(c: TextCue, width: number, height: number, ms: number) {
     rotation: value(c.look, 'rotation', t),
   }
 }
-export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, karaoke: boolean) {
-  const { width, height } = ctx.canvas
+/** With a `room`, the text stands in the middle of the canvas, as large as in a frame of that size. */
+export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, karaoke: boolean, room?: { width: number; height: number }) {
+  const { width, height } = room ?? ctx.canvas
   const look = c.look
   const t = ms - c.startMs,
     left = c.endMs - ms
@@ -119,10 +136,10 @@ export function drawText(ctx: CanvasRenderingContext2D, c: TextCue, ms: number, 
   if (alpha <= 0 || zoom <= 0) return
   const align = c.alignment
   const max = Math.max(...lines.map((l) => l.width), 1)
-  const x = (value(look, 'x', t, c.positionX) / 100) * width,
-    y = (value(look, 'y', t, c.positionY) / 100) * height
   // Rotate and scale around the block's visual centre.
   const centre = align === 'left' ? max / 2 : align === 'right' ? -max / 2 : 0
+  const x = room ? ctx.canvas.width / 2 - centre : (value(look, 'x', t, c.positionX) / 100) * width,
+    y = room ? ctx.canvas.height / 2 : (value(look, 'y', t, c.positionY) / 100) * height
   ctx.save()
   ctx.globalAlpha = Math.min(1, alpha)
   ctx.translate(x + centre + dx, y + dy)

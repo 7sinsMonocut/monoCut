@@ -301,6 +301,40 @@ const Y = await import('../web/lyrics.ts')
   L.validateLook(old)
   assert.deepEqual(old, { s: { fx: 'spark' }, v: {} })
 }
+{
+  // Projects of other editors: movements become keys, retimed items stretches, files are found by their name.
+  const M = await load('./web/nle/model.ts'), B = await load('./web/nle/build.ts'), O = await load('./web/nle/find.ts'), P = await load('./web/nle/paint.ts'), X = await load('./web/nle/xml.ts'), Fx = await load('./web/nle/fxmap.ts'), L = await load('./web/look.ts')
+  const line = M.curve([{ t: 100, v: 0 }, { t: 1100, v: 50 }])
+  assert.deepEqual(M.keysOf(line, 0.05), [{ t: 100, v: 0, e: 'linear' }, { t: 1100, v: 50, e: 'linear' }])
+  // Handles of any shape are followed as closely as the length of a frame allows.
+  const bent = M.curve([{ t: 0, v: 0, out: [700, 0] }, { t: 1000, v: 300, in: [100, 200] }, { t: 1500, v: 300, hold: true }, { t: 2000, v: -40 }]), keys = M.keysOf(bent, 0.5)
+  for (let ms = 0; ms <= 2000; ms += 7) if (Math.abs(ms - 2000) > 1) assert.ok(Math.abs(L.interpolate(keys, ms) - bent.at(ms)) < 4, `at ${ms}: ${L.interpolate(keys, ms)} instead of ${bent.at(ms)}`)
+  assert.ok(keys.length < 24, keys.length + ' keys')
+  assert.equal(L.interpolate(keys, 1900), 300, 'stands still until the next key')
+  const S = P.traced((x) => x * x * (3 - 2 * x))
+  assert.ok(S.length <= 16 && S.every(([x], i) => !i || x > S[i - 1][0]))
+  // Twice as fast, a rest, and backwards.
+  const item = { start: 1000, end: 4000, from: 0, speed: 1, remap: M.curve([{ t: 0, v: 500 }, { t: 1000, v: 2500 }, { t: 2000, v: 2500 }, { t: 3000, v: 1500 }]) }, runs = B.runs(item)
+  assert.deepEqual(runs.map((r) => [r.way, r.start, r.end, r.from, r.to, r.speed]), [['on', 1000, 2000, 500, 2500, 2], ['still', 2000, 3000, 2500, 2500, 1], ['back', 3000, 4000, 1500, 2500, 1]])
+  const files = [['a.mp4', 'x/a.mp4'], ['a.mp4', 'Day 2/a.mp4'], ['B.MOV', 'B.MOV'], ['c.mp4', 'c.mp4']].map(([name, webkitRelativePath]) => ({ name, webkitRelativePath }))
+  assert.equal(O.match({ name: 'a.mp4', path: 'E:\\Trip\\Day 2\\a.mp4' }, files), files[1], 'the one in the folder of the same name')
+  assert.equal(O.match({ name: 'b.mov', path: '/Volumes/b.mov' }, files), files[2])
+  assert.equal(O.match({ name: 'c.mov', path: 'c.mov' }, files), files[3], 'converted under the same name')
+  assert.equal(O.match({ name: 'd.mov', path: 'd.mov' }, files), undefined)
+  assert.deepEqual(X.said(X.readXml('<a><b c="1 &amp; 2">x &lt; y<![CDATA[<z>]]></b></a>'), 'b'), 'x < y<z>')
+  for (const bad of ['', '<a>', 'plain text']) assert.throws(() => X.readXml(bad), undefined, bad)
+  // The table of effects only uses settings that exist, whatever stands in the file.
+  const use = (match, p) => {
+    const paint = new P.Paint(1920, 1080, 1080), said = Fx.translate({ match, name: match, on: true, p }, paint), look = paint.look()
+    L.validateLook(look)
+    return { ...said, look }
+  }
+  assert.equal(use('ADBE Gaussian Blur 2', { 1: 20 }).look.v.blur, 6.9444)
+  assert.equal(use('ADBE Nobody Knows', {}).how, 'left')
+  assert.equal(use('S_Shake', {}).how, 'close')
+  for (const match of ['ADBE Pro Levels2', 'ADBE Drop Shadow', 'ADBE Geometry2', 'ADBE Corner Pin', 'ADBE Lumetri', 'ADBE Linear Wipe', 'ADBE Tile', 'ADBE Channel Mixer', 'ADBE Ultra Key'])
+    for (const v of [{}, 0, 3, -1e9, NaN, '#ff0000', { x: 0.5, y: 2 }, new Uint8Array(2080), line]) use(match, Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 1, v])))
+}
 console.log('Lyric clean-up, timing files and alignment')
 
 // Several encoders share a long export, but only where the processor and the memory allow it.

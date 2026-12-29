@@ -4,6 +4,7 @@ import { emit, toast } from './bus'
 import { el, num } from './controls'
 import { beats, Loudness, matchGain, sceneCuts, silences } from './dsp'
 import { job, sheet } from './jobs'
+import { apart } from './nest'
 import { addFile, freeLane, isVideoLane, layers, layerSpan, type Layer } from './layers'
 import type { Look } from './look'
 import { putKey } from './look'
@@ -80,6 +81,17 @@ const handlers: Record<string, Handler> = {
     const stage = document.querySelector('#stage')
     if (document.fullscreenElement) await document.exitFullscreen()
     else await stage?.requestFullscreen?.()
+  },
+  unnest() {
+    const t = target()
+    if (!(t instanceof LayerTarget) || t.layer.gen !== 'nest') return
+    if (t.layer.locked) throw Error('This item is locked. Unlock it to edit.')
+    const made = apart(layers, t.layer), top = Math.max(0, ...made.map((x) => x.lane ?? 0)), base = t.layer.lane ?? 0
+    // What lies above moves up, so that the order stays.
+    if (made.some((x) => (x.lane ?? 0) !== base)) for (const x of layers.tracks) if (x !== t.layer && isVideoLane(layers, x) && !x.panel && (x.lane ?? 0) > base) x.lane = Math.min(63, (x.lane ?? 0) + top - base)
+    layers.tracks = layers.tracks.flatMap((x) => (x === t.layer || x.id === t.layer.id ? made.map((m) => ({ ...m, lane: Math.min(63, m.lane ?? 0) })) : [x]))
+    emit('edit')
+    toast(`${made.length} layers`)
   },
   'edit-text': () => document.querySelector<HTMLTextAreaElement>('#inspector textarea')?.focus(),
   'style-all'() {

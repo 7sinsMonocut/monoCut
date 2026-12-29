@@ -283,6 +283,8 @@
 .inspector details { border-bottom:1px solid var(--line); padding:0 12px }
 .inspector details[open] { padding-bottom:10px }
 .inspector summary { display:flex; align-items:center; min-height:36px; cursor:pointer; list-style:none; font-size:13px; font-weight:600; color:var(--white) }
+.inspector details.more { border:0; padding:0 }
+.inspector details.more > summary { font-size:12px; color:var(--muted) }
 .inspector summary::-webkit-details-marker { display:none }
 .inspector summary:before { content:""; width:6px; height:6px; margin:0 9px 0 2px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg) }
 .inspector details[open] > summary:before { transform:rotate(45deg) translate(-1px,-1px) }
@@ -748,3 +750,23 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .own-card .icon:nth-of-type(2) { right:33px }
 .own-card:has(.card[hidden]) { display:none }
 @media (max-width:820px) { .craft { grid-template-columns:1fr } .craft-view { position:static } .craft .knob-line { flex-wrap:wrap } .craft .knob-line .slide { flex-basis:100% } }
+/* Projects of other editors: the files they need, and what came over. */
+.need { max-height:34dvh; overflow:auto; margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:8px }
+.need:empty { display:none }
+.need li { display:flex; justify-content:space-between; gap:14px; padding:7px 11px; font-size:13px; border-top:1px solid var(--line) }
+.need li:first-child { border-top:0 }
+.need li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.need li small { flex:none; max-width:55%; color:var(--soft) }
+.need .gone small { color:var(--marker) }
+.came { border:1px solid var(--line); border-radius:8px; padding:0 12px }
+.came summary { display:flex; align-items:center; gap:9px; min-height:42px; font-weight:600; cursor:pointer }
+.came summary::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--marker) }
+.came.left summary::before { background:var(--bad) }
+.came.same summary::before { background:var(--good, #3fbf7f) }
+.came summary b { margin-left:auto; color:var(--soft); font-variant-numeric:tabular-nums }
+.came p { margin:0 0 8px; color:var(--soft); font-size:13px }
+.came ul { max-height:32dvh; overflow:auto; margin:0 0 10px; padding:0; list-style:none }
+.came li { display:grid; grid-template-columns:110px 1fr; gap:2px 12px; padding:6px 0; border-top:1px solid var(--line); font-size:13px }
+.came li span { color:var(--soft) }
+.came li strong { font-weight:500; overflow-wrap:anywhere }
+.came li small { grid-column:2; color:var(--soft) }

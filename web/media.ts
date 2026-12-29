@@ -26,6 +26,7 @@ import { agent, local } from './local'
 import { studio } from './studio'
 import { scenesFor } from './composition'
 import {
+  layerName,
   lengthOf,
   layers, restoreSound,
   restore,
@@ -46,6 +47,7 @@ import {
   type Layers,
 } from './layers'
 import { encode, exportNote } from './export'
+import { isForeign, openForeign } from './nle/open'
 import type { Key, Look } from './look'
 import { sourceAt, timeOf } from './warp'
 import type { Project } from './project'
@@ -207,10 +209,6 @@ export async function probe(file: File, assetId?: string, knownKind?: string) {
   }
 }
 
-const SHAPE_NAMES: Record<string, string> = {
-  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', star: 'Star', heart: 'Heart', line: 'Line', arrow: 'Arrow',
-  path: 'Drawn shape', sound: 'Sound picture', adjust: 'Adjustment', null: 'Motion parent', solid: '3D object', camera: 'Camera', light: 'Light', mouth: 'Mouth', scene: 'Background',
-}
 async function buildProject(json: string) {
   const p = JSON.parse(json)
   const nextPlugins: Record<string, unknown> = { ...pluginData }
@@ -275,7 +273,7 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
       emit('edit')
       return 'null'
     }
-    if (/\.monocut$/i.test(file.name)) throw Error('Use Open to load a .monocut project.')
+    if (/\.monocut$/i.test(file.name) || isForeign(file.name)) throw Error('Use Open to load a project.')
     const sound = file.type.startsWith('audio/') || (!file.type.startsWith('video/') && SOUND.test(file.name))
     if (!sound) {
       try {
@@ -383,7 +381,7 @@ export const media = {
         const keys = new Set(Object.values(t.look?.k ?? {}).flatMap((list) => list.map((k) => Math.round(timeOf(t, k.t)))))
         return {
           id: t.id,
-          name: t.name || meta?.file.name || SHAPE_NAMES[t.gen ?? ''] || 'Layer',
+          name: layerName(t),
           kind: t.gen || meta?.kind === 'model' ? 'overlay' : (meta?.kind ?? 'audio'),
           trackId: layerTrackId(layers, t),
           asset: t.assetId,
@@ -640,7 +638,9 @@ export const media = {
   },
   async openProject(file: File) {
     try {
-      const { project, assets } = await readProject(file)
+      const other = isForeign(file.name) ? await openForeign(file) : undefined
+      if (!other && isForeign(file.name)) throw ''
+      const { project, assets } = other ?? (await readProject(file))
       // Never let an older exported copy overwrite newer work kept here.
       await flush()
       const revision = await localRevision(project.projectId)

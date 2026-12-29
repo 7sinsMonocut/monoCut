@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { readdir } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
 
-const skip = new Set(['run', 'helper'])
+const skip = new Set(['run', 'helper', 'made'])
 const all = (await readdir('tests')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 const names = process.argv.length > 2 ? process.argv.slice(2) : all.filter((n) => !skip.has(n))
 const unknown = names.filter((n) => !all.includes(n))

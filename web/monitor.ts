@@ -4,6 +4,7 @@ import { tailOf } from './flow'
 import { channelAt, MASTER, outOf, settingsAt, worklet, type Sound, type StripSettings } from './audio'
 import { emit } from './bus'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
+import { findPart, parts } from './nest'
 import { isAudible, isVisible, layerEnd, layers, layerTrackId, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
 import { Space } from './scene'
@@ -219,16 +220,16 @@ function needs(from: number, to: number): Need[] {
       look: c.look, channel: 'V1', picture: seen, primary: true, audible: c.kind === 'video' && from < c.at + c.dur && primaryAudible(layers, c.muted),
     })
   }
-  for (const t of layers.tracks) {
-    if (t.panel || t.gen || t.start >= to || layerEnd(t) <= from) continue
+  for (const { t, lo, hi, top } of parts(layers)) {
+    if (top.panel || t.gen || Math.max(t.start, lo) >= to || Math.min(layerEnd(t), hi) <= from) continue
     const item = layers.library.get(t.assetId)
     if (!item || item.kind === 'font' || item.kind === 'model') continue
-    const picture = isPicture(layers, t) && isVisible(layers, t),
-      audible = !item.image && isAudible(layers, t)
+    const picture = isPicture(layers, t) && !t.hidden && isVisible(layers, top),
+      audible = t === top && !item.image && isAudible(layers, t)
     if (!picture && !audible) continue
     out.push({
       id: t.id, file: item.file, url: '', kind: item.image ? 'image' : item.kind === 'audio' ? 'audio' : 'video', start: t.start, end: layerEnd(t),
-      from: t.from, to: t.to, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, channel: layerTrackId(layers, t), picture, audible, primary: false,
+      from: t.from, to: t.to, speed: t.speed ?? 1, gain: t.gain, fade: t.fade, look: t.look, channel: layerTrackId(layers, top), picture, audible, primary: false,
     })
     // The mask of a layer plays along with it.
     const cut = picture && t.look?.s?.cut ? layers.library.get(t.look.s.cut) : undefined
@@ -343,11 +344,11 @@ function still(url: string) {
 }
 const frames = (id: string): Frame | undefined => {
   if (id.endsWith(CUT)) {
-    const cut = layers.library.get(layers.tracks.find((t) => t.id === id.slice(0, -CUT.length))?.look?.s?.cut ?? '')?.image
+    const cut = layers.library.get(findPart(layers, id.slice(0, -CUT.length))?.look?.s?.cut ?? '')?.image
     if (cut) return { image: cut, w: cut.width, h: cut.height }
   }
   const clip = seq.clips.find((c) => c.id === id)
-  const image = clip?.kind === 'image' ? still(clip.url) : clip ? undefined : layers.library.get(layers.tracks.find((t) => t.id === id)?.assetId ?? '')?.image
+  const image = clip?.kind === 'image' ? still(clip.url) : clip ? undefined : layers.library.get(findPart(layers, id)?.assetId ?? '')?.image
   if (image) return { image, w: image.width, h: image.height }
   const el = players.get(id)?.el
   if (el instanceof HTMLVideoElement && el.readyState >= 2 && el.videoWidth) return { image: el, w: el.videoWidth, h: el.videoHeight }
@@ -529,7 +530,7 @@ export function setSequence(json: string) {
       if (image !== 'loading') image.close()
       stills.delete(url)
     }
-  const ids = new Set([...seq.clips.map((c) => c.id), ...layers.tracks.flatMap((t) => [t.id, t.id + CUT])])
+  const ids = new Set([...seq.clips.map((c) => c.id), ...parts(layers).flatMap(({ t }) => [t.id, t.id + CUT])])
   for (const id of [...players.keys()]) if (!ids.has(id)) release(id)
   draw()
 }
