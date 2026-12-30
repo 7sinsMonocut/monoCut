@@ -196,7 +196,7 @@ export function craft(start?: Recipe) {
     const ctx = screen.getContext('2d')!, began = performance.now(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     const draw = () => {
       if (body.isConnected || performance.now() - began < 500) requestAnimationFrame(draw)
-      const from = still ?? sampleArt(), base = big(from), stack = !problem && stackAt(live, (n) => PROPS[n]?.def ?? 0), seconds = calm ? 1 : (performance.now() - began) / 1000
+      const from = still ?? sampleArt(4), base = big(from), stack = !problem && stackAt(live, (n) => PROPS[n]?.def ?? 0), seconds = calm ? 1 : (performance.now() - began) / 1000
       ctx.drawImage((stack && shade().effects(base, stack, base.height / 100, seconds)) || base, 0, 0, screen.width, screen.height)
     }
     requestAnimationFrame(draw)

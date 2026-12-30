@@ -154,7 +154,7 @@ export const POSES: Record<string, { name: string; v: Record<string, number> }> 
   rest: { name: 'Arms down', v: {} },
   crossed: { name: 'Arms crossed', v: { armLUp: 2, armLFront: 20, armLBend: 89, armLWay: -90, handL: 25, armRUp: 0, armRFront: 20, armRBend: 93, armRWay: -84, handR: 18 } },
   finger: { name: 'Finger up', v: { armLUp: 14, armLFront: 20, armLBend: 140, armLWay: 18, handL: 100, pointL: 100 } },
-  chin: { name: 'Hand at the chin', v: { armRUp: 4, armRFront: 52, armRBend: 120, armRWay: -42, handR: 78, pointR: 45, armLUp: 2, armLFront: 20, armLBend: 89, armLWay: -90, handL: 25 } },
+  chin: { name: 'Hand at the chin', v: { armLUp: 4, armLFront: 52, armLBend: 120, armLWay: -42, handL: 78, pointL: 45, armRUp: 2, armRFront: 20, armRBend: 89, armRWay: -90, handR: 25 } },
   open: { name: 'Open hands', v: { armLUp: 18, armLFront: 8, armLBend: 78, armLWay: 34, handL: 0, armRUp: 18, armRFront: 8, armRBend: 78, armRWay: 34, handR: 0 } },
   hips: { name: 'Hands on hips', v: { armLUp: 36, armLFront: -20, armLBend: 92, armLWay: -42, handL: 75, armRUp: 36, armRFront: -20, armRBend: 92, armRWay: -42, handR: 75 } },
   show: { name: 'Shows to the left', v: { armLUp: 58, armLFront: 14, armLBend: 24, armLWay: 30, handL: 0 } },

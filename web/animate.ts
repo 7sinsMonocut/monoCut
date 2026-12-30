@@ -63,7 +63,7 @@ function moveArt(kind: Kind, id: string) {
     ctx.beginPath()
     ctx.roundRect(-w / 2, -h / 2, w, h, 4)
     ctx.fill()
-    ctx.drawImage(figure(), 24, 14, 56, 66, -h * 0.46, -h * 0.48, h * 0.92, h * 0.98)
+    ctx.drawImage(figure(2), 98, 6, 124, 174, -h * 0.46, -h * 0.48, h * 0.92, h * 0.98)
     ctx.restore()
   }
 }

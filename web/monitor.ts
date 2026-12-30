@@ -3,6 +3,7 @@
 import { tailOf } from './flow'
 import { channelAt, MASTER, outOf, settingsAt, worklet, type Sound, type StripSettings } from './audio'
 import { emit } from './bus'
+import { artReady } from './art'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { findPart, parts } from './nest'
 import { isAudible, isVisible, layerEnd, layers, layerTrackId, primaryAudible, primaryVisible } from './layers'
@@ -545,6 +546,8 @@ export function setSequence(json: string) {
   for (const id of [...players.keys()]) if (!ids.has(id)) release(id)
   draw()
 }
+// Figures may have been drawn before their pictures were there.
+void artReady.then(() => draw())
 export function resetMonitor() {
   playing = false
   cancelAnimationFrame(loopId)

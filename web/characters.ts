@@ -5,6 +5,7 @@ import { askFiles, button, el, picker } from './controls'
 import { camera, hides } from './device'
 import { CAST, DOLL, drawDoll, PARTS, SHEET, TINTS } from './doll'
 import { liveCard } from './gallery'
+import { art as shipped, FACES } from './art'
 import { BODIES, HOST, isHost, NECKS, SHAPES, stageOf } from './host'
 import { colored, flag, group, line, pickOne, press, prop, section, style, sync, tool } from './inspector'
 import { addFile, layerEnd, layers, type Layer } from './layers'
@@ -58,7 +59,7 @@ function placed(kind: string, doll = false, look?: Look | null): Pick<Layer, 'x'
 function placedHost(kind: string, look?: Look | null): Pick<Layer, 'x' | 'y' | 'width'> {
   const { width: W, height: H } = sequence(), stage = stageOf(look), alone = text(look, 'dollBody') === 'head',
     // The shoulders have to fit into an upright picture too.
-    one = Math.min(({ full: alone ? 0.28 : 0.226, half: alone ? 0.45 : 0.33, face: 0.78 })[kind]!, kind === 'face' ? (W / H) * 0.9 : (W / H) * (alone ? 0.62 : 0.4)), above = kind === 'full' ? 0.035 : 0.07
+    one = Math.min(({ full: alone ? 0.28 : 0.226, half: alone ? 0.45 : 0.33, face: 0.78 })[kind]!, kind === 'face' ? (W / H) * 0.9 : (W / H) * (alone ? 0.62 : 0.4)), above = kind === 'full' ? 0.1 : 0.07
   return { x: 50, y: alone ? 50 : Math.min(200, Math.round((above + (stage.h / 2 - stage.above + 0.5) * one) * 1000) / 10), width: Math.round(Math.min(400, stage.w * one * 100 * (H / W)) * 10) / 10 }
 }
 export const LIFE = { breath: 60 }
@@ -90,11 +91,14 @@ export function addDoll(name: string, s: Record<string, string>, v: Record<strin
 export const ratioOf = (look: Look) => Math.round((stageOf(look).h / stageOf(look).w) * 1e4) / 100
 /** Figures with a picture of the user as their head. */
 const HOSTS: { name: string; about: string; pose: string; s: Record<string, string>; v?: Record<string, number> }[] = [
-  { name: 'Dark suit', about: 'Arms crossed. Your picture is the head', pose: 'crossed', s: {} },
-  { name: 'Blue suit', about: 'Your picture is the head', pose: 'rest', s: { dollTopC: '#1f5488', dollTopC2: '#1c2740' } },
-  { name: 'Bow tie', about: 'Finger up. Your picture is the head', pose: 'finger', s: { dollNeck: 'bow', dollTopC: '#1a1a1f', dollTopC2: '#101014' } },
-  { name: 'Open collar', about: 'Hand at the chin. Your picture is the head', pose: 'chin', s: { dollNeck: 'open', dollTopC: '#1d2a44', dollSquare: '' } },
-  { name: 'Only the head', about: 'Your picture floats and moves', pose: 'rest', s: { dollBody: 'head' }, v: { dollRing: 4 } },
+  { name: 'Real suit', about: 'Photo, arms crossed. Your picture is the head', pose: 'crossed', s: { dollBody: 'photo', dollPhoto: 'suit', dollPic: 'face-shade' } },
+  { name: 'Finger up', about: 'Photo. Your picture is the head', pose: 'finger', s: { dollBody: 'photo', dollPhoto: 'suit', dollPic: 'face-nox' } },
+  { name: 'Thinking', about: 'Photo, hand at the chin. Your picture is the head', pose: 'chin', s: { dollBody: 'photo', dollPhoto: 'suit', dollPic: 'face-kitsu' } },
+  { name: 'Only the head', about: 'Your picture floats and moves', pose: 'rest', s: { dollBody: 'head', dollPic: 'face-rin' }, v: { dollRing: 4 } },
+  { name: 'Dark suit', about: 'Drawn, every joint moves. Your picture is the head', pose: 'crossed', s: { dollPic: 'face-vera' } },
+  { name: 'Blue suit', about: 'Drawn, every joint moves. Your picture is the head', pose: 'rest', s: { dollTopC: '#1f5488', dollTopC2: '#1c2740', dollPic: 'face-kiko' } },
+  { name: 'Bow tie', about: 'Drawn, every joint moves. Your picture is the head', pose: 'open', s: { dollNeck: 'bow', dollTopC: '#1a1a1f', dollTopC2: '#101014', dollPic: 'face-elder' } },
+  { name: 'Open collar', about: 'Drawn, every joint moves. Your picture is the head', pose: 'finger', s: { dollNeck: 'open', dollTopC: '#1d2a44', dollSquare: '', dollPic: 'face-mint' } },
 ]
 const hostLook = (c: (typeof HOSTS)[number]): Look => ({ v: { ...LIFE, hop: 60, ...POSES[c.pose].v, ...c.v }, s: { lively: '1', ...HOST, ...c.s } })
 export function addHost(c: (typeof HOSTS)[number], more: Record<string, string> = {}) {
@@ -132,12 +136,27 @@ function hostArt(look: Look) {
     own.width = Math.ceil(stage.w * unit)
     own.height = Math.ceil(stage.h * unit)
     const now: Look = { ...look, v: { ...look.v, breath: 100, headYaw: u < 1.2 ? Math.sin((u / 1.2) * Math.PI * 4) * 22 : 0, headRoll: u > 2 && u < 3.4 ? Math.sin(((u - 2) / 1.4) * Math.PI * 2) * 9 : 0 } }
-    drawDoll(own.getContext('2d')!, own.width, own.height, now, (before) => bodyAt(now, ms - before, ms - before, 1), ms)
+    drawDoll(own.getContext('2d')!, own.width, own.height, now, (before) => bodyAt(now, ms - before, ms - before, 1), ms, included(look))
     ctx.fillStyle = '#5b6678'
     ctx.fillRect(0, 0, W, H)
     ctx.drawImage(own, W / 2 - own.width / 2, H * (alone ? 0.19 : 0.06) - (stage.above - 0.5) * unit)
   }
 }
+/** Pictures that come with monoCut, for cards. */
+const included = (look: Look) => (name: string, pose?: string) => shipped(pose ? 'body-' + pose : text(look, name))
+const faceCards = () => FACES.map(([id, name]) => liveCard(name, 'A ready-made head', (ctx) => {
+  const f = shipped(id), { width: W, height: H } = ctx.canvas
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(W / 2, H / 2, H * 0.46, 0, 7)
+  ctx.clip()
+  if (f) ctx.drawImage(f.image, W / 2 - H * 0.46, H * 0.04, H * 0.92, H * 0.92)
+  ctx.restore()
+}, () => {
+  const t = character()
+  if (!t || !isHost(t.look)) return toast('Add a figure first, or select it')
+  t.setText('dollPic', id)
+}))
 const hostCards = () => HOSTS.map((c) => liveCard(c.name, c.about, hostArt(hostLook(c)), () => {
   addHost(c)
   toast('Now choose the picture for the head')
@@ -317,6 +336,8 @@ export function avatarTab(root: HTMLElement) {
     heading('Your picture as the head', 'A figure in a suit, for videos without showing your face. It nods, shakes its head, moves its arms and follows your voice.'),
     grid(...hostCards()),
     button('Choose the head picture…', () => void chooseHead()),
+    heading('Ready-made heads', 'For the selected figure.'),
+    grid(...faceCards()),
     button('Studio grid behind it', () => addBackdrop('studio')),
     button('With your own body picture…', () => void ownBody()),
     heading('Drawn by monoCut', 'Click one, then change hair, eyes, clothes and colors in its settings.'),
@@ -358,7 +379,7 @@ function hostPanel() {
     b.setAttribute('aria-label', label)
     b.onclick = () => void choose()
     sync(() => {
-      const item = layers.library.get(target().text(name)), image = item?.image, x = c.getContext('2d')!
+      const id = target().text(name), item = layers.library.get(id) ?? shipped(name === 'dollPhoto' && id === 'suit' ? 'body-crossed' : id), from = item?.image, image = from && { from, width: 'w' in item! ? item.w : (from as ImageBitmap).width, height: 'h' in item! ? item.h : (from as ImageBitmap).height }, x = c.getContext('2d')!
       x.clearRect(0, 0, 96, 96)
       b.classList.toggle('empty', !item)
       if (!image) {
@@ -368,7 +389,7 @@ function hostPanel() {
         return
       }
       const k = Math.min(96 / image.width, 96 / image.height)
-      x.drawImage(image, (96 - image.width * k) / 2, (96 - image.height * k) / 2, image.width * k, image.height * k)
+      x.drawImage(image.from, (96 - image.width * k) / 2, (96 - image.height * k) / 2, image.width * k, image.height * k)
     })
     const wrap = el('div', '', 'poses')
     wrap.append(b)
@@ -387,6 +408,7 @@ function hostPanel() {
       const now = target() as LayerTarget
       now.change((look) => {
         ;(look.s ??= {}).dollBody = id
+        if (id === 'photo') look.s.dollPhoto ||= 'suit'
         ;(look.v ??= {}).ratio = ratioOf(look)
         for (const n of ['x', 'y', 'scale']) (delete look.k?.[n], delete look.v?.[n])
         Object.assign(now.layer, placed('half', true, look))
@@ -396,7 +418,7 @@ function hostPanel() {
       ? [chosen('dollPhoto', 'Choose body picture', async () => {
           const id = await pickMedia('Cut-out picture of a body', 'image/*').catch(oops)
           if (id) target().setText('dollPhoto', id)
-        }), prop('dollSize', 'Size'), prop('dollDrop', 'Lower')]
+        }), line(press('Use the suit', () => target().setText('dollPhoto', 'suit'), 'The photos that come with monoCut. They change with the pose')), prop('dollSize', 'Size'), prop('dollDrop', 'Lower')]
       : kind === 'suit'
         ? [
             style('Neck', 'dollNeck', Object.entries(NECKS), HOST.dollNeck), line(flag('Pocket square', 'dollSquare')),

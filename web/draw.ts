@@ -1,5 +1,6 @@
 // Frame composition. The live monitor and the exporter both call Renderer.render,
 // so what is on screen is what gets encoded.
+import { art } from './art'
 import { drawDoll } from './doll'
 import { drawMouth, idle, poseOf } from './face'
 import { Effects } from './fx'
@@ -776,10 +777,10 @@ export class Renderer {
       const k = Math.min(1, 3000 / Math.max(box.w, box.h)),
         sheet = this.scratch('doll', box.w * k, box.h * k),
         seed = seedOf(t.id)
-      drawDoll(sheet, sheet.canvas.width, sheet.canvas.height, t.look, (before) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seed), at, (name) => {
+      drawDoll(sheet, sheet.canvas.width, sheet.canvas.height, t.look, (before) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seed), at, (name, pose) => {
         // The picture that is the head may also be a video, which plays along.
-        const item = data.library.get(text(t.look, name))?.image
-        return item ? { image: item, w: item.width, h: item.height } : name === 'dollPic' && text(t.look, name) ? frames(t.id + CUT, at) : undefined
+        const id = text(t.look, name), item = data.library.get(id)?.image
+        return item ? { image: item, w: item.width, h: item.height } : (art(pose ? 'body-' + pose : id) ?? (name === 'dollPic' && id ? frames(t.id + CUT, at) : undefined))
       })
       return { image: sheet.canvas, w: box.w, h: box.h }
     }

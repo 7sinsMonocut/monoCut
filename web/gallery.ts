@@ -3,19 +3,25 @@ import { el } from './controls'
 import type { Look } from './look'
 import { shade } from './shade'
 import { flowPass, isFlow } from './flow'
-import { EFFECTS, only, stackAt, stepOf } from './stylize'
+import { EFFECTS, stackAt, stepOf } from './stylize'
 import { PROPS, value } from './look'
 import { drawBackdrop } from './backdrop'
 import { blend } from './draw'
+import { art, artReady } from './art'
 
 const W = 160,
   H = 90
 type Paint = (ctx: CanvasRenderingContext2D, seconds: number) => void
 const waiting: (() => void)[] = []
-let busy = 0
+let busy = 0, ready = false
+void artReady.then(() => {
+  ready = true
+  busy ||= requestAnimationFrame(work)
+})
 /** A few at a time, so opening a long list never stalls. */
 function work() {
   busy = 0
+  if (!ready) return
   const until = performance.now() + 10
   while (waiting.length && performance.now() < until) waiting.shift()!()
   if (waiting.length) busy = requestAnimationFrame(work)
@@ -70,59 +76,27 @@ export function liveCard(label: string, about: string, paint: Paint, click: () =
   seen.observe(b)
   return b
 }
-let scene: HTMLCanvasElement | undefined,
-  drawn: HTMLCanvasElement | undefined
-export const sampleArt = () => sample()
-/** A small landscape that shows color, edges, bright spots and shade. */
-function sample() {
-  if (scene) return scene
-  scene = el('canvas')
-  scene.width = W
-  scene.height = H
-  const c = scene.getContext('2d')!,
-    sky = c.createLinearGradient(0, 0, 0, H)
-  for (const [at, color] of [[0, '#1c2f6b'], [0.45, '#b0609a'], [0.7, '#ffb27a']] as const) sky.addColorStop(at, color)
-  c.fillStyle = sky
-  c.fillRect(0, 0, W, H)
-  c.fillStyle = '#fff6da'
-  c.beginPath()
-  c.arc(108, 46, 13, 0, 7)
-  c.fill()
-  for (const [color, y, a] of [['#53407f', 58, 9], ['#2c2857', 68, 7], ['#14142f', 78, 5]] as const) {
-    c.fillStyle = color
-    c.beginPath()
-    c.moveTo(0, H)
-    for (let x = 0; x <= W; x += 4) c.lineTo(x, y + Math.sin(x * 0.06 + a) * a + Math.sin(x * 0.17 + a) * 2.5)
-    c.lineTo(W, H)
-    c.fill()
+const made = new Map<string, HTMLCanvasElement>()
+/** One of the pictures that come with monoCut, as large as a card or `k` times that. */
+function picture(name: string, k = 1) {
+  const key = name + k, old = made.get(key)
+  if (old) return old
+  const c = el('canvas'), from = art(name), x = c.getContext('2d')!
+  c.width = W * k
+  c.height = H * k
+  x.imageSmoothingQuality = 'high'
+  if (from) {
+    x.drawImage(from.image, 0, 0, c.width, c.height)
+    made.set(key, c)
   }
-  c.drawImage(person(), 0, 0)
-  return scene
+  return c
 }
-/** A small person, for cards that move something. */
-export const figure = () => person()
-function person() {
-  if (drawn) return drawn
-  drawn = el('canvas')
-  drawn.width = W
-  drawn.height = H
-  const c = drawn.getContext('2d')!
-  c.fillStyle = '#e8506a'
-  c.beginPath()
-  c.moveTo(36, 78)
-  c.quadraticCurveTo(38, 44, 52, 43)
-  c.quadraticCurveTo(66, 44, 68, 78)
-  c.fill()
-  c.fillStyle = '#ffd9bd'
-  c.beginPath()
-  c.arc(52, 32, 11, 0, 7)
-  c.fill()
-  c.fillStyle = '#3a2a55'
-  c.beginPath()
-  c.arc(52, 29, 12.5, Math.PI * 0.95, Math.PI * 2.05)
-  c.fill()
-  return drawn
-}
+/** A drawn scene that shows color, edges, bright spots and shade. */
+export const sampleArt = (k = 1) => picture('scene-day', k)
+const sample = () => sampleArt()
+/** Its hero alone, for cards that move something or work around it. */
+export const figure = (k = 1) => picture('person', k)
+const person = () => figure()
 /** With `own`, a finished look instead of one effect at its first settings. */
 export function effectArt(id: string, own?: Look): Paint {
   const e = EFFECTS[id],
@@ -135,7 +109,7 @@ export function effectArt(id: string, own?: Look): Paint {
       if (e.group === 'Appear' && ['Shown', 'Gone'].some((w) => n.endsWith(w))) return 50 - 50 * Math.cos((seconds - 4) * 1.6 + 1.5)
       // Dots and lamps would vanish in a picture this small.
       if (/^fx(Halftone|Bulbs|Paint)Grain$/.test(n)) return PROPS[n].def * 3
-      return PROPS[n].def * (around && !/Way|Power|Pulse|Soft/.test(n) ? 2.4 : 1)
+      return Math.min(PROPS[n].max, PROPS[n].def * (around && !/Way|Power|Pulse|Soft/.test(n) ? 2.4 : 1))
     })
     if (around) {
       ctx.fillStyle = '#4b5568'
@@ -145,19 +119,8 @@ export function effectArt(id: string, own?: Look): Paint {
     if (out ?? own) ctx.drawImage(out ?? picture, 0, 0)
   }
 }
-let night: HTMLCanvasElement | undefined
-/** The same place later and from the other side. */
-function other() {
-  if (night) return night
-  night = el('canvas')
-  night.width = W
-  night.height = H
-  const c = night.getContext('2d')!
-  c.translate(W, 0)
-  c.scale(-1, 1)
-  c.drawImage(shade().effects(sample(), only('duotone', { mix: 88 }, { dark: '#0a1a3c', light: '#9fe8ff' }), H / 100, 0) ?? sample(), 0, 0)
-  return night
-}
+/** Another scene of the same story. */
+const other = () => picture('scene-evening')
 /** The real transition between two small pictures, there and back. */
 export function transitionArt(id: string): Paint {
   let small: HTMLCanvasElement | undefined

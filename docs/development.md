@@ -61,6 +61,7 @@
 | `web/overlays.ts` | Light overlays, part of `BACKDROPS`. Each adds light to black |
 | `web/grades.ts` | Ready-made grades of the Color page |
 | `web/backdrop.ts` | Drawn backgrounds, one entry each in `BACKDROPS`, as layers of the kind `scene` |
+| `web/art.ts` | The pictures that come with monoCut (`web/art/*.webp`): sample scenes for the cards, ready-made heads and the photo suit. They were made with an image generator. `dollPic` and `dollPhoto` can name them in place of a file of the project; exports and cards wait for `artReady` |
 | `web/gallery.ts` | Library cards that draw the real effect, moving under the pointer, and the search field |
 | `web/fill.ts` | Filling an area: the area tool's window, the cropped question for the model, matching colors at the border, the layer that comes out. The model side is `Around` in `companion/images.py`, which holds everything outside the area |
 | `web/react.ts` | Keyframes made from the bass of a song |

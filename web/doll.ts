@@ -894,9 +894,9 @@ function swingOf(body: (before: number) => Body) {
 }
 const pick = <T>(list: Record<string, T>, id: string, usual: string) => list[id] ?? list[usual]
 /** Draws the sheet into the box 0, 0, w, h. `body` tells the pose some milliseconds ago. */
-export function drawDoll(ctx: Ctx, w: number, h: number, look: Look | null | undefined, body: (before: number) => Body, t: number, pictures?: (name: string) => Shown | undefined) {
+export function drawDoll(ctx: Ctx, w: number, h: number, look: Look | null | undefined, body: (before: number) => Body, t: number, pictures?: (name: string, pose?: string) => Shown | undefined) {
   const b = body(0)
-  if (isHost(look)) return drawHost(ctx, w, h, look, b, t, pictures?.('dollPic'), pictures?.('dollPhoto'))
+  if (isHost(look)) return drawHost(ctx, w, h, look, b, t, pictures)
   ctx.save()
   ctx.scale(w / SHEET.w, h / SHEET.h)
   ctx.translate(SHEET.w / 2, SHEET.neck)

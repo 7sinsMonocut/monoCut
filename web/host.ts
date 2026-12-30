@@ -2,7 +2,7 @@
 // It moves with the same controls as every avatar. Lengths are in heads: the round picture is 1 wide, its center is at 0, 0.
 import { DOLL, drawDoll, reach, SHEET } from './doll'
 import { rgb, text, value, type Look, type Prop } from './look'
-import type { Arm, Body } from './puppet'
+import { POSES, type Arm, type Body } from './puppet'
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Dot = [x: number, y: number]
@@ -16,7 +16,7 @@ const { sin, cos, abs, max, min, PI, hypot, atan2 } = Math,
 export const BODIES: Record<string, { name: string; about: string }> = {
   suit: { name: 'Suit', about: 'Your picture as the head of a figure in a suit' },
   head: { name: 'Head only', about: 'Your picture floats by itself' },
-  photo: { name: 'Own body picture', about: 'A cut-out photo of a body under your picture' },
+  photo: { name: 'Photo', about: 'A real suit, or a cut-out photo of your own' },
 }
 export const NECKS: Record<string, string> = { tie: 'Tie', bow: 'Bow tie', open: 'Open collar' }
 export const SHAPES: Record<string, string> = { round: 'Round', soft: 'Rounded square', free: 'As it is (cut-out)' }
@@ -551,28 +551,52 @@ function head(k: Tailor, pic: Shown | undefined, floats: boolean) {
   })
 }
 
-/** The own picture of a body: it breathes and bends from the hips, row by row. */
-function photo(k: Tailor, pic: Shown) {
-  const { ctx } = k, size = value(k.look, 'dollSize', k.t) / 100, top = 0.42 + value(k.look, 'dollDrop', k.t) / 100, tall = 3.2 * size, wide = (pic.w / pic.h) * tall, n = 48
+/** Poses of the suit that comes as photos. */
+export const SHOTS = ['rest', 'crossed', 'finger', 'chin', 'open']
+const armsOf = (left: Arm, right: Arm) => ([[left, -1], [right, 1]] as [Arm, 1 | -1][]).flatMap(([a, side]) => (({ elbow, hand }) => [...elbow, ...hand])(reach(a, side, UPPER, LOWER)))
+let stands: { pose: string; flip: boolean; at: number[] }[] | undefined
+/** The photo whose arms are closest to where they are now, perhaps mirrored. */
+export function shotOf(b: Body): { pose: string; flip: boolean } {
+  stands ??= SHOTS.flatMap((pose) => {
+    const v = POSES[pose].v, arm = (side: string): Arm => ({ up: v[`arm${side}Up`] ?? 14, front: v[`arm${side}Front`] ?? 0, bend: v[`arm${side}Bend`] ?? 14, way: v[`arm${side}Way`] ?? 0, fist: 0, point: 0 })
+    return [{ pose, flip: false, at: armsOf(arm('L'), arm('R')) }, { pose, flip: true, at: armsOf(arm('R'), arm('L')) }]
+  })
+  const now = armsOf(b.left, b.right), far = (at: number[]) => at.reduce((n, v, i) => n + (v - now[i]) ** 2, 0)
+  // The mirrored one only when it is clearly closer, so nothing flickers.
+  return stands.reduce((best, x) => (far(x.at) + (x.flip ? 0.05 : 0) < far(best.at) + (best.flip ? 0.05 : 0) ? x : best))
+}
+/** The hand at the chin lies over the picture. Its outline in the photo, in shares. */
+const HAND: Dot[] = [[0.533, 0.085], [0.526, 0.07], [0.487, 0.079], [0.448, 0.105], [0.43, 0.14], [0.4, 0.218], [0.386, 0.24], [0.452, 0.297], [0.472, 0.24], [0.517, 0.202], [0.524, 0.175], [0.513, 0.126], [0.495, 0.112]]
+/** A picture of a body: it breathes and bends from the hips, row by row. */
+function photo(k: Tailor, pic: Shown, shot?: { pose: string; flip: boolean }, part?: Dot[]) {
+  const { ctx } = k, size = value(k.look, 'dollSize', k.t) / 100, top = (shot ? 0.222 : 0.42) + value(k.look, 'dollDrop', k.t) / 100, tall = (shot ? 3.3 : 3.2) * size, wide = (pic.w / pic.h) * tall, n = 48, m = shot?.flip ? -1 : 1, now = ctx.getTransform(),
+    // Rows lie one and a half pixels over each other: no seam shows.
+    lap = 1 + min(1, (1.5 * n) / Math.max(1, tall * Math.hypot(now.c, now.d)))
+  ctx.save()
+  if (part) ctx.clip(curve(part.map(([x, y]) => k.at(m * (x - 0.5) * wide, top + y * tall)), true))
   for (let i = 0; i < n; i++) {
-    const y0 = top + (tall * i) / n, a = k.at(-wide / 2, y0), b = k.at(wide / 2, y0), c = k.at(-wide / 2, y0 + tall / n), over = i < n - 1 ? 1.05 : 1
+    const y0 = top + (tall * i) / n, a = k.at((-m * wide) / 2, y0), b = k.at((m * wide) / 2, y0), c = k.at((-m * wide) / 2, y0 + tall / n), over = i < n - 1 ? lap : 1
     if (y0 > 3.7) break
     ctx.save()
     ctx.transform(b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1], a[0], a[1])
     ctx.drawImage(pic.image, 0, (pic.h * i) / n, pic.w, min((pic.h / n) * over, pic.h - (pic.h * i) / n), 0, 0, 1, over)
     ctx.restore()
   }
+  ctx.restore()
 }
 /** Draws the host into the box 0, 0, w, h. */
-export function drawHost(ctx: Ctx, w: number, h: number, look: Look | null | undefined, b: Body, t: number, face?: Shown, own?: Shown) {
-  const stage = stageOf(look), k = new Tailor(ctx, look, b, t), kind = text(look, 'dollBody')
+export function drawHost(ctx: Ctx, w: number, h: number, look: Look | null | undefined, b: Body, t: number, pictures?: (name: string, pose?: string) => Shown | undefined) {
+  const stage = stageOf(look), k = new Tailor(ctx, look, b, t), kind = text(look, 'dollBody'), face = pictures?.('dollPic'), shot = kind === 'photo' && text(look, 'dollPhoto') === 'suit' ? shotOf(b) : undefined, own = kind === 'photo' ? pictures?.('dollPhoto', shot?.pose) : undefined
   ctx.save()
   ctx.scale(w / stage.w, h / stage.h)
   ctx.translate(stage.w / 2, stage.above)
   ctx.lineCap = ctx.lineJoin = 'round'
   if (kind === 'head') head(k, face, true)
-  else if (kind === 'photo' && own) (photo(k, own), head(k, face, false))
-  else {
+  else if (own) {
+    photo(k, own, shot)
+    head(k, face, false)
+    if (shot?.pose === 'chin') photo(k, own, shot, HAND)
+  } else {
     const arms = ([[-1, b.left], [1, b.right]] as [1 | -1, Arm][]).map(([side, a]) => ({ ...joints(k, side, a), side, a })),
       // A hand at the chin is over the picture, arms behind the back are under the coat.
       over = arms.filter((x) => x.z > 0.25 && x.h[1] < 0.95 && abs(x.h[0]) < 0.75), back = arms.filter((x) => x.z < -0.35), rest = arms.filter((x) => !over.includes(x) && !back.includes(x))

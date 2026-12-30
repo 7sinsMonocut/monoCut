@@ -7,6 +7,7 @@ import {
 import { Crew } from './encoders'
 import { soundCodec } from './codec'
 import { mix, rate } from './audio'
+import { artReady } from './art'
 import { CUT, Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
 import type { Film } from './native'
@@ -331,6 +332,7 @@ export async function encode(
       await film.start(width, height, fps, bitrate)
     }
     const writer = gif ? new Gif(width, height) : undefined
+    await artReady
     decoder = new Decoder(pictures, fps, lo, hi)
     let sceneIndex = 0,
       sceneStart = seq.total,

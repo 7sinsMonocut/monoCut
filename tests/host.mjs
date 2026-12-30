@@ -85,5 +85,21 @@ await run(async (t, page, dir) => {
   await page.waitForTimeout(400)
   const own = await see()
   assert.ok(spot(own, yellow).n > 900 && spot(own, red).n > 150, 'own body: ' + spot(own, yellow).n)
-  console.log('Card, head picture, shaking, pose, video head, export, reopening, only the head, own body')
+
+  // What comes with monoCut: a suit as photos that change with the pose, and heads to choose from.
+  await box.getByRole('button', { name: 'Use the suit' }).click()
+  await t.seek(1000)
+  const hanging = await see()
+  assert.ok(spot(hanging, yellow).n < 60 && spot(hanging, (r, g, b) => Math.abs(r - g) < 14 && Math.abs(g - b) < 16 && r > 30 && r < 80).n > 700, 'the suit')
+  await t.seek(3000)
+  assert.ok(apart(await see(), hanging) > 4, 'another photo for another pose')
+  const before = spot(await see(), red).n
+  await page.locator('.shelf-tabs').getByText('Avatar', { exact: true }).click()
+  await card('Rin').click()
+  await page.waitForTimeout(200)
+  const rin = await see()
+  assert.ok(before > 150 && spot(rin, red).n < 20, 'a ready-made head')
+  const out = [...ffmpeg('-i', await t.export('mp4'), '-ss', '3', '-frames:v', '1', '-vf', 'scale=160:90', '-pix_fmt', 'rgba', '-f', 'rawvideo', '-')]
+  assert.ok(apart(out, rin) < 6, 'exported suit: ' + apart(out, rin))
+  console.log('Card, head picture, shaking, pose, video head, export, reopening, only the head, own body, suit of photos, ready-made head')
 })
