@@ -35,7 +35,7 @@ program=desktop/target/release/monocut
 if [ -x "$program" ] && ! ldd "$program" | grep -q "not found"; then
     install -m755 "$program" "$HOME/.local/bin/monocut.new"
     kind="the desktop program"
-    if command -v gst-inspect-1.0 >/dev/null && ! gst-inspect-1.0 h264parse >/dev/null 2>&1; then
+    if ! ls /usr/lib/*/gstreamer-1.0/libgstvideoparsersbad.so /usr/lib*/gstreamer-1.0/libgstvideoparsersbad.so >/dev/null 2>&1; then
         echo "MP4 export needs one more package: sudo apt install gstreamer1.0-plugins-bad"
     fi
 else
