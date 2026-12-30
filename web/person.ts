@@ -202,6 +202,8 @@ export class Shape {
   }
 }
 
+/** The resting shape looks a little upwards. */
+const LEVEL = 7
 const RAD = Math.PI / 180, STEP = 90
 const turn = (x: number, y: number, z: number) => new Quaternion().setFromEuler(new Euler(x * RAD, y * RAD, z * RAD, 'YXZ'))
 const up01 = (v: number) => Math.max(0, Math.min(1, v))
@@ -223,7 +225,7 @@ export function faceOf(b: Body): Record<string, number> {
   both('lip_pressor', b.anger * 0.5 * (1 - open))
   both('inner_brow_raiser', Math.max(0, b.brow) * 0.8 + b.sorrow * 0.95 + b.surprise)
   both('outer_brow_raiser', Math.max(0, b.brow) * 0.8 + b.surprise)
-  both('upper_lid_raiser', b.surprise * 0.8 + b.anger * 0.25)
+  both('upper_lid_raiser', 0.3 + b.surprise * 0.5 + b.anger * 0.25)
   both('lip_corner_depressor', b.sorrow * 0.75 + b.anger * 0.3)
   out.chin_raiser_b = b.sorrow * 0.4
   const soft = b.calm * 0.35 + b.sorrow * 0.18
@@ -293,8 +295,8 @@ export class Person implements Puppet {
       spine_1: turn(b.lean * 0.45, b.turn * 0.25, -b.tilt * 0.45),
       spine_2: turn(b.lean * 0.35 - b.breath * 0.35, b.turn * 0.25, -b.tilt * 0.35),
       spine_3: turn(b.lean * 0.2 - b.breath * 0.35, b.turn * 0.25, -b.tilt * 0.2),
-      neck: turn(-b.pitch * 0.4 + b.breath * 0.4, b.yaw * 0.4, -b.roll * 0.4),
-      head: turn(-b.pitch * 0.6 + b.breath * 0.3, b.yaw * 0.6, -b.roll * 0.6),
+      neck: turn(LEVEL * 0.4 - b.pitch * 0.4 + b.breath * 0.4, b.yaw * 0.4, -b.roll * 0.4),
+      head: turn(LEVEL * 0.6 - b.pitch * 0.6 + b.breath * 0.3, b.yaw * 0.6, -b.roll * 0.6),
     }
     out.left_eye = out.right_eye = turn(-b.lookY * 17, b.lookX * 24, 0)
     const arm = (name: 'left' | 'right', side: 1 | -1, a: Arm) => {

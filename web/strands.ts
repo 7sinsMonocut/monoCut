@@ -1,6 +1,6 @@
 // Real hair: tens of thousands of ribbons, each as thin as a hair and always facing the camera.
 // The way light runs along hair is after Marschner and others, "Light Scattering from Human Hair Fibers".
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Matrix3, Matrix4, MeshDepthMaterial, MeshPhysicalMaterial, RGBADepthPacking, Vector3, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, Matrix3, Matrix4, MeshDepthMaterial, MeshPhysicalMaterial, OneFactor, RGBADepthPacking, Vector3, ZeroFactor, type IUniform } from 'three'
 import type { Shape } from './person'
 import { chances } from './relief'
 
@@ -96,12 +96,12 @@ export const HAIR: Record<string, Style> = {
   },
   buzz: { name: 'Buzz cut', count: 30000, parts: 2, long: () => 0.0045, way: (_x, _y, _z, d) => d.set(0, -0.2, 0.5), lift: 0.5, fall: 0, wide: 0.00022 },
   bob: {
-    name: 'To the shoulders', count: 30000, parts: 12, lift: 0.24, fall: 0.04, wide: 0.0003, clump: 0.5, wave: 0.0016,
+    name: 'To the shoulders', count: 30000, parts: 12, lift: 0.18, fall: 0.04, wide: 0.0003, clump: 0.5, wave: 0.0016,
     long: (_x, y, _z, r) => (0.115 + 0.085 * smooth(1540, 1690, y)) * (0.94 + 0.1 * r()),
     way: (x, _y, z, d) => d.set(x > 10 ? 1 : -1, -0.35, z > 40 ? -0.2 : -0.45),
   },
   long: {
-    name: 'Long', count: 28000, parts: 18, lift: 0.22, fall: 0.036, wide: 0.00032, clump: 0.62, wave: 0.0042, back: 0.35,
+    name: 'Long', count: 28000, parts: 18, lift: 0.15, fall: 0.036, wide: 0.00032, clump: 0.62, wave: 0.0042, back: 0.35,
     long: (_x, y, _z, r) => (0.27 + 0.13 * smooth(1520, 1690, y)) * (0.9 + 0.16 * r()),
     way: (x, _y, z, d) => d.set(x > 8 ? 1 : -1, -0.3, z > 40 ? -0.35 : -0.5),
   },
@@ -151,7 +151,8 @@ export function grow(p: Shape, style: string, share = 1) {
   let sum = 0
   for (let i = first * 3; i < (first + count) * 3; i += 3) {
     const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3], y = (F[a + 1] + F[b + 1] + F[c + 1]) / 3e-3
-    if (y < 1488) continue
+    // Nothing grows on the ear itself.
+    if (y < 1488 || [0, 1, 2].some((k) => p.data.mask[tri[i + k] * 8 + 1] > 90)) continue
     const m = scalp((F[a] + F[b] + F[c]) / 3e-3, y, (F[a + 2] + F[b + 2] + F[c + 2]) / 3e-3)
     if (m < 0.02) continue
     e1.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]).cross(v.set(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]))
@@ -332,12 +333,14 @@ if(fract(strand.z*91.7+strand.w*13.1)>stay)px=0.;else px=max(px,one);
 mvPosition.xyz+=sd*strand.x*px*.5*grow0;gl_Position=projectionMatrix*mvPosition;`
 export type HairMaterial = MeshPhysicalMaterial & { u: Record<string, IUniform> }
 export function hairMaterial(wide: number, at: Hang, soft = false): HairMaterial {
-  const u = { ...at, wide: { value: wide }, soft: { value: +soft }, screenH: screen }, m = new MeshPhysicalMaterial({ roughness: 0.4, side: DoubleSide, alphaToCoverage: true, color: new Color('#3a261a') })
+  const u = { ...at, wide: { value: wide }, soft: { value: +soft }, screenH: screen }, m = new MeshPhysicalMaterial({ roughness: 0.4, side: DoubleSide, alphaToCoverage: true, color: new Color('#3a261a'),
+    // Alpha says how many points a hair covers. What lies below stays solid, so the background never shines through a face.
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u)
     s.vertexShader = HEAD(true) + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,0.,1.);').replace('#include <begin_vertex>', BEGIN).replace('#include <project_vertex>', RIBBON)
-    s.fragmentShader = 'varying vec4 vS;varying vec3 vT;varying float vA;\n' + s.fragmentShader
-      .replace('#include <map_fragment>', 'diffuseColor.a*=vA;diffuseColor.rgb*=(.62+.75*vS.z)*mix(.75,1.1,vS.y);float lightHere=mix(.28,1.,vS.w*.8+.2*vS.y);')
+    s.fragmentShader = 'varying vec4 vS;varying vec3 vT;varying float vA;uniform float soft;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', 'diffuseColor.a*=vA;diffuseColor.rgb*=(.62+.75*vS.z)*mix(.75,1.1,vS.y)*mix(1.,.45,soft);float lightHere=mix(.28,1.,vS.w*.8+.2*vS.y);')
       .replace('#include <normal_fragment_begin>', 'vec3 T0=normalize(vT),V0=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition),side0=normalize(cross(T0,V0));vec3 normal=normalize(cross(side0,T0)+side0*vS.x*.8),nonPerturbedNormal=normal;')
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
 void RE_Direct_Hair(const in IncidentLight l,const in vec3 pos,const in vec3 N,const in vec3 V,const in vec3 cN,const in PhysicalMaterial mat,inout ReflectedLight sum){
@@ -346,7 +349,7 @@ void RE_Direct_Hair(const in IncidentLight l,const in vec3 pos,const in vec3 N,c
  float open=mix(.22,1.,vS.w)*mix(.6,1.,vS.y);vec3 c=mat.diffuseColor;
  // Reflected at the surface, sent through, and reflected inside.
  float R=exp(-h1*h1/.011)*.18*(.55+.45*phi),TT=exp(-h2*h2/.012)*smoothstep(.1,-1.,phi)*1.5,TRT=exp(-h3*h3/.035)*(.5+.5*phi)*.9;
- sum.directSpecular+=l.color*open*sl*(vec3(R*.5)+pow(c,vec3(.55))*TT*.45+sqrt(c)*TRT*.55*(.6+.8*vS.z));
+ sum.directSpecular+=l.color*open*sl*(1.-.9*soft)*(vec3(R*.5)+pow(c,vec3(.55))*TT*.45+sqrt(c)*TRT*.55*(.6+.8*vS.z));
  sum.directDiffuse+=l.color*open*BRDF_Lambert(c)*sl*(.42+.58*saturate(.5+.5*phi));}
 #undef RE_Direct
 #define RE_Direct RE_Direct_Hair

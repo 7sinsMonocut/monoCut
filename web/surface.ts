@@ -71,7 +71,7 @@ float spots=smoothstep(.70,.80,vn(P*.55+3.)*.62+vn(P*.21)*.4)*(front*.5+.5*cheek
 float mark=smoothstep(.985,.995,vn(P*.16+21.));c*=exp(-vec3(.55,.9,1.2)*mark*.45);
 float beard=front*smoothstep(1562.,1540.,P.y)*smoothstep(1462.,1482.,P.y)*(1.-lip)*smoothstep(8.,20.,length(vec2(A.x*.55,P.y-1533.)))+blob(A,vec3(9.,1545.,145.),vec3(15.,4.,12.));
 c=mix(c,c*vec3(.72,.78,.85),clamp(beard,0.,1.)*say.y*(.55+.6*(small-.3)));
-c=mix(c,mix(c,hairTone*.6,.62),smoothstep(.12,.85,brow+(small-.5)*.5)*.85);
+c=mix(c,mix(c,hairTone*.55,.8),smoothstep(.12,.85,brow+(small-.5)*.5)*.85);
 c=mix(c,lipTone*(.86+.22*mid+.05+.05*sin(P.x*3.1+4.*vn(P*.35))),lip*(1.-tongue));
 // Below hair the skin is dark, so a thin place never shines through.
 float cap=smoothstep(.25,.95,vMask2.z+(small-.5)*.5)*step(1488.,P.y)*(1.-bald);c=mix(c,hairTone*.32,cap*.94);
@@ -115,7 +115,7 @@ export const eye = (centre: number[]) => surface('eye', { roughness: 0.3 }, { ce
   head: 'uniform vec3 centre,iris;uniform float open;',
   color: `
 float lightHere=mix(.16,1.,vLit.x);vec3 q=(vForm-centre)*1000.;float r=length(q.xy),a=atan(q.y,q.x);if(q.z<0.)r=20.;
-float R=5.9,pu=1.75*open;vec3 w=vec3(.70,.665,.63);
+float R=5.9,pu=2.*open;vec3 w=vec3(.70,.665,.63);
 float ve=smoothstep(.60,.74,fbm(vec3(q.xy*.9,3.)+vec3(vn(vec3(q.xy*2.,1.)))*.8))*smoothstep(5.,11.,r);w=mix(w,vec3(.68,.28,.24),ve*.30);w*=mix(vec3(1.),vec3(.95,.80,.76),smoothstep(8.,12.,r));
 float fib=.5*vn(vec3(a*22.,r*.7,1.))+.35*vn(vec3(a*51.,r*1.5,4.))+.25*vn(vec3(a*9.,r*1.1,9.));
 vec3 i=iris*(.45+1.25*fib);i=mix(i,iris*vec3(1.5,1.15,.7)+vec3(.05,.03,.0),smoothstep(3.4,2.2,r)*.55);i*=mix(1.,.28,smoothstep(4.7,5.9,r));i*=.72+.28*dot(normalize(q.xy+1e-4),vec2(0.,-1.));
@@ -124,7 +124,7 @@ diffuseColor.rgb=mix(i,w,smoothstep(R-.45,R+.35,r));`,
   rough: 'roughnessFactor=.45;',
 })
 /** The wet window of the eye: only its reflections are seen. */
-export const cornea = () => surface('cornea', { roughness: 0.04, color: 0, transparent: true, blending: AdditiveBlending, depthWrite: false, ior: 1.38 }, {}, { color: 'float lightHere=mix(.1,1.,vLit.x);' })
+export const cornea = () => surface('cornea', { roughness: 0.04, color: 0, transparent: true, blending: AdditiveBlending, depthWrite: false, ior: 1.38 }, {}, { color: 'float lightHere=.3*mix(.1,1.,vLit.x);' })
 /** Knitted, woven or leather. */
 export function cloth(kind: 'top' | 'legs' | 'shoes') {
   const knit = kind === 'top' ? '1.' : '0.'
