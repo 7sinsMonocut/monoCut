@@ -10,7 +10,7 @@ AI tools are optional. With them monoCut can
 
 Everything runs on your own computer. Nothing is uploaded, and there is no account and no fee. You need the internet only while something is downloaded.
 
-## In the desktop program (Windows, macOS, Linux)
+## In the desktop program (Windows, Linux)
 
 1. [Download monoCut](https://github.com/7sinsMonocut/monoCut/releases), install it and open it.
 2. Create or open a project. Choose **Extensions** on the left, then **Set up AI tools…**. It is also under **File**.
@@ -62,6 +62,6 @@ The browser keeps its projects separately for each address, so save your work as
 
 - In the desktop program on Linux, the recorder cannot record the sound of the whole computer. In the browser with the tools started by hand it can.
 - Phones and tablets cannot run these models.
-- The setup is tested automatically on Windows and Ubuntu. macOS has not been tried on a real Mac.
+- The setup is tested automatically on Windows and Ubuntu. There is no program for the Mac yet.
 
 [Everything the tools can do, model by model](../companion/README.md) · [Studio guide](studio.md) · [Editing guide](editing.md)

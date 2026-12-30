@@ -19,6 +19,7 @@ jobs:
         with: { path: ~/.cargo/bin/wasm-bindgen, key: wasm-bindgen-0.2.131 }
       - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.131 --locked
       - run: cargo fetch --locked && npm ci && npm run build
+      - run: cargo test --locked
       # A sentence for the speech model.
       - run: sudo apt-get update && sudo apt-get install -y espeak-ng && espeak-ng -s 130 -w dist/speech.wav "The window is open and the lamp is on the table."
       - uses: actions/upload-artifact@v4

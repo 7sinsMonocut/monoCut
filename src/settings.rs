@@ -73,6 +73,14 @@ impl Default for Settings {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+use crate::browser::can_make;
+/// Tests run without a browser, which makes none of the special kinds.
+#[cfg(not(target_arch = "wasm32"))]
+fn can_make(_: &str) -> bool {
+    false
+}
+
 impl Settings {
     pub fn plugin_enabled(&self, id: &str) -> bool {
         self.plugins.get(id).copied().unwrap_or(false)
@@ -110,7 +118,7 @@ impl Settings {
 
     /// The special kind of video that is made, or nothing.
     pub fn kind(&self) -> &str {
-        if self.format == "mp4" && !self.movie.is_empty() && crate::browser::can_make(&self.movie) { &self.movie } else { "" }
+        if self.format == "mp4" && !self.movie.is_empty() && can_make(&self.movie) { &self.movie } else { "" }
     }
 
     pub fn ending(&self) -> &str {

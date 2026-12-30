@@ -12,12 +12,12 @@ A video editor that runs entirely on your own device. Cut and layer video, pictu
 | --- | --- | --- |
 | Windows | `monoCut-Setup.exe` | Open it and click through the installer. It needs no administrator. monoCut is then in Start and, if you like, on the desktop. |
 | Android | `monoCut.apk` | Open the file on the phone and allow the installation. |
-| macOS | `monoCut.dmg` | Open it and drag monoCut to Applications. It is not signed with an Apple account, so confirm the first start under System Settings → Privacy & Security. |
+| macOS | [the website](https://7sinsmonocut.github.io/monoCut/) or `monoCut.html` | Open it in Chrome or Edge. A program for the Mac is written but has not been built on one yet. |
 | Linux | `monoCut.deb` | On Debian or Ubuntu double-click it or run `sudo apt install ./monoCut.deb`. Other distributions can use the HTML edition. |
 | iPhone and iPad | [Home Screen app](https://7sinsmonocut.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
-The desktop editions are a program written in Rust with a window of its own. They open `.monocut` files with a double click, save to your Downloads folder and work without a browser and without internet. The page inside is shown by the web engine of the system: WebView2 on Windows, WebKit on macOS and Linux. That keeps the download below 10 MB. On a Mac and on Linux some features depend on what WebKit offers there.
+The desktop editions are a program written in Rust with a window of its own. They open `.monocut` files with a double click, save to your Downloads folder and work without a browser and without internet. The page inside is shown by the web engine of the system: WebView2 on Windows, WebKit on Linux. That keeps the download below 10 MB. On Linux some features depend on what WebKit offers there.
 
 Coming from 0.9.0 or older? Those versions ran in a browser window and kept autosaved projects there. Save them as `.monocut` files first, or open them with “monoCut (older projects)” in the Start menu, or on Linux with a right click on the icon.
 
