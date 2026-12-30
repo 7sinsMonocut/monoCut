@@ -36,7 +36,10 @@ import json, os, shutil, sys
 got = json.load(open(sys.argv[1], encoding="utf8"))
 if not got["result"].get("ok"):
     sys.exit("The check failed.")
-shutil.copy(got["file"], os.path.join("dist", "check-video" + os.path.splitext(got["file"])[1]))
+folder = os.path.dirname(got["file"])
+for name in os.listdir(folder):
+    if name.startswith("Untitled project."):
+        shutil.copy(os.path.join(folder, name), os.path.join("dist", "check-video" + os.path.splitext(name)[1]))
 P
 if [ -n "${app:-}" ]; then
     sleep 2
