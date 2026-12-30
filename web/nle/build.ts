@@ -14,10 +14,14 @@ import { around, at, clocked, Curve, facing, frozenAt, grid, isPair, join, map, 
 import { LENGTHS, type RawAnimator } from './letters'
 import { movement, Paint, still } from './paint'
 
+/** A color table by its id, or an effect of the library with the names under which Resolve keeps its settings. */
+export type Extra = { lut: string } | { plug: string; stored: Record<string, string> }
 /** A file of the person that belongs to a source of the project. */
 export interface Found {
   file: File
-  kind: 'video' | 'image' | 'audio'
+  kind: 'video' | 'image' | 'audio' | 'table'
+  /** What a table or a script became here. */
+  extra?: Extra
   width: number
   height: number
   /** Milliseconds, as the player, the decoder of pictures and the decoder of sound give them. */
@@ -37,6 +41,8 @@ export interface Kit {
   letters(cue: TextCue, W: number, H: number): { w: number; h: number; size: number; advance: number; base: number }
   /** Whether a font is on this computer. */
   face(name: string): Promise<boolean>
+  /** A color table or a script by the path that a grade gives. */
+  extra?(path: string): Extra | undefined
   report?(done: number, text: string): void
 }
 export interface Row { how: How; kind: string; name: string; note?: string; count: number; where: string }
@@ -203,6 +209,7 @@ class Builder {
     }
   }
   private effects(p: Paint, piece: Piece, list: Piece['effects']) {
+    p.extra = this.kit.extra
     for (const e of list) {
       if (!e.on) continue
       const said = translate(e, p)

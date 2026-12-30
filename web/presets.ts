@@ -6,7 +6,9 @@ import { addDoll, portrait } from './characters'
 import { DOLL } from './doll'
 import { BUNDLED, bundled } from './fonts'
 import { liveCard, sampleArt } from './gallery'
+import { coarser, luts } from './fx'
 import { sheet } from './jobs'
+import { keepTables, readTables, tableIds, writeTable } from './tables'
 import { layers } from './layers'
 import { PROPS, validateLook, value, type Look } from './look'
 import { hasMoves, moveAt } from './moves'
@@ -38,7 +40,7 @@ const KEY = 'monocut.presets'
 const CUE = ['fontSize', 'fontFamily', 'color', 'alignment', 'maxWidth', 'outline', 'background'] as const
 const NODE = nodeStrings()
 const WORDS: Partial<Record<Part, string[]>> = {
-  effects: ['fx', 'splitWay', 'lightColor'], moves: ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animOrder', 'animLoop'],
+  effects: ['fx', 'splitWay', 'lightColor'], color: ['lut'], moves: ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animOrder', 'animLoop'],
   text: ['weight', 'italic', 'upper', 'outlineColor', 'boxColor', 'fill2'], sound: ['pitch'],
 }
 const GROUPS: Record<string, Part> = { color: 'color', wheels: 'color', grade: 'color', effects: 'effects', light: 'effects', moves: 'moves', anim: 'moves', transform: 'place', type: 'text', doll: 'design', audio: 'sound', bands: 'sound', eq: 'sound', dynamics: 'sound' }
@@ -60,6 +62,7 @@ const list = (): Preset[] => {
 function keep(all: Preset[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(all))
+    void keepTables(all.map((p) => p.look))
   } catch {
     throw Error('This browser has no room for more presets. Export some and remove them.')
   }
@@ -282,25 +285,27 @@ export const presetTools = () => {
       const all = list()
       if (!all.length) return toast('There are no presets yet')
       // The small pictures show your videos, so they are left out.
-      save(new Blob([JSON.stringify({ monocutPresets: 1, presets: all.map(({ picture: _, ...p }) => p) }, null, 1)], { type: 'application/json' }), 'my.monocut-presets.json')
+      const tables = Object.fromEntries([...new Set(all.flatMap((p) => tableIds(p.look)))].flatMap((id) => (luts.has(id) ? [[id, writeTable(coarser(luts.get(id)!))]] : [])))
+      save(new Blob([JSON.stringify({ monocutPresets: 1, ...(Object.keys(tables).length && { tables }), presets: all.map(({ picture: _, ...p }) => p) }, null, 1)], { type: 'application/json' }), 'my.monocut-presets.json')
     }),
     picker('Import presets', '.json,' + PRESETS.join(','), async (files) => {
       const other = files.filter((f) => isPresetFile(f.name)), f = files.find((x) => !isPresetFile(x.name))
       if (other.length) await addForeign(other)
       if (!f) return
-      if (f.size > 20e6) throw Error('This file is too large for presets.')
-      let raw: { monocutPresets?: number; presets?: unknown }
+      if (f.size > 60e6) throw Error('This file is too large for presets.')
+      let raw: { monocutPresets?: number; presets?: unknown; tables?: unknown }
       try {
         raw = JSON.parse(await f.text())
       } catch {
         throw Error('This file holds no presets.')
       }
       if (raw?.monocutPresets !== 1 || !Array.isArray(raw.presets)) throw Error('This file holds no presets.')
+      for (const [id, lut] of readTables(raw.tables)) if (!luts.has(id)) luts.set(id, lut)
       const good = raw.presets.flatMap((p) => checked(p) ?? [])
       const known = new Set(list().map((p) => p.id))
       const fresh = good.filter((p) => !known.has(p.id))
       keep([...fresh, ...list()])
-      toast(`${fresh.length} presets added` + (good.length < raw.presets.length ? `, ${raw.presets.length - good.length} could not be read` : ''))
+      toast(`${fresh.length} ${fresh.length === 1 ? 'preset' : 'presets'} added` + (good.length < raw.presets.length ? `, ${raw.presets.length - good.length} could not be read` : ''))
     }, true),
   )
   return bar

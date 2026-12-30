@@ -89,6 +89,8 @@ export const nodeStrings = (): Record<string, (v: string) => boolean> => ({
     // The color space the picture comes in, and the one this node makes of it before anything else.
     [node + '.from', (v) => v === '' || isSpace(v)],
     [node + '.to', (v) => v === '' || isSpace(v)],
+    // A color table (.cube) that the colors go through at the end of this node.
+    [node + '.lut', (v) => /^[-a-z0-9]{0,80}$/i.test(v)],
   ]),
 })
 /** Whether a setting belongs to a color node. */
@@ -104,6 +106,7 @@ export interface NodeAt {
   window: string
   windowInvert: boolean
   laid: string
+  lut: string
   /** Three rows of 256 RGBA numbers: red green blue master, hue curves, saturation over saturation. */
   curves?: Float32Array
   curveKey: string
@@ -177,8 +180,8 @@ export function gradeAt(look: Look, value: (name: string) => number, shown = 0):
     const node = 'n' + id
     if (look.s?.[node + '.off'] && id !== shown) continue
     const n: Record<string, number> = {}
-    const laid = look.s?.[node + '.laid'] ?? ''
-    let used = id === shown || !!laid
+    const laid = look.s?.[node + '.laid'] ?? '', lut = look.s?.[node + '.lut'] ?? ''
+    let used = id === shown || !!laid || !!lut
     for (const [name, row] of Object.entries(FIELDS)) {
       n[name] = value(`${node}.${name}`)
       if (n[name] !== row[1] && name !== 'mix' && name !== 'keep' && !/^[qw][A-Z]|^lowEnd$|^highStart$|^pivot$/.test(name)) used = true
@@ -186,7 +189,7 @@ export function gradeAt(look: Look, value: (name: string) => number, shown = 0):
     const curves = curvesOf(look, node), from = look.s?.[node + '.from'] ?? '', to = look.s?.[node + '.to'] || HOME, space: NodeAt['space'] = from && from !== to ? [from, to] : undefined
     if (!used && !curves && !space) continue
     nodes.push({
-      id, n, space, plain: !used && !curves, curves: curves?.table, curveKey: curves?.key ?? '', hueCurves: !!curves?.hue,
+      id, n, lut, space, plain: !used && !curves, curves: curves?.table, curveKey: curves?.key ?? '', hueCurves: !!curves?.hue,
       select: !!look.s?.[node + '.select'], selectInvert: !!look.s?.[node + '.selectInvert'],
       window: look.s?.[node + '.window'] ?? '', windowInvert: !!look.s?.[node + '.windowInvert'], laid,
     })

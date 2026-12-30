@@ -1,6 +1,7 @@
 // What the color page of DaVinci Resolve becomes in monoCut: its nodes as color nodes, and the effects
 // that come with it. How lift, gamma, gain, offset and "Lum Mix" act was taken from published
 // measurements; what nobody has measured is only near and said to be.
+import { lastOf, missing, NODE_TABLE } from './find'
 import type { Read, Said } from './fxmap'
 import { isNum } from './drx'
 import { Curve, isPoints, join, map, type Effect, type Num } from './model'
@@ -222,11 +223,18 @@ function node(r: Read, p: Paint, e: Effect): Said {
     if (near) p.s[n + '.laid'] = near
     if (near !== mode) (near ? rough : lost).push(`laid over the picture as “${mode.replace('-', ' ')}”`)
   }
-  if (typeof v['860000a1'] === 'string') lost.push(`the look “${v['860000a1'].replace(/^[*'"]+/, '').split(/[\\/]/).pop()}”, which you can add as a file under Color`)
+  let script = ''
+  if (typeof v[NODE_TABLE] === 'string' && v[NODE_TABLE]) {
+    const name = lastOf(v[NODE_TABLE]), extra = p.extra?.(name)
+    if (extra && 'lut' in extra) p.s[n + '.lut'] = extra.lut
+    else if (extra) script = extra.plug
+    else lost.push(missing(name))
+  }
+  if (script && p.effect(script)) rough.push('its script runs after all color nodes')
   if (['c400001', 'c400002', 'c400003', 'c400004'].some((id) => used(id))) lost.push('noise reduction')
 
   // A node that changes nothing needs no place either.
-  if (p.idle(n)) return lost.length ? left(lost.join(', ')) : SAME
+  if (p.idle(n)) return lost.length ? left(lost.join(', ')) : script ? close('near: ' + rough.join(', ')) : SAME
   // --- Which colors, and where
   if (keyed && way !== 6) {
     const q = (id: number, def = 0) => r.now((0x8300000 + id).toString(16), def) * 100, width = q(0xf, 1)
@@ -252,6 +260,23 @@ function node(r: Read, p: Paint, e: Effect): Said {
   const about = [...new Set(rough.filter(Boolean))]
   if (lost.length) return close('without ' + [...new Set(lost)].join(', '))
   return about.length ? close('near: ' + about.join(', ')) : SAME
+}
+/** A script that the person has as a file as well. */
+function script(r: Read, p: Paint, e: Effect): Said {
+  const path = e.p.DCTLs
+  if (typeof path !== 'string' || !path) return left('a script, which runs only in Resolve')
+  const name = lastOf(path), extra = p.extra?.(name)
+  if (/\.dctle$/i.test(name)) return left(`the script “${name}” is locked by its maker and runs only in Resolve`)
+  if (!extra) return left('the script ' + missing(name))
+  if ('lut' in extra) return left()
+  const set: Record<string, Num> = {}, rest: string[] = []
+  for (const [k, v] of Object.entries(e.p)) if (/Param\d+$/.test(k)) {
+    if (extra.stored[k] && isNum(v)) set[extra.stored[k]] = v
+    else rest.push(k)
+  }
+  if (!p.effect(extra.plug, set)) return left('the same script twice on one item')
+  const later = Object.keys(p.s).some((k) => /^n\d+\./.test(k))
+  return later || rest.length ? close([later && 'the script runs after all color nodes', rest.length && `${rest.length} of its settings ${rest.length === 1 ? 'stays' : 'stay'} as usual`].filter(Boolean).join(', ')) : SAME
 }
 /** The switch that turns a window around, one for each kind. */
 const OUTSIDE: Record<string, string> = { ellipse: '88500009', rect: '88700010', shape: '88d00003', linear: '88f00002' }
@@ -310,7 +335,7 @@ export const RESOLVE: [RegExp, Maker][] = [
   }],
   [/^Resolve lean$/, (r, p) => once(p.effect('pinned', lean(r.now('yaw'), r.now('pitch'))), r.moves('yaw', 'pitch') ? close('as it is at the beginning') : close())],
   [/colorspacetransform(v2)?$/, (_, p, e) => space(p, e)],
-  [/\.(dctl|dcttransition)$/i, (_, __, e) => left(typeof e.p.DCTLs === 'string' && e.p.DCTLs ? `the script “${e.p.DCTLs.split(/[\\/]/).pop()}”, which runs only in Resolve` : 'a script, which runs only in Resolve')],
+  [/\.(dctl|dcttransition)$/i, script],
   [/acestransform$|gamutlimiter$|gmsatcomp(v2)?$|chromaticadaptation$/, () => left('it works between color spaces. The nodes of monoCut have “Color space” for that')],
   [/filmgrain$/, (r, p) => (p.plus('grain', map(r.num('GrainStrength', 0.45), (v) => Math.min(60, Math.abs(v) * 45))), close())],
   [/filmlook$|dehancer|filmconvert|filmbox/i, (_, p) => {

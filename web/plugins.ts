@@ -41,6 +41,20 @@ async function innerName(file: File): Promise<string> {
 interface Result { name: string; id?: string; why?: string; close?: string }
 /** Ids come from the code, so the same plug-in is never there twice, also when a project brings it. */
 const idOf = (p: Plug) => { const text = JSON.stringify([p.from, p.code, p.vert ?? '', p.more ?? {}]); return 'my' + (mark(text) + mark(text.length + text.split('').reverse().join('')) + '00000000').slice(0, 12) }
+/** A script of Resolve that a project names, with the helper files it needs. Its place in the library, or why it does not work here. */
+export async function scriptOf(file: File, others: File[]): Promise<{ plug: string; stored: Record<string, string> } | string> {
+  if (file.size > 400_000) return 'is too long'
+  const code = await file.text(), more: Record<string, string> = {}
+  for (const f of others) if (/\.h$/i.test(f.name) && f.size < 400_000) more[f.name.toLowerCase()] = await f.text()
+  if (kindOf(code) !== 'dctl') return 'has no main part'
+  const plug: Plug = { from: 'dctl', code, ...(Object.keys(more).length && { more }) }, got = read(bare(file.name), plug)
+  return got.id ? { plug: got.id, stored: plugged(plug).stored ?? {} } : 'does not work here. ' + (got.why ?? '').replace(/\.$/, '')
+}
+/** A script of Resolve that is in the library already, by the name of its file. */
+export function scriptNamed(file: string) {
+  const r = [...recipes.values()].find((r) => r.plug?.from === 'dctl' && r.name.toLowerCase() === bare(file).slice(0, 60).trim().toLowerCase())
+  return r && { plug: r.id, stored: plugged(r.plug!).stored ?? {} }
+}
 function read(name: string, plug: Plug): Result {
   try {
     const got = plugged(plug), { needs = [] } = got

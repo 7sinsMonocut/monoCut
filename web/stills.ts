@@ -7,6 +7,7 @@ import { applyGrade, gradeOf, matchTo } from './grade'
 import { validateLook, pixels, type Look } from './look'
 import { capture, onFrame } from './monitor'
 import { order } from './nodes'
+import { keepTables } from './tables'
 import { target } from './target'
 
 interface Still { id: string; name: string; picture: string; grade: Look }
@@ -47,6 +48,7 @@ export const GRADES: [string, Look][] = [
 function store() {
   try {
     localStorage.setItem(KEY, JSON.stringify(list))
+    void keepTables(list.map((s) => s.grade))
   } catch {
     list.pop()
     emit('error', 'The gallery is full. Delete a still first.')

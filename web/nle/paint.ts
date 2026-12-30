@@ -14,6 +14,8 @@ const clamp = (name: string, v: number) => {
 const NEAR: Record<string, number> = { x: 0.03, y: 0.03, scale: 0.05, scaleX: 0.05, scaleY: 0.05, rotation: 0.05, anchorX: 0.05, anchorY: 0.05, opacity: 0.3 }
 export class Paint {
   private n = new Map<string, Num>()
+  /** Color tables and scripts that the person has shown. */
+  extra?: (path: string) => { lut: string } | { plug: string; stored: Record<string, string> } | undefined
   s: Record<string, string> = {}
   c: Record<string, Line> = {}
   m: Outline[] = []

@@ -1,5 +1,6 @@
 // The GPU side of the grade: one pass per node, in 16-bit floating point where the device can,
 // so values beyond white survive from node to node.
+import { luts } from './fx'
 import { FIELDS, LAID, MIXER, WHEELS, LOGS, type Grade, type NodeAt, type Peek } from './nodes'
 import { packed, way } from './spaces'
 
@@ -58,7 +59,7 @@ void main(){
   o = vec4(clamp(store(l, b0, b1, b2), -.5, 64.)*src.a, src.a);
 }`
 const NODE = COMMON + `
-uniform sampler2D curveTex; uniform vec2 size;
+uniform sampler2D curveTex; uniform highp sampler3D lutTex; uniform float lutSize; uniform vec2 size;
 uniform float exposure, contrast, pivot, saturation, boost, hue, temperature, tint, shadows, highlights, detail, blur, sharpen, mixed, keepLight;
 uniform vec4 lift, gammaC, gain, offset, low, middle, high; uniform vec2 ranges; uniform vec3 mixR, mixG, mixB;
 uniform float laid, mixOn, curveOn, hueOn, selectOn, selectInvert, windowKind, windowInvert, qBlur, peek;
@@ -144,6 +145,7 @@ void main(){
     much *= mix(1., line(k.x,1.,1)*2., sure)*line(k.z,1.,3)*2.*mix(1., line(k.y,2.,0)*2., sure);
     c *= 1.+(line(k.x,1.,2)-.5)*1.6*sure; }
   c = mix(vec3(dot(c,LUMA)), c, much);
+  if(lutSize > .5) c = texture(lutTex, clamp(c,0.,1.)*(lutSize-1.)/lutSize+.5/lutSize).rgb;
   if(laid > .5) c = over(from, c);
   c = clamp(mix(from, c, keep*mixed), -.5, 8.);
   o = vec4(c*src.a, src.a);
@@ -222,6 +224,8 @@ export class Grader {
       gl.bindTexture(gl.TEXTURE_2D, from)
       gl.uniform1i(at('tex'), 0)
       gl.uniform1i(at('curveTex'), 2)
+      // A place of its own, also when it is not used: two kinds of textures may not share one.
+      gl.uniform1i(at('lutTex'), 5)
       set((name, ...v) => {
         if (v.length === 1) gl.uniform1f(at(name), v[0])
         else if (v.length === 2) gl.uniform2f(at(name), v[0], v[1])
@@ -252,6 +256,31 @@ export class Grader {
     gl.activeTexture(gl.TEXTURE0)
     return from
   }
+  private lutTextures = new Map<string, WebGLTexture>()
+  /** The table on the graphics card. A few stay there, because clips take turns. */
+  private table(id: string) {
+    const gl = this.gl, lut = luts.get(id)
+    if (!lut) return 0
+    gl.activeTexture(gl.TEXTURE5)
+    let tex = this.lutTextures.get(id)
+    if (tex) gl.bindTexture(gl.TEXTURE_3D, tex)
+    else {
+      if (this.lutTextures.size > 7) {
+        const [old, t] = this.lutTextures.entries().next().value!
+        gl.deleteTexture(t)
+        this.lutTextures.delete(old)
+      }
+      this.lutTextures.set(id, (tex = gl.createTexture()!))
+      gl.bindTexture(gl.TEXTURE_3D, tex)
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE)
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, lut.size, lut.size, lut.size, 0, gl.RGB, gl.UNSIGNED_BYTE, lut.data)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    }
+    return lut.size
+  }
   private draw(node: NodeAt, w: number, h: number, from: WebGLTexture, pass: (p: Program, set: (one: (name: string, ...v: number[]) => void) => void) => void, matte: boolean) {
     const gl = this.gl,
       n = node.n
@@ -268,8 +297,10 @@ export class Grader {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 256, 3, 0, gl.RGBA, gl.FLOAT, node.curves)
       this.curveKey = node.curveKey
     }
+    const lutSize = node.lut ? this.table(node.lut) : 0
     pass(this.node, (set) => {
       set('size', w, h)
+      set('lutSize', lutSize)
       set('exposure', n.exposure)
       set('hue', (n.hue * Math.PI) / 180)
       for (const name of ['contrast', 'pivot', 'saturation', 'boost', 'temperature', 'tint', 'shadows', 'highlights', 'detail', 'blur', 'sharpen', 'qBlur', 'wSoft']) set(name, n[name] / 100)

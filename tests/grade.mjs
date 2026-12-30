@@ -1,5 +1,6 @@
 // Color grading: wheels, curves, color selection, windows, nodes, balance, matching, keyframes, stills, export and reopening.
 import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
 import { ffmpeg, run, assert } from './helper.mjs'
 import { convert, SPACES } from '../web/spaces.ts'
 await run(async (t, page, dir) => {
@@ -78,6 +79,19 @@ await run(async (t, page, dir) => {
   await box('Laid over the picture as').selectOption('')
   near(await left(), red, 2, 'in place of the picture')
   await tab('Primary wheels')
+
+  // A color table on this node: it sees what the wheels gave, and the picture comes back without it.
+  const around = join(dir, 'Around.cube')
+  await writeFile(around, 'TITLE "Around"\nLUT_1D_SIZE 2\n1 1 1\n0 0 0\n')
+  await t.pick(() => box('Color table of this node').selectOption('+'), around)
+  await page.waitForFunction(() => document.querySelector('[aria-label="Color table of this node"]').selectedOptions[0].text === 'Around.cube')
+  near(await left(), red.map((v) => 255 - v), 3, 'table')
+  await type('Saturation', 0)
+  const turned = await left()
+  assert.ok(Math.max(...turned) - Math.min(...turned) < 4 && turned[1] > 160, 'no color before the table: ' + turned)
+  await page.keyboard.press('Control+z')
+  await box('Color table of this node').selectOption('')
+  near(await left(), red, 2, 'without the table')
 
   // Pick the red half and turn only that one.
   const stage = await page.locator('#stage').boundingBox()

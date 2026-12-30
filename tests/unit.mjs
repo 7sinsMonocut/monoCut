@@ -907,3 +907,37 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
   assert.deepEqual(T.readKept({ script: 5, shots: { ab: [{ id: 'q', move: 'fly', credit: 'Me' }, null, { id: 3 }], '../x': [{ id: 'q' }] } }), { script: '', shots: { ab: [{ id: 'q', credit: 'Me' }] } })
   console.log('Documentary scripts')
 }
+{
+  // Color tables: three kinds of files, other ranges, damaged ones, and the coarser copy for projects with many.
+  const { parseCube, coarser } = await load('./web/fx.ts'), text = (size, f) => { let out = ''; for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) out += f(...[r, g, b].map((v) => v / (size - 1))).join(' ') + '\n'; return out }
+  const look = (lut, ...c) => { const [r, g, b] = c.map((v) => Math.round(v * (lut.size - 1))); return [...lut.data.subarray((r + (g + b * lut.size) * lut.size) * 3).subarray(0, 3)] }
+  const swap = parseCube('# made here\nTITLE "Swap"\nLUT_3D_SIZE 3\n' + text(3, (r, g, b) => [b, g, r]), 'Swap.cube')
+  assert.deepEqual([swap.size, look(swap, 1, 0.5, 0)], [3, [0, 128, 255]])
+  const curve = parseCube('LUT_1D_SIZE 3\n0 0 0\n.25 .5 1\n1 1 1', 'x')
+  assert.deepEqual([curve.size, look(curve, 0.5, 0.5, 0.5), look(curve, 0.25, 0.25, 0.25), look(curve, 1, 0, 1)], [65, [64, 128, 255], [32, 64, 128], [255, 0, 255]])
+  // Curves first, then the table.
+  const both = parseCube('LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n1 1 1\n0 0 0\n' + text(2, (r, g, b) => [b, g, r]), 'x')
+  assert.deepEqual(look(both, 1, 0.5, 0), [255, 128, 0])
+  // A table that covers more than from black to white, in both ways to say so.
+  for (const range of ['DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2', 'LUT_3D_INPUT_RANGE 0.0 2.0']) assert.deepEqual(look(parseCube(`LUT_3D_SIZE 5\n${range}\n` + text(5, (r, g, b) => [r, g, b]), 'x'), 1, 0.5, 0), [128, 64, 0])
+  const fine = parseCube('LUT_3D_SIZE 65\n' + text(65, (r, g, b) => [r * r, g, 1 - b]), 'x'), small = coarser(fine)
+  assert.deepEqual([small.size, look(small, 0.5, 0.25, 1), coarser(swap) === swap], [33, look(fine, 0.5, 0.25, 1), true])
+  for (const bad of ['', 'LUT_3D_SIZE 2\n0 0 0', 'LUT_3D_SIZE 500', 'LUT_3D_SIZE 2\n' + '0 x 0\n'.repeat(8), 'LUT_1D_SIZE 2\nDOMAIN_MIN 1 1 1\nDOMAIN_MAX 0 0 0\n0 0 0\n1 1 1', 'LUT_3D_SIZE 2.5']) assert.throws(() => parseCube(bad, 'x'), Error)
+
+  // What a grade names is asked for by its exact name, wherever it lay.
+  const F = await load('./web/nle/find.ts'), { translate } = await load('./web/nle/fxmap.ts'), { Paint } = await load('./web/nle/paint.ts')
+  const node = { match: 'Resolve node', name: 'Warm', on: true, p: { '860000a1': "*'Pack\\Looks/Day.cube" } }, script = { match: 'com.blackmagicdesign.resolvefx.dctl', name: 'DCTL', on: true, p: { DCTLs: 'DCTL\\Mine.dctl', sliderFloatParam0: 0.5, sliderFloatParam1: 2 } }
+  assert.deepEqual([F.tablesOf(node), F.tablesOf(script), F.tablesOf({ ...script, p: { DCTLs: 'a.dctle' } })], [['Pack\\Looks/Day.cube'], ['DCTL\\Mine.dctl'], []])
+  const adobe = { match: 'ADBE Lumetri', name: 'Lumetri Color', on: true, p: { 25: new Uint8Array(Buffer.from('\0\0C:\\Looks\\Day.cube\0\0', 'utf16le')) } }
+  assert.deepEqual(F.tablesOf(adobe), ['Day.cube'])
+  const media = { name: 'Day.cube', path: 'Pack\\Looks/Day.cube', table: true }
+  assert.deepEqual([F.match(media, [new File([''], 'Day.mp4')]), F.match(media, [new File([''], 'day.CUBE')])?.name], [undefined, 'day.CUBE'])
+  const paint = (extra) => Object.assign(new Paint(1920, 1080), { extra }), without = translate(node, paint())
+  assert.equal(without.how, 'left'), assert.match(without.note, /“Day\.cube”\. Add that file/)
+  for (const e of [node, adobe]) {
+    const p = paint((path) => (/Day\.cube$/.test(path) ? { lut: 'one' } : undefined)), said = translate(e, p)
+    assert.deepEqual([said.how === 'left', p.s['n1.lut']], [false, 'one'])
+  }
+  assert.match(translate(script, paint()).note, /Mine\.dctl/)
+  console.log('Color tables and what a grade names')
+}

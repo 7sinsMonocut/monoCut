@@ -2,7 +2,8 @@ import { VISUALS, type Visual } from './visualize'
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import type { Project, ProjectAsset, TextCue } from './project'
 import { isBus, MASTER, type Mixer } from './audio'
-import { luts, type Lut } from './fx'
+import { coarser, luts } from './fx'
+import { readTables, tableIds, writeTable, type TableText } from './tables'
 import { validateLook, value, type Look } from './look'
 import { readModel, type Model } from './models'
 import { recipeOf, sfxId, sfxItem } from './sfx'
@@ -363,17 +364,9 @@ export async function restore(project: Project, assets: Map<string, File>) {
     if (a.kind === 'audio' || a.kind === 'overlay' || a.kind === 'font' || a.kind === 'model') {
       await addFile(data, assets.get(a.id)!, a.kind, 0, a.id, true)
     }
-  const saved = (raw as { luts?: Record<string, { name: string; size: number; data: string }> })?.luts ?? {}
   delete (data as { luts?: unknown }).luts
   delete (data as { effects?: unknown }).effects
-  if (Object.keys(saved).length > 32) throw Error('Too many LUTs in this project.')
-  for (const [id, l] of Object.entries(saved)) {
-    if (!/^[-a-z0-9]{1,80}$/i.test(id) || !Number.isInteger(l?.size) || l.size < 2 || l.size > 65 || typeof l.data !== 'string')
-      throw Error('Invalid LUT in this project.')
-    const bytes = Uint8Array.from(atob(l.data), (c) => c.charCodeAt(0))
-    if (bytes.length !== l.size ** 3 * 3) throw Error('Invalid LUT in this project.')
-    luts.set(id, { name: String(l.name).slice(0, 80), size: l.size, data: bytes })
-  }
+  for (const [id, lut] of readTables((raw as { luts?: unknown })?.luts, 'Invalid LUT in this project.')) luts.set(id, lut)
   // A sound effect is made from its settings, so a project may come without its file.
   if (Array.isArray(data.tracks))
     for (const t of stored(data))
@@ -386,14 +379,13 @@ export async function restore(project: Project, assets: Map<string, File>) {
   return data
 }
 function usedLuts(looks: (Look | null | undefined)[]) {
-  const out: Record<string, Omit<Lut, 'data'> & { data: string }> = {}
-  for (const look of looks) {
-    const id = look?.s?.lut,
-      lut = id && luts.get(id)
-    if (!lut || out[id]) continue
-    let text = ''
-    for (let i = 0; i < lut.data.length; i += 8192) text += String.fromCharCode(...lut.data.subarray(i, i + 8192))
-    out[id] = { name: lut.name, size: lut.size, data: btoa(text) }
+  const ids = new Set(looks.flatMap(tableIds))
+  // A project has room for about 24 MB of them. When there are many, the finest ones are kept a little coarser.
+  const heavy = [...ids].reduce((n, id) => n + (luts.get(id)?.data.length ?? 0), 0) > 12e6
+  const out: Record<string, TableText> = {}
+  for (const id of ids) {
+    const lut = luts.get(id)
+    if (lut) out[id] = writeTable(heavy ? coarser(lut) : lut)
   }
   return out
 }

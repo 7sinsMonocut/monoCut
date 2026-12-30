@@ -22,6 +22,8 @@ export interface Plugged {
   pick: Record<string, string[]>
   /** Files it needs, by name in small letters. */
   needs?: string[]
+  /** Names under which Resolve keeps the settings of a DCTL, with ours. */
+  stored?: Record<string, string>
   runs: Run[]
   two: boolean
   /** It draws by itself and shows nothing of the picture under it. */
@@ -251,8 +253,10 @@ function dctl(code: string, more: Record<string, string> = {}): Plugged {
   const list = reader.read(code), program = new Parser(list).program(), sheet = new Sheet()
   if (reader.said.some((l) => /LUT$/.test(l.name))) throw Error('It loads a color table (LUT). Put the table on the clip with “Load LUT” instead.')
   if (reader.said.some((l) => /ACES/.test(l.name))) throw Error('It only describes a color space for ACES and draws nothing by itself.')
+  const stored: Record<string, string> = {}, counted: Record<string, number> = {}
   for (const l of reader.said) {
     if (l.name !== 'DEFINE_UI_PARAMS') continue
+    const had = new Set(Object.keys(s.set))
     const [name, label, kind, ...rest] = parts(l.args), at = (i: number, def: number) => reader.number((rest[i] ?? '').replace(/[{}]/g, '')) ?? def, title = nice(label, name), names = (t = '') => parts(t.trim().replace(/^\{|\}$/g, '')).filter(Boolean)
     if (!/^[A-Za-z_]\w{0,80}$/.test(name)) throw Error('A setting has a name that cannot be used.')
     if (kind === 'DCTLUI_SLIDER_FLOAT') s.give('float', name, s.number(title, at(0, 0), at(1, 0), at(2, 1)), true)
@@ -269,6 +273,9 @@ function dctl(code: string, more: Record<string, string> = {}): Plugged {
       const c = rest.join(',').replace(/[{}]/g, '').split(',').map((v) => reader.number(v) ?? 1)
       s.give('vec3', name, s.color(title, c), true)
     } else throw Error('A setting cannot be read.')
+    // It counts each kind of setting on its own: sliderFloatParam0, sliderFloatParam1, checkBoxParam0.
+    const word = ({ DCTLUI_SLIDER_FLOAT: 'sliderFloat', DCTLUI_SLIDER_INT: 'sliderInt', DCTLUI_VALUE_BOX: 'valueBox', DCTLUI_CHECK_BOX: 'checkBox', DCTLUI_COMBO_BOX: 'comboBox' } as Record<string, string>)[kind], key = Object.keys(s.set).find((k) => !had.has(k))
+    if (word && key) stored[`${word}Param${(counted[word] = (counted[word] ?? -1) + 1)}`] = key
   }
   for (const [n, c, t] of [['TIMELINE_FRAME_INDEX', 'int(mc_time*30.+1.)', 'int'], ['TRANSITION_PROGRESS', 'mc_u', 'float'], ['INFINITY', 'mc_inf', 'float'], ['NAN', '(0./mc_zero)', 'float'], ['FLT_MAX', '3.402823466e38', 'float'], ['FLT_MIN', '1.175494351e-38', 'float'], ['FLT_EPSILON', '1.192092896e-7', 'float'], ['M_PI', '3.14159265359', 'float'], ['M_PI_F', '3.14159265359', 'float'], ['NULL', '0', 'int']]) s.names.set(n, val(c, t))
   const u = new Unit(program, { lang: 'dctl', mark: 'n_', names: s.names, call: (n, a, u) => {
@@ -287,7 +294,7 @@ function dctl(code: string, more: Record<string, string> = {}): Plugged {
   })
   if (two && color === 6) given.slice(-3).forEach((v, i) => (v.c = 'mc_tex2', v.t.ch = 'mc_tex2' + 'rgb'[i]))
   const r = u.use(f, given), run = `mc_out = ${r.t.n === 'vec4' ? r.c : `vec4(${r.c},mc_norm(mc_tex,mc_at).a)`};`
-  return { about: '', set: s.set, colors: s.colors, pick: s.pick, needs: [...reader.used], two: !!two, own: false, runs: [{ frag: whole(s, [], sheet, run, true, !!two), reads: [] }] }
+  return { about: '', set: s.set, colors: s.colors, pick: s.pick, stored, needs: [...reader.used], two: !!two, own: false, runs: [{ frag: whole(s, [], sheet, run, true, !!two), reads: [] }] }
 }
 /** Which kind of shader a text is. */
 export function kindOf(code: string): Plug['from'] | undefined {

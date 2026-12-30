@@ -6,7 +6,7 @@ import { draw, monitorTime, pause, play, resetMonitor, seek, setSequence, useFil
 import { action } from './actions'
 import { autosave, flush, localProject, localProjects, localRevision, removeLocal, useBuilder } from './autosave'
 import { emit, toast } from './bus'
-import { parseCube, luts } from './fx'
+import { keepLut, parseCube } from './fx'
 import { panels } from './panels'
 import { stopPeaks, undisturbed, waveform } from './peaks'
 import {
@@ -258,8 +258,8 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
     }
     if (/\.cube$/i.test(file.name)) {
       if (file.size > 32 * 1024 * 1024) throw Error('LUT files are limited to 32 MB.')
-      luts.set(crypto.randomUUID(), parseCube(await file.text(), file.name))
-      toast('LUT added. Choose it under Color in the inspector.')
+      keepLut(parseCube(await file.text(), file.name))
+      toast('LUT added. Choose it under Color on the right, or on a node of the Color page.')
       emit('edit')
       return 'null'
     }

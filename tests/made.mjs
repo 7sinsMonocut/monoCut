@@ -229,11 +229,11 @@ const settings2 = (o) => block(fields(...Object.entries(o).map(([kind, list]) =>
   const c = v.color, plain = typeof v === 'number' ? [2, v] : v.choice !== undefined ? [4, { whole: v.choice }] : v.on !== undefined ? [5, { whole: Number(v.on) }] : v.pair ? [7, bytes(16, (b) => (b.writeDoubleBE(v.pair[0], 0), b.writeDoubleBE(v.pair[1], 8)))] : c ? [6, Buffer.from([1, 255, 255, ...[1, 3, 5].flatMap((i) => [parseInt(c.slice(i, i + 2), 16), parseInt(c.slice(i, i + 2), 16)]), 0, 0])] : [3, v.text]
   return [9, [[1, { whole: Number(id) }], [3, [[1, [plain]]]]]]
 })]])), true)
-/** A grade of one node: { id of a setting: value }, or a list of [frame, settings] when it moves. */
+/** A grade of one node: { id of a setting: value }, or a list of [frame, settings] when it moves. `plug` is a plug-in on that node: { id, p }. */
 const grade = (own, w, h) => {
-  const states = Array.isArray(own) ? own : [[0, own]]
+  const { plug, ...only } = Array.isArray(own) ? {} : own, states = Array.isArray(own) ? own : [[0, only]], value = (v) => (typeof v === 'string' ? [5, v] : [2, v])
   return Buffer.concat([Buffer.from([0x81]), zstd(fields([1, [
-    [3, [[1, { whole: w }], [2, { whole: h }]]], [7, [[1, { whole: 1 }], [7, { whole: 1 }], [8, { whole: 44 }], [9, [[1, [[1, { whole: 1 }], ...states.map(([f, p]) => [6, [[1, { whole: f * 2 }], [2, Object.entries(p).map(([id, v]) => [3, [[1, { whole: parseInt(id, 16) }], [2, [[2, { float: v }]]]]])]]])]]]]]], [10, [[3, [[4, { whole: 1 }]]]]],
+    [3, [[1, { whole: w }], [2, { whole: h }]]], [7, [[1, { whole: 1 }], [7, { whole: 1 }], [8, { whole: 44 }], [9, [[1, [[1, { whole: 1 }], ...states.map(([f, p]) => [6, [[1, { whole: f * 2 }], [2, Object.entries(p).map(([id, v]) => [3, [[1, { whole: parseInt(id, 16) }], [2, [typeof v === 'string' ? [5, v] : [2, { float: v }]]]]])]]])]]]], ...(plug ? [[10, [[1, [[2, [[21, [[2, plug.id], ...Object.entries(plug.p).map(([k, v]) => [5, [[1, k], [2, [value(v)]]]])]]]]]]]]] : [])]], [10, [[3, [[4, { whole: 1 }]]]]],
   ]]))])
 }
 /** A still of the gallery with its grade. */

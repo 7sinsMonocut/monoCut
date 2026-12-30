@@ -3,13 +3,15 @@
 import { CanvasSink } from 'mediabunny'
 import { reverse, reverseSound } from '../bake'
 import { button, check, el, row, select } from '../controls'
+import { keepLut, luts, parseCube } from '../fx'
+import { scriptNamed, scriptOf } from '../plugins'
 import { findFace } from '../faces'
 import { job, sheet, type Job } from '../jobs'
 import { isImage, openInput, STILL_MS } from '../layers'
 import type { Project } from '../project'
 import { baseline, textSize } from '../text'
 import { build, sceneOf, type Built, type Found, type Kit, type Row, type Scene } from './build'
-import { match, needed } from './find'
+import { lastOf, match, needed, tableId } from './find'
 import type { Foreign } from './model'
 import { timecodeOf } from '../timecode'
 import { lettersOf, type Known } from './exchange'
@@ -48,6 +50,20 @@ export async function readForeign(file: File): Promise<Foreign> {
 }
 
 const lengthOf = async (track: { computeDuration(): Promise<number>; getFirstTimestamp(): Promise<number> }) => Math.round(((await track.computeDuration()) - (await track.getFirstTimestamp())) * 1000)
+/** A color table or a script that a grade names. */
+async function tableIn(file: File, others: File[]): Promise<Found | string> {
+  const found: Found = { file, kind: 'table', width: 0, height: 0, plays: 0, seen: 0, heard: 0 }
+  if (/\.dctl$/i.test(file.name)) {
+    const extra = await scriptOf(file, others)
+    return typeof extra === 'string' ? extra : { ...found, extra }
+  }
+  try {
+    if (file.size > 32 * 1024 * 1024) return 'is larger than 32 MB'
+    return { ...found, extra: { lut: keepLut(parseCube(await file.text(), file.name)) } }
+  } catch (e) {
+    return 'cannot be used. ' + String((e as Error).message).replace(/\.$/, '')
+  }
+}
 /** What the editor will find in a file, or a sentence about why it cannot be used. */
 async function look(file: File): Promise<Found | string> {
   if (isImage(file)) {
@@ -139,6 +155,13 @@ function kitOf(found: Map<string, Found>, task: Job): Kit {
       return { ...s, base: baseline(cue, s.size) }
     },
     face: findFace,
+    extra(path) {
+      const own = found.get(tableId(path))?.extra, name = lastOf(path).toLowerCase()
+      if (own) return own
+      // One that was added earlier will do as well.
+      const lut = [...luts].find(([, l]) => l.name.toLowerCase() === name)?.[0]
+      return lut ? { lut } : /\.dctl$/.test(name) ? scriptNamed(lastOf(path)) : undefined
+    },
     report: (done, text) => task.report(done, text),
   }
 }
@@ -194,7 +217,7 @@ export async function openForeign(file: File): Promise<{ project: Project; asset
       let n = 0
       const work = async () => {
         for (let m; (m = queue.shift()); ) {
-          const own = match(m, more), got = own && (await look(own))
+          const own = match(m, more), got = own && (await (m.table ? tableIn(own, files) : look(own)))
           if (typeof got === 'string') bad.set(m.id, got)
           else if (got) (found.set(m.id, got), bad.delete(m.id))
           wait.textContent = `Looking at the files… ${++n} of ${all.length}`
@@ -221,7 +244,7 @@ export async function openForeign(file: File): Promise<{ project: Project; asset
   const made: Built | undefined = await job('Rebuilding the project…', async (j) => {
     if (!f.again) return build(f, chosen, kitOf(found, j))
     const known: Known = new Map()
-    for (const [id, x] of found) known.set(id, { width: x.width, height: x.height, length: x.kind === 'image' ? 0 : Math.max(x.seen, x.heard), code: x.kind === 'image' ? undefined : await timecodeOf(x.file).catch(() => undefined) })
+    for (const [id, x] of found) if (x.kind !== 'table') known.set(id, { width: x.width, height: x.height, length: x.kind === 'image' ? 0 : Math.max(x.seen, x.heard), code: x.kind === 'image' ? undefined : await timecodeOf(x.file).catch(() => undefined) })
     return build(f.again(known), chosen, kitOf(found, j))
   })
   if (!made) return
@@ -313,7 +336,7 @@ export async function openTemplates(files: File[], W: number, H: number): Promis
         if (!wanted.has(t)) continue
         const found = new Map<string, Found>()
         for (const m of needed(t.f, t.id)) {
-          const own = match(m, t.files), got = own && (await look(own))
+          const own = match(m, t.files), got = own && (await (m.table ? tableIn(own, t.files) : look(own)))
           if (got && typeof got !== 'string') found.set(m.id, got)
         }
         const made = await sceneOf(t.f, t.id, kitOf(found, j), W, H)

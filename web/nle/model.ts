@@ -264,6 +264,8 @@ export interface Media {
   still?: boolean
   picture: boolean
   sound: boolean
+  /** A color table or a script that a grade uses, not something on the timeline. */
+  table?: boolean
   /** Pictures counted up in a folder. */
   row?: { fps: number }
   /** Pixels that are not square: how much wider they are shown. */

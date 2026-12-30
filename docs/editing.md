@@ -253,7 +253,7 @@ Afterwards change the kind, length, pitch, character, brightness and room on the
 
 ### My presets
 
-The star at the top of the right panel, or **Edit → Save as preset**, keeps the effects, colors, animation, text style or sound settings of the selected item. You choose which of them. Your presets appear first in Effects, Animations, Text and Audio, in every project. **Export presets** writes them to a file for another computer. LUT files are not part of a preset.
+The star at the top of the right panel, or **Edit → Save as preset**, keeps the effects, colors, animation, text style or sound settings of the selected item. You choose which of them. Your presets appear first in Effects, Animations, Text and Audio, in every project. **Export presets** writes them to a file for another computer. The LUTs that a preset uses come along with it.
 
 **Import presets** also takes effect presets of Premiere Pro (`.prfpset`) and animation presets of After Effects (`.ffx`). They are rebuilt with monoCut's own effects, keyframes and letter animators and then are presets like yours, with a note on what is missing. Presets that were made to stretch over a clip, or to end with it, still do.
 
@@ -273,7 +273,7 @@ Open **Color** at the top (Alt+2) and select a clip. **Whole video** grades ever
 - **Color selection** — Click **Pick**, then a color in the preview, and the node changes only that color. **Add** widens the selection and **Show** displays it on gray.
 - **Window** — Limits a node to a circle, box or gradient. Put it around a face and click **Track**: it follows forwards and backwards through the clip, with size and turn.
 - **Auto** evens out the levels and part of a color cast. **White** does it from something you click that should be gray.
-- **Color space** — A node can take the picture from one color space to another, such as S-Gamut3.Cine/S-Log3, ARRI, DaVinci Wide Gamut, ACES, P3 or Rec.2020, before it does anything else. **Laid over** puts the result of the node over the picture it got, for example as Screen or Soft light.
+- **Color space** — A node can take the picture from one color space to another, such as S-Gamut3.Cine/S-Log3, ARRI, DaVinci Wide Gamut, ACES, P3 or Rec.2020, before it does anything else. **Laid over** puts the result of the node over the picture it got, for example as Screen or Soft light. **Table** sends the result of the node through a `.cube` file.
 - **Camera** — Turns flat S-Log3, LogC3 and V-Log pictures into ordinary ones before the first node.
 - **Gallery** — **Grab a still** keeps the picture with its grade. **Apply** uses the grade on another clip, **Match** finds one that makes the clip look like the still, **Compare** lays the still over half of the preview. Stills stay on this device and are not part of the project file.
 
@@ -428,7 +428,7 @@ Work is saved on this device while you edit. **Save** writes a portable `.monocu
 
 Cuts, speed, movement, masks, blend modes, transitions, titles, captions, markers, volume and nested sequences become ordinary clips, layers and keyframes that you can go on editing. Effects are rebuilt with monoCut's own ones, not run from the other program. A plug-in that is not known gets monoCut's nearest effect of that kind when its name tells what it does. A clip whose file is missing becomes a card with its name.
 
-**From Premiere Pro:** the curves of Lumetri Color come over, its color wheels and the second color selection do not yet.
+**From Premiere Pro:** the curves of Lumetri Color come over, a `.cube` look when you add its file, its color wheels and the second color selection do not yet.
 
 **From After Effects:** every composition becomes a timeline and every layer an item on a track of its own. Text, shape layers, solids, null objects, adjustment layers, masks, track mattes, layer styles, time stretch and time remapping, cameras, lights, parents and layers in space come over with their keyframes.
 
@@ -439,7 +439,7 @@ Cuts, speed, movement, masks, blend modes, transitions, titles, captions, marker
 
 **From DaVinci Resolve:** use **File → Export Project** for a `.drp`, or export a timeline as `.drt`. Timelines, compound clips, clips with several cameras, speed changes and ramps, keyframes, transitions, generators, adjustment clips, subtitles, markers and the levels of tracks and clips come over.
 
-- Grades become color nodes: wheels, curves, HDR zones, the RGB mixer, qualifiers, windows with their tracking, color space transforms and most sliders. Nodes that lie side by side run one after another here. A LUT is only named in a project, so add its `.cube` file yourself. Noise reduction and repairs are left out, and so are DCTL scripts, but you can add those as [plug-ins](#plug-ins).
+- Grades become color nodes: wheels, curves, HDR zones, the RGB mixer, qualifiers, windows with their tracking, color space transforms and most sliders. Nodes that lie side by side run one after another here. A project only names its LUTs and DCTL scripts, so they are in the list of files that monoCut asks for. Choose the `.cube` and `.dctl` files (with their `.h` files) or the LUT folder of Resolve: tables go to the same node, and scripts run after all nodes. Locked `.dctle` scripts, noise reduction and repairs are left out.
 - Titles and compositions of Fusion come over as text, shapes, masks and movements where they use the common tools. 3D, particles and expressions are left out.
 - Sound effects, equalizers and buses of Fairlight, Magic Mask and dynamic zoom are not there yet.
 - Recordings of ATEM video mixers end in `.drp` as well. They open with the cuts between the cameras.

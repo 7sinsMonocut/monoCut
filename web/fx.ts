@@ -309,27 +309,70 @@ export class Effects {
     this.gl = null
   }
 }
+/** The color of a table for a color that may lie between its steps. */
+function between(values: ArrayLike<number>, from: number, size: number, c: number[]) {
+  const x = c.map((v) => Math.max(0, Math.min(1, v)) * (size - 1)), a = x.map((v) => Math.min(size - 2, Math.floor(v))), out = [0, 0, 0]
+  for (let k = 0; k < 8; k++) {
+    const r = k & 1, g = (k >> 1) & 1, b = k >> 2, part = (i: number, up: number) => (up ? x[i] - a[i] : 1 - x[i] + a[i]), much = part(0, r) * part(1, g) * part(2, b)
+    if (much) for (let i = 0; i < 3; i++) out[i] += much * values[from + (a[0] + r + (a[1] + g + (a[2] + b) * size) * size) * 3 + i]
+  }
+  return out
+}
+/** The same table with at most 33 steps for each color, which is an eighth of the size of the finest. */
+export function coarser(lut: Lut, N = 33): Lut {
+  if (lut.size <= N) return lut
+  const data = new Uint8Array(N ** 3 * 3)
+  for (let b = 0, at = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) for (const v of between(lut.data, 0, lut.size, [r / (N - 1), g / (N - 1), b / (N - 1)])) data[at++] = Math.round(v)
+  return { ...lut, size: N, data }
+}
+/** A .cube file: a table over three colors, one curve for each color, or curves in front of a table. */
 export function parseCube(source: string, name: string): Lut {
-  let size = 0
-  const values: number[] = []
+  let size = 0, line1 = 0
+  const values: number[] = [], low = [0, 0, 0], high = [1, 1, 1]
   for (const raw of source.split(/\r?\n/)) {
     const line = raw.trim()
     if (!line || line.startsWith('#')) continue
-    if (/^LUT_3D_SIZE\s/i.test(line)) {
-      size = Number(line.split(/\s+/)[1])
-      if (!Number.isInteger(size) || size < 2 || size > 65) throw Error('This LUT size is not supported.')
-    } else if (/^LUT_1D_SIZE/i.test(line)) throw Error('Choose a 3D .cube LUT.')
+    const word = line.split(/\s+/), said = word[0].toUpperCase(), numbers = word.slice(1).map(Number)
+    if (said === 'LUT_3D_SIZE') {
+      size = numbers[0]
+      if (!Number.isInteger(size) || size < 2 || size > 129) throw Error('This LUT size is not supported.')
+    } else if (said === 'LUT_1D_SIZE') {
+      line1 = numbers[0]
+      if (!Number.isInteger(line1) || line1 < 2 || line1 > 65536) throw Error('This LUT size is not supported.')
+    } else if (/^DOMAIN_(MIN|MAX)$/.test(said) && numbers.length >= 3) numbers.slice(0, 3).forEach((v, i) => ((said.endsWith('N') ? low : high)[i] = v))
+    else if (/^LUT_[13]D_INPUT_RANGE$/.test(said) && numbers.length >= 2) (low.fill(numbers[0]), high.fill(numbers[1]))
     else if (/^[-+.\d]/.test(line)) {
-      const row = line.split(/\s+/).map(Number)
+      const row = word.map(Number)
       if (row.length < 3 || !row.slice(0, 3).every(Number.isFinite)) throw Error('Damaged .cube file.')
       values.push(row[0], row[1], row[2])
-      if (values.length > 65 ** 3 * 3) throw Error('This LUT is too large.')
+      if (values.length > (129 ** 3 + 65536) * 3) throw Error('This LUT is too large.')
     }
   }
-  if (!size || values.length !== size ** 3 * 3) throw Error('The .cube file is incomplete.')
-  return {
-    name: name.slice(0, 80),
-    size,
-    data: Uint8Array.from(values, (v) => Math.round(Math.max(0, Math.min(1, v)) * 255)),
+  if ((!size && !line1) || values.length !== ((size && size ** 3) + line1) * 3) throw Error('The .cube file is incomplete.')
+  if (!low.every((v, i) => Number.isFinite(v) && high[i] > v)) throw Error('Damaged .cube file.')
+  const byte = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255), title = name.slice(0, 80)
+  if (size && size <= 65 && !line1 && low.every((v) => !v) && high.every((v) => v === 1)) return { name: title, size, data: Uint8Array.from(values, byte) }
+  // Everything else becomes a table over the colors from black to white.
+  const N = Math.max(33, Math.min(65, size || 65)), data = new Uint8Array(N ** 3 * 3), from = line1 * 3
+  const curve = (i: number, v: number) => {
+    if (!line1) return v
+    const x = Math.max(0, Math.min(1, v)) * (line1 - 1), a = Math.min(line1 - 2, Math.floor(x)), u = x - a
+    return values[a * 3 + i] * (1 - u) + values[a * 3 + 3 + i] * u
   }
+  const inputs = [0, 1, 2].map((i) => Array.from({ length: N }, (_, k) => curve(i, (k / (N - 1) - low[i]) / (high[i] - low[i]))))
+  for (let b = 0, at = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    const c = [inputs[0][r], inputs[1][g], inputs[2][b]]
+    if (!size) for (const v of c) data[at++] = byte(v)
+    else {
+      for (const v of between(values, from, size, c)) data[at++] = byte(v)
+    }
+  }
+  return { name: title, size: N, data }
+}
+/** Keep a table for this project and the next ones that are opened. The same one is there only once. */
+export function keepLut(lut: Lut) {
+  for (const [id, l] of luts) if (l.name === lut.name && l.size === lut.size && l.data.every((v, i) => v === lut.data[i])) return id
+  const id = crypto.randomUUID()
+  luts.set(id, lut)
+  return id
 }

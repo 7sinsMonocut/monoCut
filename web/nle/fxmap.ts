@@ -1,5 +1,6 @@
 // Which of monoCut's own effects stands for an effect of another program. The names are the ones the
 // programs use inside of their files. Every entry says whether the result is the same or only close.
+import { looksIn, missing } from './find'
 import { at, Curve, isPair, join, map, type Effect, type Num, type Pair } from './model'
 import { APPLE } from './applefx'
 import { FUSION, RESOLVE } from './graderules'
@@ -426,7 +427,14 @@ const RULES: [RegExp, Maker][] = [
     const all = /rama/.test(e.match), speed = map(r.num(1, 1), (v) => Math.min(400, v * 40)), turn = all ? r.num(4, 30) : /Rotation/.test(e.match) ? r.num(2, 30) : 0, power = all ? r.num(3, 25) : /Position/.test(e.match) ? r.num(2, 50) : 0
     return once(p.effect('shaking', { power: p.tall(map(power, (v) => Math.min(100, v * 6))), speed, turn: map(turn, (v) => Math.min(100, v * 2)) }), close('it shakes in its own way'))
   }],
-  [/^ADBE Apply Color LUT/, () => left('a color table, which you can add as a file under Color')],
+  [/^ADBE Apply Color LUT/, (_, p, e) => {
+    const [name] = looksIn(e), got = name ? p.extra?.(name) : undefined
+    if (!got || !('lut' in got)) return left(name ? 'the color table ' + missing(name) : 'a color table, which you can add as a file under Color')
+    const n = p.node('Color table')
+    if (!n) return left('there are more color steps than fit')
+    p.s[n + '.lut'] = got.lut
+    return SAME
+  }],
   [/^ADBE Paint/, () => left('strokes drawn by hand')],
   [/^ADBE Auto(Color|Contrast|Levels)|^ADBE Equalize/, () => left('measures the picture itself')],
   [/^ADBE (Echo|Posterize Time|Timewarp|OFMotionBlur|Time Displacement)|^CC (Force Motion|Wide Time)/, () => left('mixes other moments of the clip')],
@@ -473,6 +481,15 @@ function lumetri(r: Read, p: Paint, e: Effect): Said {
     else any = true
     return n
   }
+  // A table for the camera comes first, and one for the look before the creative settings.
+  const look = (from: number, to: number, name: string) => {
+    for (const path of looksIn(e, from, to)) {
+      const got = p.extra?.(path), n = got && 'lut' in got ? node(name) : undefined
+      if (n) p.s[n + '.lut'] = (got as { lut: string }).lut
+      else if (!got) lost.push(missing(path))
+    }
+  }
+  look(0, 23, 'Lumetri: input table')
   if (on(3) && used([7, 8, 11, 12, 13, 14, 15, 16, 20], { 20: 100 })) {
     const n = node('Lumetri: basic')
     if (n) {
@@ -487,6 +504,7 @@ function lumetri(r: Read, p: Paint, e: Effect): Said {
       p.set(n + '.saturation', r.num(20, 100))
     }
   }
+  if (on(23)) look(23, 30, 'Lumetri: look')
   if (on(23) && used([28, 29, 30, 31], { 31: 100 })) {
     const n = node('Lumetri: creative')
     if (n) {
@@ -509,10 +527,6 @@ function lumetri(r: Read, p: Paint, e: Effect): Said {
   if (on(37) && [42, 106, 108, 110, 112].some((id) => curvesOf(table(id)).some((l) => l.length))) lost.push('curves over hue and saturation')
   if (on(46) && numbersOf(table(47)).some((v, i) => Math.abs(v - (i % 3 === 1 ? 0.5 : 0)) > 1e-4)) lost.push('color wheels')
   if (numbersOf(table(32)).some((v) => Math.abs(v) > 1e-4)) lost.push('tint wheels')
-  for (const [id, v] of Object.entries(e.p)) if (v instanceof Uint8Array && v.length > 8 && v.length < 4096 && Number(id) < 30) {
-    const name = /[^\\/\0]+\.(cube|look|3dl|itx)/i.exec(new TextDecoder('utf-16le').decode(v)) ?? /[^\\/\0]+\.(cube|look|3dl|itx)/i.exec(new TextDecoder().decode(v))
-    if (name) lost.push(`the look “${name[0]}”, which you can add as a file under Color`)
-  }
   if (at(r.num(68)) && [81, 82, 83, 84, 85, 86, 87, 88, 89, 90].some((id) => Math.abs(r.now(id)) > 1e-3 && r.now(id) !== 100)) lost.push('the second color selection')
   if (!any && !lost.length) return SAME
   return any ? close(lost.length ? 'without ' + lost.join(', ') : undefined) : left(lost.join(', '))

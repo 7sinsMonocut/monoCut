@@ -2,8 +2,9 @@
 // selected item, or for the whole video. Everything is stored in the look of that item.
 import { extra } from './actions'
 import { emit, toast } from './bus'
-import { el, hot } from './controls'
+import { browse, el, hot } from './controls'
 import { findClip } from './draw'
+import { keepLut, luts, parseCube } from './fx'
 import { fit, measure, solve } from './match'
 import { capture, monitorTime, onFrame, peekAt, sequence } from './monitor'
 import { boxOf, pickPoint, view } from './gizmo'
@@ -297,7 +298,7 @@ function wheel(name: string) {
 const SLIDERS = ['exposure', 'contrast', 'pivot', 'saturation', 'boost', 'hue', 'temperature', 'tint', 'shadows', 'highlights', 'detail', 'sharpen', 'blur', 'keep', 'mix']
 /** What color space the picture comes in at this node, and which one it leaves with. */
 function spaces() {
-  const line = el('div', '', 'grade-spaces'), from = el('select'), to = el('select'), laid = el('select')
+  const line = el('div', '', 'grade-spaces'), from = el('select'), to = el('select'), laid = el('select'), table = el('select')
   const fill = (list: HTMLSelectElement, first: string, now: string) => {
     const own = now && !SPACES.some((s) => s[0] === now) ? [[now, spaceName(now)] as [string, string]] : []
     if (list.dataset.own !== (own[0]?.[0] ?? '-')) {
@@ -322,7 +323,27 @@ function spaces() {
   laid.title = 'How what this node makes goes over the picture that came in. “Screen” over a blurred copy makes light glow.'
   laid.onchange = () => flag('laid', laid.value)
   syncs.push(() => (laid.value = mark('laid')))
-  line.append(el('small', 'Color space'), from, el('small', '→'), to, el('small', 'Laid over'), laid)
+  const LOAD = '+'
+  table.setAttribute('aria-label', 'Color table of this node')
+  table.title = 'A .cube file that the colors go through at the end of this node'
+  table.onchange = () => {
+    if (table.value !== LOAD) return flag('lut', table.value)
+    table.value = mark('lut')
+    void browse('.cube').then(async ([file]) => {
+      if (!file) return
+      if (file.size > 32 * 1024 * 1024) throw Error('LUT files are limited to 32 MB.')
+      flag('lut', keepLut(parseCube(await file.text(), file.name)))
+    }).catch((e) => emit('error', String(e?.message ?? e)))
+  }
+  syncs.push(() => {
+    const now = [...luts.keys()].join(), own = mark('lut')
+    if (table.dataset.own !== now) {
+      table.dataset.own = now
+      table.replaceChildren(new Option('No table', ''), ...[...luts].map(([id, l]) => new Option(l.name, id)), new Option('Open a .cube file…', LOAD))
+    }
+    table.value = own
+  })
+  line.append(el('small', 'Color space'), from, el('small', '→'), to, el('small', 'Laid over'), laid, el('small', 'Table'), table)
   return line
 }
 /** How much of the three colors goes into one of them. */

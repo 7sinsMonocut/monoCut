@@ -6,7 +6,7 @@ import { askFiles, browse, button, el, picker } from './controls'
 import { hides, why } from './device'
 import { shelfTab } from './extensions'
 import { shelf3d } from './shelf3d'
-import { luts, parseCube } from './fx'
+import { keepLut, luts, parseCube } from './fx'
 import { BACKDROPS, backdropLayer } from './backdrop'
 import { backdropArt, effectArt, finder, liveCard, transitionArt } from './gallery'
 import { bounds } from './inspector'
@@ -307,7 +307,7 @@ function effects() {
     button('Clear color and effects', () => applyLook({ v: {} }, 'Neutral look')),
     heading('Color tables'),
     picker('Add a .cube LUT', '.cube', async (files) => {
-      for (const f of files) luts.set(crypto.randomUUID(), parseCube(await f.text(), f.name))
+      for (const f of files) keepLut(parseCube(await f.text(), f.name))
       emit('edit')
       shelf('Effects', true)
     }),
