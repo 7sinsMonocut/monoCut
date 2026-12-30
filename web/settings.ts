@@ -5,7 +5,7 @@ import { emit, toast } from './bus'
 import { button, el } from './controls'
 import { maxEdge, showEverything } from './device'
 import { sheet } from './jobs'
-import { connected, settingsFile } from './local'
+import { connected, onConnect, settingsFile } from './local'
 
 type Value = string | number | boolean | Record<string, string>
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -219,6 +219,14 @@ extra['settings-changed'] = async (c) => {
   }
 }
 
+/** The tools became ready while the editor is open: their file counts, or gets what is set here. */
+onConnect(async () => {
+  await started
+  const got = await settingsFile().catch(() => undefined)
+  if (got?.text.trim()) await store(got.text).catch(() => {})
+  else if (text) await settingsFile(text).catch(() => {})
+})
+
 // --- The window ------------------------------------------------------------------
 /** `later` adds settings that are only known after a moment. */
 export function openSettings(find = '', later?: Promise<unknown>) {
@@ -254,7 +262,7 @@ export function openSettings(find = '', later?: Promise<unknown>) {
           out.push(line(s))
         }
       if (!out.length) out.push(el('p', 'No setting has these words.'))
-      if (!connected) out.push(el('small', 'Settings stay in this browser. With Local Tools they are a file you can copy to another computer.'))
+      if (!connected) out.push(el('small', 'Settings stay in this browser. With AI tools set up they are a file you can copy to another computer.'))
       return out
     }
     function line(s: Setting) {

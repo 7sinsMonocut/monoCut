@@ -1,0 +1,21 @@
+{
+  "id": "whisper-small",
+  "kind": "listen",
+  "engine": "pack",
+  "name": "Whisper small",
+  "version": "faster-whisper 1.2.1",
+  "by": "OpenAI, SYSTRAN",
+  "license": "MIT",
+  "link": "https://huggingface.co/Systran/faster-whisper-small",
+  "about": "Writes down what is said, with the time of every word. For captions and lyrics in many languages. Runs on the processor.",
+  "rank": 70,
+  "needs": {
+    "memory": 4,
+    "processor": true
+  },
+  "size": 750,
+  "options": {
+    "module": "listen"
+  },
+  "files": []
+}

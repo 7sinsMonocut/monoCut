@@ -355,7 +355,7 @@ class Documentary extends Narrator {
       picker('Split one long reading', 'audio/*,video/*', (files) => void this.act(() => this.splitLong(files[0], lines))()),
       button('Save the text to read', () => save(new Blob([lines.map((l) => l.text).join('\n\n')], { type: 'text/plain' }), 'narration.txt')),
     )
-    main.append(line, connected ? this.reader(lines, takes) : el('p', 'With monoCut Local Tools running on this computer, a built-in voice or a copy of your own voice can read every part here.'))
+    main.append(line, connected ? this.reader(lines, takes) : el('p', 'With AI tools set up (under Extensions), a built-in voice or a copy of your own voice can read every part here.'))
     this.voiceRows(main, list.map((p) => ({ code: p.key, text: p.text, name: this.label(p), picture: () => this.face(p) })))
     this.next(main, 'Next: video', 3)
   }

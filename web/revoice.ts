@@ -40,7 +40,7 @@ async function change(file: File, voice: Voice, from: number, to: number, j: Job
 const moved = (key: number) => (Math.abs(key) < 0.5 ? 'The pitch stayed as it was' : `The pitch went ${key > 0 ? 'up' : 'down'} by ${Math.abs(key)} half tone${Math.abs(key) === 1 ? '' : 's'}`)
 
 extra.revoice = async (_, files) => {
-  if (!connected) throw Error('Changing a voice needs monoCut Local Tools on your computer.')
+  if (!connected) throw Error('Changing a voice needs the AI tools. Choose Set up AI tools under Extensions.')
   const t = target(),
     clip = t instanceof ClipTarget && t.clip.kind === 'video' ? t.clip : undefined,
     song = clip ? undefined : soundLayer(),

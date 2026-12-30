@@ -31,7 +31,7 @@ type Take = (file: File) => void
 
 export async function openImages(files: Map<string, File>, take?: Take, words?: string) {
   if (words) (state.words = words), (state.from = undefined)
-  if (!connected) throw Error('Making pictures needs monoCut Local Tools on your computer.')
+  if (!connected) throw Error('Making pictures needs the AI tools. Choose Set up AI tools under Extensions.')
   const list = await ready('images')
   if (!list.length) {
     toast('Install a model for pictures first')

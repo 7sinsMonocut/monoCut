@@ -197,6 +197,6 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
   const go = button('Add the music', act(async () => (await compose(c, files)) && close()), true)
   go.classList.add('go')
   body.append(go)
-  if (!connected) body.append(el('p', 'Without Local Tools, choose songs of your own for the scenes. With Local Tools monoCut can also write new music for each scene.'))
+  if (!connected) body.append(el('p', 'Without AI tools, choose songs of your own for the scenes. With AI tools set up under Extensions, monoCut can also write new music for each scene.'))
 }
 extra.score = (c, files) => sheet('Music for every scene', (body, close) => form(body, close, c, files), true)

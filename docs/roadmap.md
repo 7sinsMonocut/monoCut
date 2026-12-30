@@ -1,8 +1,8 @@
 # monoCut release plan
 
-The current release is the [0.9.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.9.0-preview.1).
+The current release is the [0.10.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.10.0-preview.1).
 
-| Area | Works in 0.9.0 | Not built yet |
+| Area | Works in 0.10.0 | Not built yet |
 | --- | --- | --- |
 | Timeline | Any number of tracks, ripple, roll, slip, ranges, markers, nests made of any layers, whole-document undo, autosave | Opening a nest in its own timeline, multicamera, sync by sound, grouping, source monitor, bins |
 | Picture | Shapes, paths, masks, mattes, blend modes, chroma key, background removal and filling of areas by model, adjustment layers, motion parents, motion blur | Combining several masks, stabilization |
@@ -17,9 +17,9 @@ The current release is the [0.9.0 preview](https://github.com/7sinsMonocut/monoC
 | Music video | Tags, tapped or imported lyric times, sound styles, layouts, sound pictures as layers, song writing and remakes on your own computer | Remaking only part of a song |
 | Tracking | Color windows follow an object, items follow something in the video | Faces and people |
 | Library | Built-in effects, titles and shapes, installable models | Installable effect packs |
-| Platforms | Linux with Chrome, tested | Windows, macOS, Android and iOS on real devices |
+| Platforms | Linux, tested. Windows and Ubuntu installers, tested on machines of GitHub. Setup of the AI tools from inside the program | macOS, Android and iOS on real devices |
 
-Local Tools speech and transcription have not been retested with 0.9.0.
+Local Tools: transcription was tried with 0.10.0 on Linux, forced alignment and OCR were not.
 
 ## Planned for later: video from words
 

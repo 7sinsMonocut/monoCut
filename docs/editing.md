@@ -422,17 +422,17 @@ Up to eight copies of one 3D character can be seen at the same time.
 
 ## Captions
 
-Add titles from the **Text** tab. **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.
+Add titles from the **Text** tab. **Tools → Captions from speech** listens to the clips, a recording or everything that is heard, and writes captions where the words are said: whole sentences, short lines for vertical videos, or one word at a time. It runs on your own computer with the [AI tools](ai-tools.md). **Captions** in the header edits all of them as a list and imports or exports SRT, WebVTT, ASS and LRC. **Words shown**, under Animation, can have keyframes, so words appear one after another without moving the line.
 
 ## Settings
 
 **Look** changes the whole interface. **Classic** is the usual one. **Liquid glass** has rounded, see-through panels, floating bars and switches like an iPhone, and on phones a floating bar with the tabs at the bottom. **Liquid glass, tinted** is darker behind the words. **Android 17** has bold, round shapes in one color, thick sliders and buttons that change their shape when pressed; **Android colors** picks the color. **Window → Next look** goes from one to the next. In both of them menus, tabs, switches and windows move; **Animations** follows your system, or is always on or off. The Color workspace keeps a gray surround, and weak devices get the same shapes without blur. Your picture and exports are the same in every look.
 
-Open **Settings** from the header or the start page. Type to search, and use **Reset** to go back to the usual value. **Edit as JSON** shows the same settings as text, where comments are allowed. With Local Tools the text is the file `.monocut/settings.json` in your home folder, so you can copy it to another computer. Without them it stays in this browser.
+Open **Settings** from the header or the start page. Type to search, and use **Reset** to go back to the usual value. **Edit as JSON** shows the same settings as text, where comments are allowed. With [AI tools](ai-tools.md) set up the text is the file `.monocut/settings.json` in your home folder, so you can copy it to another computer. Without them it stays in this browser.
 
 ## Phones, tablets and small computers
 
-monoCut leaves out what cannot work on the device: tools that need a local model when Local Tools is not running, voice recording and webcam control in the Android app, 3D and other heavy work on phones with little memory, and export sizes that are too large for it. **Tools → more tools on other devices** lists what is missing and why. **Settings → Tools to show** brings everything back.
+monoCut leaves out what cannot work on the device: tools that need a local model when the [AI tools](ai-tools.md) are not set up, voice recording and webcam control in the Android app, 3D and other heavy work on phones with little memory, and export sizes that are too large for it. **Tools → more tools on other devices** lists what is missing and why. **Settings → Tools to show** brings everything back.
 
 While playing, the preview becomes smaller when the device cannot keep up. It is sharp again when you pause, and exports are not affected.
 

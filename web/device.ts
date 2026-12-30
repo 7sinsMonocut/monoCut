@@ -29,7 +29,7 @@ export const camera = asks && !!nav.mediaDevices?.getUserMedia
 export const maxEdge = () => (weak ? 1280 : touch || light ? 1920 : 3840)
 
 type Rule = [reason: string, applies: () => boolean]
-const TOOLS: Rule = ['Runs a model through monoCut Local Tools on a computer', () => !connected],
+const TOOLS: Rule = ['Needs the AI tools. Choose Set up AI tools under Extensions on a computer', () => !connected],
   MIC: Rule = ['The microphone cannot be used here', () => !microphone],
   WINDOW: Rule = ['Needs a computer with a second window', () => touch || app],
   BIG: Rule = ['Made for a larger screen', () => phone],
@@ -38,9 +38,10 @@ const TOOLS: Rule = ['Runs a model through monoCut Local Tools on a computer', (
 const RULES: Record<string, Rule[]> = {}
 const rule = (rules: Rule[], ...ids: string[]) => ids.forEach((id) => (RULES[id] = [...(RULES[id] ?? []), ...rules]))
 rule([TOOLS], 'cutout', 'world', 'stems', 'revoice', 'images', 'fill', 'compose')
+rule([['Needs a computer', () => touch && !connected]], 'speech-captions')
 rule([MIC], 'record')
 rule([WINDOW], 'stream')
-rule([BIG], 'agent', 'keys', 'maximize', 'space-reset', 'space-review', 'space-effects', 'space-text', 'scopes', 'tab:Extensions')
+rule([BIG], 'ai-setup', 'agent', 'keys', 'maximize', 'space-reset', 'space-review', 'space-effects', 'space-text', 'scopes', 'tab:Extensions')
 rule([STRONG, GPU], 'beatcut')
 rule([TOOLS, STRONG, GPU], 'portrait')
 rule([STRONG], 'recap', 'documentary', 'pages', 'perform', 'follow', 'grade-track', 'check-file', 'slow-motion')

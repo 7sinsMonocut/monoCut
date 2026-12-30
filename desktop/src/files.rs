@@ -16,7 +16,7 @@ pub struct Files {
 }
 pub type Shared = Arc<Mutex<Files>>;
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map_or_else(std::env::temp_dir, PathBuf::from)
 }
 pub fn name(path: &Path) -> String {

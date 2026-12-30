@@ -801,6 +801,19 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .facts dt { color:var(--muted) }
 .facts dd { margin:0; line-height:1.45 }
 
+.setup-card { display:grid; gap:8px; padding:12px; border:1px solid var(--line-strong); border-radius:9px; background:var(--surface) }
+.setup-card b { font-size:14px }
+.setup-list { max-height:44dvh; overflow:auto; border:1px solid var(--line); border-radius:8px }
+.sheet .setup-row { justify-content:flex-start; gap:12px; padding:7px 12px; min-height:48px; cursor:pointer }
+.setup-row + .setup-row { border-top:1px solid var(--line) }
+.setup-row input { flex:none }
+.setup-row b { display:block; font-size:13.5px; font-weight:600; color:var(--white) }
+.setup-row small { display:block; line-height:1.35 }
+.setup-row:has(input:disabled) { opacity:.6; cursor:default }
+.sheet.sheet .setup p { line-height:1.5 }
+.setup progress { width:100% }
+.setup-steps { margin:0; padding-left:20px; line-height:1.7; font-size:14px }
+
 /* Settings */
 .settings-bar { display:flex; gap:8px; justify-content:flex-end }
 .settings-bar button { flex:none }
@@ -915,3 +928,5 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
   [data-space=color] :is(.mt-wrap, .tool-strip) { max-height:var(--bottom,96px) }
   [data-space=audio] .mt-wrap { max-height:var(--bottom,42dvh); height:var(--bottom,42dvh) }
 }
+.setup a { justify-content:flex-start; padding:0; font-size:13px; font-weight:400; text-decoration:underline; color:var(--soft) }
+.setup .line a.primary { justify-content:center; padding:0 14px; font-size:14px; font-weight:600; text-decoration:none; color:var(--on-accent) }

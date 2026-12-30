@@ -25,9 +25,11 @@ pub const LEAVE: &str = "(()=>{const e=new Event('beforeunload',{cancelable:true
 
 pub fn script(check: bool) -> String {
     let mut base = format!(
-        "window.MonoCutDesktop={{version:'{}',system:'{}'}};document.addEventListener('fullscreenchange',()=>ipc.postMessage('fullscreen:'+(document.fullscreenElement?1:0)));",
+        "window.MonoCutDesktop={{version:'{}',system:'{}',tools:{}}};document.addEventListener('fullscreenchange',()=>ipc.postMessage('fullscreen:'+(document.fullscreenElement?1:0)));",
         env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS
+        std::env::consts::OS,
+        // A check works with a fresh program.
+        !check && crate::tools::ready()
     );
     // WebKitGTK 2.50 uses GStreamer for WebCodecs without starting it, and the page dies. This question starts it.
     if cfg!(target_os = "linux") {

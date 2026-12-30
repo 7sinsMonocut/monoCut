@@ -100,9 +100,10 @@ pub fn command(program: &Path) -> Command {
     command
 }
 pub fn ffmpeg() -> Option<&'static PathBuf> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FOUND
-        .get_or_init(|| {
+    // Looked for again until there is one, because the AI tools can bring it while the program runs.
+    static FOUND: OnceLock<PathBuf> = OnceLock::new();
+    if FOUND.get().is_none() {
+        let found = || {
             // MONOCUT_FFMPEG names another one, or "none".
             if let Some(own) = std::env::var_os("MONOCUT_FFMPEG").map(PathBuf::from) {
                 return Some(own).filter(|p| p.is_absolute() && p.is_file());
@@ -110,9 +111,13 @@ pub fn ffmpeg() -> Option<&'static PathBuf> {
             let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
             let usual = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].iter().map(PathBuf::from).filter(|_| !cfg!(windows));
             let path = std::env::var_os("PATH").unwrap_or_default();
-            std::env::split_paths(&path).chain(usual).filter(|p| p.is_absolute()).map(|p| p.join(name)).find(|p| p.is_file())
-        })
-        .as_ref()
+            std::env::split_paths(&path).chain(usual).chain([crate::tools::media()]).filter(|p| p.is_absolute()).map(|p| p.join(name)).find(|p| p.is_file())
+        };
+        if let Some(path) = found() {
+            let _ = FOUND.set(path);
+        }
+    }
+    FOUND.get()
 }
 fn works(ffmpeg: &Path, encoder: &str, plan: &Plan) -> bool {
     let picture = format!("color=c=gray:s={}x{}:r={}", plan.width, plan.height, plan.fps);
@@ -137,8 +142,9 @@ pub fn encoder_for(ffmpeg: &Path, name: &str, width: u32, height: u32, fps: f64)
 /// The kinds of video this computer can make, with their encoders. Asked once.
 fn kinds() -> &'static Vec<(&'static str, &'static str)> {
     static ABLE: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
+    static NONE: Vec<(&'static str, &'static str)> = Vec::new();
+    let Some(ffmpeg) = ffmpeg() else { return &NONE };
     ABLE.get_or_init(|| {
-        let Some(ffmpeg) = ffmpeg() else { return vec![] };
         let try_one = |kind: &'static Kind| encoder(ffmpeg, &Plan { kind, width: 1280, height: 720, fps: 30.0, bits: 4_000_000 }).map(|e| (kind.name, e));
         let tries: Vec<_> = KINDS.iter().map(|kind| thread::spawn(move || try_one(kind))).collect();
         tries.into_iter().filter_map(|t| t.join().ok().flatten()).collect()

@@ -166,7 +166,7 @@ async function dialog(c: Context, files: Map<string, File>, slow = false) {
           )
           body.append(how, el('small', `${times} times as many frames are made.`))
           if (kept.model === 'mix')
-            body.append(connected ? button('Install a model that follows the movement', () => (close(), void import('./extensions').then((m) => m.openExtensions('motion')))) : el('small', 'A model that follows the movement looks much better. It runs in monoCut Local Tools on your computer.'))
+            body.append(connected ? button('Install a model that follows the movement', () => (close(), void import('./extensions').then((m) => m.openExtensions('motion')))) : el('small', 'A model that follows the movement looks much better. Choose Set up AI tools under Extensions to get one.'))
         }
       }
       body.append(button('Apply', () => ((go = true), close()), true))

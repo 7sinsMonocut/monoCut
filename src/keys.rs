@@ -105,6 +105,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("captions", "Edit all captions"),
         plain("style-all", "Use this text style everywhere"),
         plain("import-captions", "Import a subtitle file"),
+        plain("speech-captions", "Captions from speech…"),
     ]),
     ("Clip", &[
         plain("detach", "Detach sound from the clip"),
@@ -189,6 +190,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         cmd("palette", "Find a command", &["Ctrl K"], &["Ctrl F"]),
         both("keys", "Keyboard shortcuts", &["?"]),
         plain("extensions", "Extensions: models and optional features"),
+        plain("ai-setup", "Set up AI tools"),
         both("settings", "Settings", &["Ctrl ,"]),
     ]),
     ("Project", &[
@@ -207,14 +209,14 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 
 /// The menu bar. `-` draws a line.
 pub const MENUS: &[(&str, &[&str])] = &[
-    ("File", &["home", "open", "save", "save-as", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
+    ("File", &["home", "open", "save", "save-as", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "ai-setup", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "-", "nest", "unnest"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "clean-sound", "duck", "score", "loudness", "revoice", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
     ("Color", &["space-color", "-", "grade-node", "grade-auto", "grade-white", "grade-track", "-", "grade-matte", "grade-off", "before-after", "scopes", "-", "grade-still", "grade-all", "grade-each"]),
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
-    ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
+    ("Text", &["add-title", "add-caption", "speech-captions", "captions", "style-all", "import-captions"]),
     ("Create", &["song", "beatcut", "sketch", "craft", "compose", "documentary", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes", "-", "look"]),
 ];

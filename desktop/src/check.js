@@ -75,7 +75,14 @@ addEventListener('load', async () => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }))
       out.project.push(await Promise.race([written, new Promise((r) => setTimeout(() => r('not saved ' + document.querySelector('[role=dialog]')?.innerText), 20000))]))
     }
-    out.ok = out.movies.every((m) => m.ok) && out.preview[0] > 180 && out.preview[1] < 90 && /\.monocut$/.test(out.project[0]) && out.project[0] === out.project[1]
+    // Where the AI tools are set up, a job goes through the program to the scripts and back.
+    if ((await (await fetch('/tools')).json()).ready) {
+      const body = new Uint8Array(3 << 20).fill(120)
+      body.set(new TextEncoder().encode('{"script":"a"}\n'))
+      const got = await fetch('/local/extensions-state?job=check-1', { method: 'POST', body })
+      out.tools = got.ok ? (await got.json()).extensions.length : await got.text()
+    }
+    out.ok = !(typeof out.tools === 'string') && out.movies.every((m) => m.ok) && out.preview[0] > 180 && out.preview[1] < 90 && /\.monocut$/.test(out.project[0]) && out.project[0] === out.project[1]
   } catch (e) {
     out.error = String(e?.message ?? e)
   }

@@ -32,7 +32,7 @@ Priority: optional
 Architecture: $(dpkg --print-architecture)
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Maintainer: 7sinsMonocut <374717665+7sinsMonocut@users.noreply.github.com>
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, xdg-utils
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, xdg-utils, curl
 Recommends: ffmpeg, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, xdg-user-dirs
 Homepage: https://github.com/7sinsMonocut/monoCut
 Description: Video editor that works on this computer

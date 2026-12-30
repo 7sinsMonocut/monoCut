@@ -12,7 +12,7 @@ import { unzip } from './unzip'
 const state = { from: undefined as File | undefined, name: '', seed: 7, last: undefined as File | undefined }
 
 extra.portrait = async (c, files, pages) => {
-  if (!connected) throw Error('Making a 3D character from a picture needs monoCut Local Tools on your computer.')
+  if (!connected) throw Error('Making a 3D character from a picture needs the AI tools. Choose Set up AI tools under Extensions.')
   const model = (await ready('avatar'))[0]
   if (!model) {
     toast('Install the model for 3D avatars first')

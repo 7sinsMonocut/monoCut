@@ -3,6 +3,7 @@
 //! monocut [file]          open a project or media files
 //! monocut --tools         use the running Local Tools of this computer
 //! monocut --check FILE    try the whole way from a picture to a finished video and write what happened
+//! monocut --check-tools FILE   set up the AI tools without a window and write what happened
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod engine;
@@ -10,10 +11,12 @@ mod files;
 mod page;
 mod reader;
 mod save;
+mod tools;
 
 use engine::Engine;
 use files::Shared;
 use reader::Reader;
+use tools::Tools;
 use std::{path::PathBuf, sync::Arc};
 use tao::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
@@ -33,6 +36,9 @@ enum Told {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let check = args.iter().position(|a| a == "--check").map(|i| PathBuf::from(args.get(i + 1).map_or("check.json", |s| s)));
+    if let Some(at) = args.iter().position(|a| a == "--check-tools") {
+        std::process::exit(!tools::check(&PathBuf::from(args.get(at + 1).map_or("check-tools.json", |s| s))) as i32);
+    }
     let tools = args.iter().any(|a| a == "--tools");
     let asked = if check.is_some() { vec![] } else { args.iter().filter(|a| !a.starts_with("--")).map(PathBuf::from).filter(|p| p.is_file()).collect() };
     if let Err(problem) = start(check, tools, asked) {
@@ -57,7 +63,7 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
     let shared: Shared = Shared::default();
     shared.lock().unwrap().open = asked;
     let address = if tools { files::tools_address().ok_or("monoCut Local Tools are not running.")? } else { page::HOME.to_string() };
-    let engine = Arc::new((Engine::default(), Reader::new(check.is_some())));
+    let engine = Arc::new((Engine::default(), Reader::new(check.is_some()), Tools::default()));
     let mut context = WebContext::new(Some(home.join("web")));
     let view = view(&mut context, &window, tell.clone(), shared.clone(), &address, check.is_some(), engine.clone())?;
     #[cfg(target_os = "macos")]
@@ -94,6 +100,7 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
             Event::LoopDestroyed => {
                 engine.0.close();
                 engine.1.close();
+                engine.2.close();
                 shared.lock().unwrap().desk.clear();
             }
             Event::Opened { urls } => {
@@ -174,7 +181,7 @@ fn window(events: &EventLoop<Told>, place: &str) -> Result<Window, tao::error::O
     }
 }
 
-fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool, engine: Arc<(Engine, Reader)>) -> wry::Result<wry::WebView> {
+fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool, engine: Arc<(Engine, Reader, Tools)>) -> wry::Result<wry::WebView> {
     let (page_tell, ask_tell, saved_tell) = (tell.clone(), tell.clone(), tell);
     let (served, downloads) = (shared.clone(), shared);
     let own = |url: &str| url.starts_with(page::HOME) || files::loopback(url) || url.starts_with("blob:") || url.starts_with("about:");
@@ -193,6 +200,10 @@ fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, s
             if path == "/read" || path.starts_with("/read/") {
                 let (path, query) = (path.to_string(), request.uri().query().unwrap_or("").to_string());
                 return engine.1.answer(&path, &query, request.into_body(), &served, check, responder);
+            }
+            if path == "/tools" || path.starts_with("/tools/") || path.starts_with("/local/") {
+                let (path, query) = (path.to_string(), request.uri().query().unwrap_or("").to_string());
+                return engine.2.answer(&path, &query, request.into_body(), responder);
             }
             match page::answer(&request, &served) {
             page::Reply::Now(answer) => responder.respond(answer),

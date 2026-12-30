@@ -1,10 +1,12 @@
 // The recorder with monoCut Local Tools beside it: sound of the whole computer on Linux, live streaming,
 // and shortcuts that work in front of other programs.
-import { connected, post } from '../local'
+import { desktop } from '../desktop'
+import { connected, onConnect, post } from '../local'
 
 export interface Can { sound: boolean; stream: boolean }
 let answer: Promise<Can> | undefined
-export const tools = () => (answer ??= connected ? post('live/can').then((r) => r.json() as Promise<Can>).catch(() => ({ sound: false, stream: false })) : Promise.resolve({ sound: false, stream: false }))
+export const tools = () => (answer ??= connected ? post('live/can').then((r) => r.json() as Promise<Can>).then((can) => (desktop ? { ...can, sound: false } : can)).catch(() => ({ sound: false, stream: false })) : Promise.resolve({ sound: false, stream: false }))
+onConnect(() => (answer = undefined))
 /** The device name of the channel that plays what the loudspeakers play. */
 export const COMPUTER = 'monocut:computer'
 

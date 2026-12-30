@@ -31,21 +31,30 @@ def timed(text, start, end):
 
 
 def speech(task, opts, profile):
-    from faster_whisper import WhisperModel
+    import listen
+    from progress import tell
+    if listen.elsewhere():
+        return listen.run(task)
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        raise ValueError("Turning speech into words needs a model. Install Whisper small under Extensions.") from None
     from faster_whisper.audio import decode_audio, pad_or_trim
     from faster_whisper.tokenizer import Tokenizer
 
     convert(opts)
-    model_path = profile.get("model") or os.getenv("MONOCUT_WHISPER", "small")
+    model_path = profile.get("model") or os.getenv("MONOCUT_LISTEN") or os.getenv("MONOCUT_WHISPER", "small")
     model = WhisperModel(model_path,
                          device="cpu", cpu_threads=min(4, os.cpu_count() or 1),
                          compute_type="int8", local_files_only=True)
     lang = opts.get("language") or profile.get("language") or None
     if task == "transcribe":
-        segments, _ = model.transcribe("speech.wav", language=lang, word_timestamps=True,
-                                       beam_size=1, condition_on_previous_text=False)
+        # Skipping what is not speech keeps the model from inventing words. Songs need all of it.
+        segments, about = model.transcribe("speech.wav", language=lang, word_timestamps=True,
+                                           beam_size=1, condition_on_previous_text=False, vad_filter=bool(opts.get("speech")))
         words = []
         for seg in segments:
+            tell("Listening", min(1, seg.end / max(1, about.duration)))
             if seg.words:
                 words.extend(timed(w.word, w.start, w.end) for w in seg.words if w.word.strip())
             elif seg.text.strip():
@@ -87,8 +96,13 @@ def work(task, opts):
         voice = opts.get("voice", "slt")
         if voice not in ("slt", "kal", "awb", "rms", "kal16"):
             raise ValueError("Unknown Flite voice.")
-        run("ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-            "flite=textfile=input:voice=" + voice, "-ar", "48000", "result.wav")
+        try:
+            run("ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                "flite=textfile=input:voice=" + voice, "-ar", "48000", "result.wav")
+        except ValueError as error:
+            if "No such filter" not in str(error):
+                raise
+            raise ValueError("The simple English voice is not part of this FFmpeg. Install Qwen3-TTS under Extensions for a better one.") from None
         return None
     if task == "stereo":
         # A quick mid/side split. Instruments panned to the center remain audible.
@@ -108,6 +122,9 @@ def work(task, opts):
         stem = "vocals" if opts.get("vocals") else "no_vocals"
         Path("separated/htdemucs/input", stem + ".wav").rename("result.wav")
         return None
+    if task.startswith("media-"):
+        import media
+        return media.setup() if task == "media-setup" else media.state()
     if task in ("transcribe", "align"):
         return speech(task, opts, profile or {})
     if task.startswith("upscale"):

@@ -4,7 +4,7 @@ import { extra } from './actions'
 import { emit, toast } from './bus'
 import { button, el, select } from './controls'
 import { sheet } from './jobs'
-import { connected, local } from './local'
+import { connected, local, onConnect } from './local'
 import { change, onSettings, setting, SETTINGS, openSettings } from './settings'
 
 export interface Extension {
@@ -66,7 +66,7 @@ export function openExtensions(kind = '') {
   emit('shelf', 'Extensions')
   if (root?.isConnected) paint()
 }
-const size = (mb: number) => (mb >= 1000 ? (mb / 1024).toFixed(1) + ' GB' : Math.max(1, Math.round(mb)) + ' MB')
+export const size = (mb: number) => (mb >= 1000 ? (mb / 1024).toFixed(1) + ' GB' : Math.max(1, Math.round(mb)) + ' MB')
 async function run(task: 'install' | 'remove', e: Extension) {
   if (working.has(e.id)) return
   const work: Work = { share: NaN, text: task === 'install' ? 'Waiting to start' : 'Removing', stop: new AbortController() }
@@ -84,6 +84,19 @@ async function run(task: 'install' | 'remove', e: Extension) {
   } finally {
     working.delete(e.id)
     paint()
+  }
+}
+export const fetching = (id: string) => working.has(id)
+/** One after another. All of them show that they wait. */
+export async function installAll(list: Extension[]) {
+  const todo = list.filter((e) => !working.has(e.id))
+  for (const e of todo) working.set(e.id, { share: NaN, text: 'Waiting for the others', stop: new AbortController() })
+  paint()
+  for (const e of todo) {
+    const stopped = working.get(e.id)?.stop.signal.aborted
+    working.delete(e.id)
+    if (stopped) paint()
+    else await run('install', e)
   }
 }
 function progress(id: string) {
@@ -145,7 +158,7 @@ function details(e: Extension, s: State) {
     if (e.by) fact('Made by', e.by)
     if (e.version) fact('Version', e.version)
     fact('License', e.license + (e.noSale ? '. Not for paid work or videos that earn money.' : ''))
-    fact('Download', size(e.size) + (e.installed || s.shared || ['voice', 'song', 'upscale'].includes(e.kind) ? '' : ', and once about 6 GB of software that all models share'))
+    fact('Download', size(e.size) + (e.installed || s.shared || ['listen', 'voice', 'song', 'upscale'].includes(e.kind) ? '' : ', and once about 6 GB of software that all models share'))
     const needs = [e.needs.graphics ? `${e.needs.graphics} GB graphics memory${e.needs.processor ? ', or slowly without a graphics card' : ''}` : '', e.needs.memory ? e.needs.memory + ' GB memory' : ''].filter(Boolean)
     if (needs.length) fact('Needs', needs.join(', '))
     fact('On this computer', e.why)
@@ -239,8 +252,12 @@ function paint() {
     for (const p of s.problems) out.push(el('p', p, 'warning'))
   }
   if (mine.length) out.push(group('Part of monoCut', mine))
-  if (!connected) out.push(el('p', 'Models that separate voices, cut out characters, make pictures or songs run on your own computer. Start monoCut Local Tools to install them here.'))
-  else if (known && !words.length) out.push(el('small', 'Add your own models as JSON files in ' + known.folder))
+  if (!connected || (known && !known.extensions.some((e) => e.installed) && !words.length)) {
+    const card = el('div', '', 'setup-card')
+    card.append(el('b', 'AI tools'), el('p', 'Captions from speech, backgrounds removed, voice and music apart, smooth slow motion. On your own computer, nothing is uploaded.'), button('Set up AI tools…', () => emit('cmd', 'ai-setup'), true))
+    out.unshift(card)
+  }
+  if (connected && known && !words.length) out.push(el('small', 'Add your own models as JSON files in ' + known.folder))
   body.replaceChildren(...out)
   for (const id of working.keys()) progress(id)
 }
@@ -274,3 +291,10 @@ export function shelfTab(place: HTMLElement) {
 }
 extra.settings = () => openSettings('', connected ? extensions() : undefined)
 extra.extensions = () => openExtensions()
+// The tab was drawn without the tools.
+onConnect(() => {
+  if (!root?.isConnected) return
+  const place = root
+  place.replaceChildren()
+  shelfTab(place)
+})

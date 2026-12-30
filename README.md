@@ -2,7 +2,7 @@
 
 A video editor that runs entirely on your own device. Cut and layer video, pictures, titles, shapes and sound, grade color, animate anything with keyframes, and export. Rust handles the timeline, history and interface. WebAssembly runs the same editor on desktop and mobile. Nothing is uploaded.
 
-[Open in the browser](https://7sinsmonocut.github.io/monoCut/) · [Download the 0.9.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.9.0-preview.1) · [All releases](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Open in the browser](https://7sinsmonocut.github.io/monoCut/) · [Download the 0.10.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.10.0-preview.1) · [Set up AI tools](docs/ai-tools.md) · [All releases](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut editor](docs/editor.png)
 
@@ -10,20 +10,22 @@ A video editor that runs entirely on your own device. Cut and layer video, pictu
 
 | Platform | Package | How to start |
 | --- | --- | --- |
-| Android | `monoCut.apk` | Open the APK with the system installer. It uses Android System WebView and system file pickers. |
-| Windows | `monoCut-Setup.exe` | Run the per-user installer. Launch monoCut from Start. It uses Edge when available. |
-| Linux | `monoCut.deb` | On Debian or Ubuntu run `sudo apt install ./monoCut.deb`. Launch monoCut from Applications. Other distributions can open the HTML edition. |
-| macOS | `monoCut-macOS.zip` | Extract and move monoCut.app to Applications. This unsigned launcher opens the offline editor in the default browser. Use the HTML edition if Gatekeeper blocks it. |
+| Windows | `monoCut-Setup.exe` | Open it and click through the installer. It needs no administrator. monoCut is then in Start and, if you like, on the desktop. |
+| Android | `monoCut.apk` | Open the file on the phone and allow the installation. |
+| macOS | `monoCut.dmg` | Open it and drag monoCut to Applications. It is not signed with an Apple account, so confirm the first start under System Settings → Privacy & Security. |
+| Linux | `monoCut.deb` | On Debian or Ubuntu double-click it or run `sudo apt install ./monoCut.deb`. Other distributions can use the HTML edition. |
 | iPhone and iPad | [Home Screen app](https://7sinsmonocut.github.io/monoCut/) | Open in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open once online to cache the editor. |
 | Desktop browser | `monoCut.html` | Open the downloaded file in a recent Chrome or Edge. No server is needed. |
 
-The installers use the browser engine already provided by each operating system, so monoCut does not bundle another browser. This helps keep downloads small; it does not make encoding inherently use less CPU or memory. Windows and macOS packages are currently unsigned, so the OS may show its standard first-run publisher prompt. Android installs are signed with the project’s local key. The iPhone and iPad web app is the [website](https://7sinsmonocut.github.io/monoCut/), which keeps working offline after the first visit. The [offline Xcode project](packaging/ios/README.md) is another route for developers with a Mac. It requires signing and device testing. There is no App Store or IPA distribution.
+The desktop editions are a program written in Rust with a window of its own. They open `.monocut` files with a double click, save to your Downloads folder and work without a browser and without internet. The page inside is shown by the web engine of the system: WebView2 on Windows, WebKit on macOS and Linux. That keeps the download below 10 MB. On a Mac and on Linux some features depend on what WebKit offers there.
+
+Coming from 0.9.0 or older? Those versions ran in a browser window and kept autosaved projects there. Save them as `.monocut` files first, or open them with “monoCut (older projects)” in the Start menu, or on Linux with a right click on the icon.
 
 For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
 
-**Version 0.9.0 is a preview.** It is tested on Linux with Chrome. The Windows, macOS, Android and iOS packages are built but have not been tried on real devices. The website always has the newest build from `main`, so it can be ahead of the downloads.
+**Version 0.10.0 is a preview.** It is tested on Linux. The Windows and Ubuntu installers are installed, started and used to make a video on test machines before each release, but have not been tried by many people yet. The Android and iOS packages have not been tried on real devices. The website always has the newest build from `main`, so it can be ahead of the downloads.
 
-For optional OCR, speech, online chapter import and the review-only MCP bridge on a desktop computer, see the [Local Tools guide](companion/README.md). Speech models are installed separately. Everything else works without it.
+Captions from speech, removed backgrounds, separated voices and other AI tools are optional and run on your own computer. In the desktop program choose **Extensions → Set up AI tools…**; the [guide](docs/ai-tools.md) shows every step. The [Local Tools guide](companion/README.md) has the details, also for OCR, online chapter import and the review-only MCP bridge.
 
 ## First cut
 
@@ -53,7 +55,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Lip sync** — A drawn mouth or a set of pictures speaks with any voice, blinks and breathes. No model needed.
 - **Drawing by hand** — Frame-by-frame animation on the preview with pens, fills and the pictures before shining through
 - **Avatars** — A figure in a suit whose head is your own picture or video, for videos without showing your face, with poses, gestures and small movements. The suit comes as photos or drawn, with ready-made heads to start from. VTuber characters on the timeline, designed in monoCut from hair, eyes, clothes and colors, made from one picture on a PC with a strong graphics card, or brought in as VRM files, with gestures, moods, lip sync and swinging hair. Steer them live with the mouse, a webcam, keys and your voice, or let them act out the captions, and get keyframes. A window of their own on one color works with OBS.
-- **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
+- **Captions** — Written from speech on your own computer, SRT, WebVTT, ASS and LRC, styles and karaoke.
 - **Documentary** — A script, pictures and a voice become a film with chapters, names, places, quotations and sources. [How it works](docs/studio.md#documentary)
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)

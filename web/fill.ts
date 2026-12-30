@@ -535,7 +535,7 @@ async function paint(p: Place, model: Extension, edge: boolean) {
   })
 }
 extra.fill = async () => {
-  if (!connected) throw Error('Filling an area needs monoCut Local Tools on your computer.')
+  if (!connected) throw Error('Filling an area needs the AI tools. Choose Set up AI tools under Extensions.')
   const seq = sequence(),
     ms = monitorTime()
   if (findClip(seq.clips, ms) < 0 && !pictures(ms).length) throw Error('Move the playhead to a picture or a video first.')

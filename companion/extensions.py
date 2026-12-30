@@ -28,7 +28,7 @@ SUPPLIED = Path(__file__).resolve().parent / "extensions"
 # Each engine is a module here with `ready()`, `prepare()` and jobs. `pack` engines look after their own files.
 ENGINES = {"roformer": "stems", "hdemucs": "stems", "birefnet": "cutout", "diffusers": "images", "rife": "smooth", "triposg": "character", "rvc": "revoice", "pack": None}
 KINDS = {
-    "stems": "Separate voice and instruments", "cutout": "Remove backgrounds", "images": "Make pictures", "motion": "Smooth slow motion", "song": "Make and remake songs",
+    "listen": "Turn speech into words", "stems": "Separate voice and instruments", "cutout": "Remove backgrounds", "images": "Make pictures", "motion": "Smooth slow motion", "song": "Make and remake songs",
     "avatar": "Make a 3D avatar from one picture",
     "voice": "Read aloud with a cloned voice", "revoice": "Change a voice into another one", "upscale": "Enlarge pictures",
 }

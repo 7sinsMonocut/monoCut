@@ -47,7 +47,7 @@ let model = '',
   fine = false
 const wanted: Record<string, boolean> = { voice: true, backing: true }
 async function dialog(_: Context, files: Map<string, File>) {
-  if (!connected) throw Error('Taking a song apart needs monoCut Local Tools on your computer.')
+  if (!connected) throw Error('Taking a song apart needs the AI tools. Choose Set up AI tools under Extensions.')
   const t = target(),
     clip = t instanceof ClipTarget && t.clip.kind === 'video' ? t.clip : undefined,
     song = clip ? undefined : soundLayer(),

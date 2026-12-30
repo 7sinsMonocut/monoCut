@@ -1,4 +1,10 @@
-"""Serve one offline editor on loopback, with optional local media workers."""
+"""Serve one offline editor on loopback, with optional local media workers.
+
+    python3 start.py                 opens the editor in the browser
+    python3 start.py --serve         only the workers, for the desktop program: says its address and key in one line of
+                                     JSON and ends when its input does
+    python3 start.py press record    a shortcut for the recorder
+"""
 import json
 import os
 import secrets
@@ -28,7 +34,7 @@ AGENT = {"context": None, "batch": None}
 AGENT_LOCK = threading.Lock()
 MODELS_LOCK = threading.Lock()
 # Which kind of extension a job uses.
-KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "revoice": "revoice", "revoice-learn": "revoice", "song": "song", "speak": "voice", "upscale": "upscale"}
+KINDS = {"stems": "stems", "cutout": "cutout", "image": "images", "smooth": "motion", "avatar": "avatar", "revoice": "revoice", "revoice-learn": "revoice", "song": "song", "speak": "voice", "upscale": "upscale", "transcribe": "listen", "align": "listen"}
 
 
 def content_length(headers, maximum):
@@ -44,7 +50,8 @@ def stop(process):
         if os.name == "posix":
             os.killpg(process.pid, signal.SIGTERM)
         else:
-            process.terminate()
+            # The model runs in a program below the worker, which has to go as well.
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def workspace():
@@ -123,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         # The page itself holds nothing private, and a browser cannot send the token when it opens one.
         # Every job below still needs it.
-        if self.headers.get("Host") != HOST or self.path != "/":
+        if self.headers.get("Host") != HOST or self.path != "/" or not EDITOR.exists():
             return self.send_error(404)
         return self.respond(EDITOR, mime="text/html;charset=utf-8")
 
@@ -234,6 +241,7 @@ class Handler(BaseHTTPRequestHandler):
             "upscale", "upscale-setup", "upscale-state",
             "speak", "voices-state", "voices-setup", "voices-add", "voices-remove",
             "song", "song-state", "song-setup",
+            "media-state", "media-setup",
             "extensions-state", "extensions-install", "extensions-remove", "stems", "cutout", "image", "smooth", "avatar",
             "revoice", "revoice-state", "revoice-add", "revoice-learn", "revoice-remove",
         }:
@@ -275,8 +283,11 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError("The worker produced no result.")
 
 
-def listen():
+def listen(serve):
     """The same address at every start, because a browser keeps autosaved projects for each address on its own."""
+    if serve:
+        # The desktop program keeps its projects itself, so any address will do.
+        return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     note = Path.home() / ".monocut" / "port"
     try:
         port = int(note.read_text())
@@ -296,11 +307,14 @@ if __name__ == "__main__":
         import live
         live.command(" ".join(sys.argv[2:]))
         sys.exit()
-    if not EDITOR.exists():
+    serve = sys.argv[1:2] == ["--serve"]
+    if not serve and not EDITOR.exists():
         sys.exit("Build the editor or put monoCut.html next to start.py.")
     config_dir = Path.home() / ".monocut"
     config_dir.mkdir(mode=0o700, exist_ok=True)
-    server = listen()
+    import media
+    media.paths()
+    server = listen(serve)
     HOST = "127.0.0.1:" + str(server.server_port)
     ORIGIN = "http://" + HOST
     session = config_dir / "session.json"
@@ -308,10 +322,16 @@ if __name__ == "__main__":
         session.unlink()
     with os.fdopen(os.open(session, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         json.dump(dict(origin=ORIGIN, token=TOKEN), f)
-    print("monoCut local tools running. Close this terminal or use Ctrl+C to stop.", flush=True)
     try:
-        webbrowser.open(ORIGIN + "/#local=" + TOKEN)
-        server.serve_forever()
+        if serve:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            print(json.dumps({"port": server.server_port, "token": TOKEN}), flush=True)
+            # The other end closes with the desktop program, however that ends.
+            sys.stdin.buffer.read()
+        else:
+            print("monoCut local tools running. Close this terminal or use Ctrl+C to stop.", flush=True)
+            webbrowser.open(ORIGIN + "/#local=" + TOKEN)
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:

@@ -420,6 +420,7 @@ function tools() {
     ['react', 'Move with the music', 'The bass of the song moves the selected picture, text or layer.'],
     ['cutout', 'Remove the background', 'The character gets a layer of its own. Works on pictures and videos.'],
     ['world', 'Another world', 'The character of a clip stands in a new place, in one light with it, with snow or sparks around it.'],
+    ['speech-captions', 'Captions from speech', 'Writes down what is said, in the right place on the timeline.'],
     ['clean-sound', 'Clean up a voice', 'Noise and hum go, every sentence is equally loud.'],
     ['revoice', 'Change the voice', 'The same words or song in another voice, also one of your own.'],
     ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],

@@ -699,7 +699,7 @@ class Recap extends Narrator {
     main.append(line)
     if (connected) {
       main.append(this.reader(list.map((g) => ({ code: g.code, text: speakable(reply.lines.get(g.code)!) })), takes))
-    } else main.append(el('p', 'With monoCut Local Tools running on this computer, a built-in voice or a copy of your own voice can read every line here.'))
+    } else main.append(el('p', 'With AI tools set up (under Extensions), a built-in voice or a copy of your own voice can read every line here.'))
     this.voiceRows(main, list.map((g) => { const { panel, page } = codes.find((c) => c.code === g.code)!; return { code: g.code, text: reply.lines.get(g.code)!, picture: () => this.picture(panel, page) } }))
     this.next(main, 'Next: video', 4)
   }
@@ -740,7 +740,7 @@ class Recap extends Narrator {
     const box = el('div')
     const note = (text: string) => el('p', text)
     if (!connected) {
-      box.append(note('Small panels can be redrawn sharp at twice the size by a manga model on your computer. Open monoCut through Local Tools to use it.'))
+      box.append(note('Small panels can be redrawn sharp at twice the size by a manga model on your computer. Choose Set up AI tools under Extensions to use it.'))
       return box
     }
     const paint = (have: Record<Enlarger, boolean>) => {

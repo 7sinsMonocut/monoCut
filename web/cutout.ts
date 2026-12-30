@@ -25,7 +25,7 @@ let model = '',
   stage: 'whole' | 'empty' | 'none' = 'whole',
   apart = true
 async function dialog(c: Context, files: Map<string, File>) {
-  if (!connected) throw Error('Removing backgrounds needs monoCut Local Tools on your computer. Without them, use "Remove a color" or draw a mask.')
+  if (!connected) throw Error('Removing backgrounds needs the AI tools. Choose Set up AI tools under Extensions. Without them, use "Remove a color" or draw a mask.')
   const t = target()
   const item = t instanceof LayerTarget ? layers.library.get(t.layer.assetId) : undefined
   const file = t instanceof ClipTarget ? files.get(t.clip.url) : item?.kind === 'overlay' ? item.file : undefined

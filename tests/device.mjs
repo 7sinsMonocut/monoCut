@@ -36,7 +36,7 @@ await Promise.all([
     assert.equal(await page.locator('.palette button', { hasText: 'Remove the background' }).count(), 0, 'not in the search')
     await page.keyboard.press('Escape')
     await page.locator('.elsewhere summary').click()
-    assert.match(await page.locator('.elsewhere').innerText(), /Local Tools on a computer: .*Remove the background/)
+    assert.match(await page.locator('.elsewhere').innerText(), /Needs the AI tools.*: .*Remove the background/)
     await page.getByRole('button', { name: 'Show everything' }).click()
     await page.locator('.tool-row', { hasText: 'Remove the background' }).waitFor()
     assert.equal(await page.locator('.elsewhere').count(), 0)

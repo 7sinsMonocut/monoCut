@@ -278,7 +278,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
       paint('Make a background with AI', (f) => (state.back = f))
       if (state.back) art.append(button('Use the original background', () => ((state.back = undefined), show())))
       if (connected && remover === undefined) void ready('cutout').then((l) => ((remover = !!l.length), remover || show()), () => {})
-      if (!connected) art.append(el('span', 'Needs a picture that is already cut out, or Local Tools to do it.'))
+      if (!connected) art.append(el('span', 'Needs a picture that is already cut out, or the AI tools to do it.'))
       else if (remover === false) art.append(button('Get a background remover', () => (close(), openExtensions('cutout')), true))
     }
   }
@@ -295,7 +295,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
   const report = () => {
     const timed = readText(),
       count = tidyLyrics(state.text).length
-    timing.textContent = timed ? `${state.lines.length} ${state.lines.length === 1 ? 'line has its' : 'lines have their'} own times.` : state.lines.length ? `${state.lines.length} ${state.lines.length === 1 ? 'line is' : 'lines are'} timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let Local Tools listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
+    timing.textContent = timed ? `${state.lines.length} ${state.lines.length === 1 ? 'line has its' : 'lines have their'} own times.` : state.lines.length ? `${state.lines.length} ${state.lines.length === 1 ? 'line is' : 'lines are'} timed.` : count ? `${count} lines need times. Tap along with the song${connected ? ', or let monoCut listen' : ''}. Without that they are spread evenly.` : 'No lyrics: the video shows the title and the sound picture.'
   }
   area.oninput = () => {
     state.text = area.value
@@ -316,7 +316,7 @@ function form(body: HTMLElement, close: () => void, c: Context) {
     })),
   )
   if (connected)
-    times.append(button('Listen with Local Tools', act(async () => {
+    times.append(button('Find the times by listening', act(async () => {
       const lines = await listen(state.lines.length ? state.lines.map((l) => l.text) : tidyLyrics(state.text))
       if (lines) (state.text = lines.map((l) => l.text).join('\n')), (state.lines = lines)
       show()

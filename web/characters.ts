@@ -353,7 +353,7 @@ export function avatarTab(root: HTMLElement) {
           }),
           el('small', 'VRM is the open format for VTuber avatars. The free VRoid Studio makes one with sliders.', 'shelf-note'),
           hides('portrait')
-            ? el('small', 'With Local Tools on a computer, monoCut can also make one from a single picture.', 'shelf-note')
+            ? el('small', 'With AI tools on a computer, monoCut can also make one from a single picture.', 'shelf-note')
             : button('Make one from a picture…', () => emit('cmd', 'portrait')),
         ]),
     heading('Control it'),

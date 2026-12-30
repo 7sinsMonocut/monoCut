@@ -27,7 +27,8 @@ SETS = {
               (JANAI + "IllustrationJaNai_V1_ModelsOnly.zip", "6f5496f5ded597474290403de73d7a46c3f8ed328261db2e6ff830a415a6f60b")],
     "anime": [(ESRGAN + ANIME, "b8a8376811077954d82ca3fcf476f1ac3da3e8a68a4f4d71363008000a18b75d")],
 }
-PACKAGES = ["torch", "spandrel", "pillow", "numpy"]
+# The same versions as in ai.py, so both share one copy.
+PACKAGES = ["torch==2.10.0", "torchvision==0.25.0", "spandrel==0.4.2", "safetensors==0.8.0", "einops==0.8.2", "pillow==12.1.0", "numpy==2.3.5"]
 TILE, PAD = 512, 24
 
 

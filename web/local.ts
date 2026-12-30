@@ -1,6 +1,7 @@
 import { addFile, type Layers, type Layer } from './layers'
 import type { TextCue } from './project'
 import { scenesFor, setNarration, type Draft, type Views } from './composition'
+import { emit } from './bus'
 import { el, button, row, select, check, field } from './controls'
 import { unzip } from './unzip'
 
@@ -11,7 +12,25 @@ if (loopback && fragment.has('local')) {
   history.replaceState({}, '', location.pathname)
 }
 const token = loopback ? sessionStorage.getItem('monocut-local') : null
-export const connected = !!token
+/** The desktop program runs the tools itself and passes the jobs on (desktop/src/tools.rs), so its page needs no token. */
+const program = (window as unknown as { MonoCutDesktop?: { tools?: boolean } }).MonoCutDesktop,
+  inside = !!program && /^(monocut\.)?localhost$/.test(location.hostname)
+export let connected = !!token || (inside && !!program!.tools)
+const joining: (() => unknown)[] = []
+/** Runs when the tools become ready while the editor is open. */
+export const onConnect = (run: () => unknown) => joining.push(run)
+export async function connect() {
+  if (connected) return
+  connected = true
+  for (const run of joining) await run()
+}
+/** Not every web engine hands headers and Blobs to a program, so the job is part of the address and the body plain bytes. */
+const send = async (task: string, job: string, body: Blob | string = '', signal?: AbortSignal) =>
+  fetch('/local/' + task + (inside && job ? '?job=' + job : ''), {
+    method: 'POST', signal, body: inside && body instanceof Blob ? await body.arrayBuffer() : body,
+    headers: inside ? {} : { 'X-MonoCut': token!, ...(job ? { 'X-Job': job } : {}) },
+  })
+const missing = () => Error('This runs on your own computer. Choose Set up AI tools under Extensions first.')
 /** Local Tools send their messages as JSON. */
 const plain = (text: string) => {
   try {
@@ -22,10 +41,10 @@ const plain = (text: string) => {
 }
 /** `report` gets the share that is done, or NaN when it is unknown, and a line about what happens. */
 export async function local(task: string, options: object, signal: AbortSignal, bytes: Blob | string = '', report?: (done: number, text?: string) => void) {
-  if (!token) throw Error('Launch monoCut Local Tools on your desktop to run this job.')
-  const headers = { 'X-MonoCut': token, 'X-Job': crypto.randomUUID() }
+  if (!token && !inside) throw missing()
+  const id = crypto.randomUUID()
   const cancel = () => {
-    void fetch('/local/cancel', { method: 'POST', headers }).catch(() => {})
+    void send('cancel', id).catch(() => {})
   }
   signal.addEventListener('abort', cancel, { once: true })
   let over = false
@@ -34,7 +53,7 @@ export async function local(task: string, options: object, signal: AbortSignal, 
       await new Promise((r) => setTimeout(r, 700))
       if (over) return
       try {
-        const now = (await (await fetch('/local/status', { method: 'POST', headers })).json()) as { text?: string; share?: number | null; warning?: string }
+        const now = (await (await send('status', id)).json()) as { text?: string; share?: number | null; warning?: string }
         if (!over && (now.text || now.warning)) report!(now.share ?? NaN, [now.text, now.warning].filter(Boolean).join('\n'))
       } catch {
         // The job itself reports real problems.
@@ -43,12 +62,7 @@ export async function local(task: string, options: object, signal: AbortSignal, 
   }
   if (report) void follow()
   try {
-    const response = await fetch('/local/' + task, {
-      method: 'POST',
-      headers,
-      signal,
-      body: new Blob([JSON.stringify(options) + '\n', bytes]),
-    })
+    const response = await send(task, id, new Blob([JSON.stringify(options) + '\n', bytes]), signal)
     const result = await response.blob()
     if (!response.ok) throw Error(plain(await result.text()).slice(0, 600))
     return result
@@ -59,25 +73,21 @@ export async function local(task: string, options: object, signal: AbortSignal, 
 }
 /** A short question to Local Tools, or a stream from them. */
 export async function post(task: string, body: Blob | string = '{}', how: { headers?: Record<string, string>; signal?: AbortSignal } = {}) {
-  if (!token) throw Error('Open monoCut through monoCut Local Tools on this computer for this.')
-  const r = await fetch('/local/' + task, { method: 'POST', body, signal: how.signal, headers: { 'X-MonoCut': token, ...how.headers } })
+  if (!connected) throw missing()
+  const r = await send(task, how.headers?.['X-Job'] ?? '', body, how.signal)
   if (!r.ok) throw Error(String(await r.json().catch(() => 'Local Tools do not answer.')))
   return r
 }
 /** Read the settings file, or write it when `text` is given. */
 export async function settingsFile(text?: string): Promise<{ text: string; problem: string }> {
-  const r = await fetch('/local/settings', { method: 'POST', headers: { 'X-MonoCut': token! }, body: JSON.stringify(text === undefined ? {} : { text }) })
+  const r = await send('settings', '', JSON.stringify(text === undefined ? {} : { text }))
   const got = await r.json()
   if (!r.ok) throw Error(String(got))
   return got
 }
 export async function agent(task: string, json: string) {
-  if (!token) throw 'Open the editor through monoCut Local Tools.'
-  const r = await fetch('/local/agent/' + task, {
-    method: 'POST',
-    headers: { 'X-MonoCut': token },
-    body: json || '{}',
-  })
+  if (!connected) throw missing().message
+  const r = await send('agent/' + task, '', json || '{}')
   const data = await r.text()
   if (!r.ok) throw data
   return data
@@ -85,8 +95,8 @@ export async function agent(task: string, json: string) {
 type ModelConfig={selected:string;choices:[string,string][]}
 type ModelSet=Record<'voice'|'ocr'|'transcribe'|'align'|'separate',ModelConfig>
 export async function modelProfiles(task?:string,id?:string):Promise<ModelSet>{
-  if(!token)throw Error('Launch monoCut Local Tools first.')
-  const response=await fetch('/local/models',{method:'POST',headers:{'X-MonoCut':token},body:JSON.stringify(task?{task,id}:{})})
+  if(!connected)throw missing()
+  const response=await send('models','',JSON.stringify(task?{task,id}:{}))
   const result=await response.json()
   if(!response.ok)throw Error(result)
   return result as ModelSet
@@ -140,10 +150,8 @@ export function speechPanel(
 ) {
   if (!connected) {
     body.append(
-      el(
-        'p',
-        'Launch monoCut Local Tools for OCR, speech generation, transcription, alignment and vocal separation. No audio or image is sent to an online model.',
-      ),
+      el('p', 'Reading text in pictures, speaking, writing down speech and separating voices run on your own computer. No sound or picture is sent anywhere.'),
+      button('Set up AI tools…', () => emit('cmd', 'ai-setup')),
     )
     return
   }

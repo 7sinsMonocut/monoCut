@@ -58,7 +58,7 @@ Choose a song. Title, artist and cover are read from the file when present. Past
 
 - **Tap the times** — Press Space at the start of each line while the song plays.
 - Paste LRC, SRT or WebVTT that already has times.
-- Listen with Local Tools. This uses the listener that comes with the song maker, or your own speech model.
+- **Find the times by listening**, with the [AI tools](ai-tools.md) set up. This uses the listener that comes with the song maker, or your own speech model.
 
 Choose a layout, a sound and the frame shape, then build.
 

@@ -206,7 +206,7 @@ function form(body: HTMLElement, close: () => void, c: Context, files: Map<strin
     tabs.append(b)
   }
   body.append(tabs)
-  if (!connected) body.append(el('p', 'Songs are made on your own computer. Open monoCut through Local Tools to use this. You can still prepare a song here.'))
+  if (!connected) body.append(el('p', 'Songs are made on your own computer. Choose Set up AI tools under Extensions to use this. You can still prepare a song here.'))
   else if (state.ready === undefined) {
     const p = el('p', 'Checking the song model…')
     body.append(p)
