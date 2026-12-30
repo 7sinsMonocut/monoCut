@@ -57,6 +57,10 @@ impl Desk {
         self.jobs.insert(job, Job { out, temp, path });
         Ok(answer)
     }
+    /// Where the file is written until it is whole. ffmpeg writes there itself.
+    pub fn temp(&self, job: u32) -> Option<PathBuf> {
+        self.jobs.get(&job).map(|j| j.temp.clone())
+    }
     pub fn add(&mut self, job: u32, part: &[u8]) -> io::Result<()> {
         let done = self.jobs.get_mut(&job).ok_or(io::ErrorKind::NotFound)?.out.write_all(part);
         if done.is_err() {
@@ -72,6 +76,11 @@ impl Desk {
         }
         done.map(|()| path)
     }
+    pub fn clear(&mut self) {
+        for job in self.jobs.keys().copied().collect::<Vec<_>>() {
+            self.stop(job);
+        }
+    }
     pub fn stop(&mut self, job: u32) {
         if let Some(Job { out, temp, .. }) = self.jobs.remove(&job) {
             drop(out);
@@ -81,9 +90,7 @@ impl Desk {
 }
 impl Drop for Desk {
     fn drop(&mut self) {
-        for job in self.jobs.keys().copied().collect::<Vec<_>>() {
-            self.stop(job);
-        }
+        self.clear();
     }
 }
 

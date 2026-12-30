@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 #[serde(default)]
 pub struct Settings {
     pub format: String,
+    /// For MP4: hevc, prores or dnxhr where the desktop program can make them. Everywhere else it stays an MP4.
+    pub movie: String,
     pub edge: u32,
     pub fps: u32,
     pub mbps: u32,
@@ -52,6 +54,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             format: "webm".into(),
+            movie: String::new(),
             edge: 1280,
             fps: 30,
             mbps: 3,
@@ -97,11 +100,21 @@ impl Settings {
 
     pub fn valid(&self) -> bool {
         matches!(self.format.as_str(), "mp4" | "webm" | "wav" | "gif")
+            && matches!(self.movie.as_str(), "" | "hevc" | "prores" | "dnxhr")
             && (own_frame(&self.frame).is_some() || FRAMES.iter().any(|f| f.0 == self.frame))
             && [854, 1280, 1920, 2560, 3840].contains(&self.edge)
             && [24, 25, 30, 48, 60].contains(&self.fps)
             && [1, 3, 6, 12, 24, 50].contains(&self.mbps)
             && [1, 5, 10].contains(&self.step)
+    }
+
+    /// The special kind of video that is made, or nothing.
+    pub fn kind(&self) -> &str {
+        if self.format == "mp4" && !self.movie.is_empty() && crate::browser::can_make(&self.movie) { &self.movie } else { "" }
+    }
+
+    pub fn ending(&self) -> &str {
+        if matches!(self.kind(), "prores" | "dnxhr") { "mov" } else { &self.format }
     }
 
     /// Keep manual values intact for when low-power mode is turned off.

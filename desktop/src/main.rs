@@ -5,12 +5,14 @@
 //! monocut --check FILE    try the whole way from a picture to a finished video and write what happened
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod engine;
 mod files;
 mod page;
 mod save;
 
+use engine::Engine;
 use files::Shared;
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use tao::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::{Event, WindowEvent},
@@ -53,8 +55,9 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
     let shared: Shared = Shared::default();
     shared.lock().unwrap().open = asked;
     let address = if tools { files::tools_address().ok_or("monoCut Local Tools are not running.")? } else { page::HOME.to_string() };
+    let engine = Arc::new(Engine::default());
     let mut context = WebContext::new(Some(home.join("web")));
-    let view = view(&mut context, &window, tell.clone(), shared.clone(), &address, check.is_some())?;
+    let view = view(&mut context, &window, tell.clone(), shared.clone(), &address, check.is_some(), engine.clone())?;
     #[cfg(target_os = "macos")]
     let _menu = menu();
 
@@ -85,6 +88,11 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
                 }
             }
             Event::NewEvents(tao::event::StartCause::ResumeTimeReached { .. }) if leaving => *flow = ControlFlow::Exit,
+            // Half-made files go away with the window.
+            Event::LoopDestroyed => {
+                engine.close();
+                shared.lock().unwrap().desk.clear();
+            }
             Event::Opened { urls } => {
                 let paths = urls.iter().filter_map(|u| u.to_file_path().ok()).filter(|p| p.is_file());
                 shared.lock().unwrap().open.extend(paths);
@@ -163,7 +171,7 @@ fn window(events: &EventLoop<Told>, place: &str) -> Result<Window, tao::error::O
     }
 }
 
-fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool) -> wry::Result<wry::WebView> {
+fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool, engine: Arc<Engine>) -> wry::Result<wry::WebView> {
     let (page_tell, ask_tell, saved_tell) = (tell.clone(), tell.clone(), tell);
     let (served, downloads) = (shared.clone(), shared);
     let own = |url: &str| url.starts_with(page::HOME) || files::loopback(url) || url.starts_with("blob:") || url.starts_with("about:");
@@ -173,10 +181,17 @@ fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, s
         .with_autoplay(true)
         .with_clipboard(true)
         .with_initialization_script_for_main_only(page::script(check), true)
-        .with_asynchronous_custom_protocol("monocut".into(), move |_, request, responder| match page::answer(&request, &served) {
+        .with_asynchronous_custom_protocol("monocut".into(), move |_, request, responder| {
+            let path = request.uri().path();
+            if path == "/video" || path.starts_with("/video/") {
+                let path = path.to_string();
+                return engine.answer(&path, request.into_body(), &served, responder);
+            }
+            match page::answer(&request, &served) {
             page::Reply::Now(answer) => responder.respond(answer),
             page::Reply::Later(ask) => {
                 let _ = ask_tell.send_event(Told::Ask(ask, responder));
+            }
             }
         })
         .with_ipc_handler(move |message| {

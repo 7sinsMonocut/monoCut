@@ -9,6 +9,7 @@ import { soundCodec } from './codec'
 import { mix, rate } from './audio'
 import { CUT, Renderer, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { Gif } from './gif'
+import type { Film } from './native'
 import { parts, stored } from './nest'
 import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
 import { soundsOf } from './listen'
@@ -144,13 +145,14 @@ export async function encode(
   data: Layers = layers,
   previewStart?: number,
   disk?: FileSystemWritableFileStream,
+  film?: Film,
 ) {
   const preview = previewStart !== undefined
   const format = preview && !['webm', 'mp4'].includes(plan.settings.format) ? 'webm' : plan.settings.format
   const sound = format === 'wav',
     gif = format === 'gif'
   exportNote = ''
-  if (!sound && !gif && (!window.isSecureContext || !('VideoEncoder' in window)))
+  if (!sound && !gif && !film && (!window.isSecureContext || !('VideoEncoder' in window)))
     throw Error('Export needs a browser or WebView with WebCodecs.')
   const fps = Math.min(preview ? 24 : gif ? 15 : 60, plan.settings.fps)
   const longest = Math.max(plan.width, plan.height)
@@ -169,7 +171,7 @@ export async function encode(
   const target = disk
     ? new StreamTarget(new WritableStream({ write: (chunk) => disk.write(chunk) }), { chunked: true, chunkSize: 2 * 1024 * 1024 })
     : new BufferTarget()
-  const output = gif
+  const output = gif || film
     ? undefined
     : new Output({
         format: sound ? new WavOutputFormat() : mp4 ? new Mp4OutputFormat(disk ? { fastStart: false } : {}) : new WebMOutputFormat(),
@@ -312,6 +314,15 @@ export async function encode(
       }
       await output.start()
     }
+    if (film) {
+      // The mixer runs once for the file, and again beside the pictures where they show the sound.
+      for await (const block of blocks ?? []) {
+        signal.throwIfAborted()
+        await film.sound(block)
+      }
+      blocks = sounds.length && showsSound(mixData) ? mix(sounds, lo, hi, signal, mixData.mixer) : undefined
+      await film.start(width, height, fps, bitrate)
+    }
     const writer = gif ? new Gif(width, height) : undefined
     decoder = new Decoder(pictures, fps, lo, hi)
     let sceneIndex = 0,
@@ -350,13 +361,18 @@ export async function encode(
       if (writer) {
         writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))
         if (frame % 4 === 0) await new Promise((r) => setTimeout(r))
-      } else await (crew ? crew.add(canvas, frame / fps, Math.min(1 / fps, (hi - ms) / 1000)) : video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000)))
+      } else if (film) await film.add(ctx.getImageData(0, 0, width, height))
+      else await (crew ? crew.add(canvas, frame / fps, Math.min(1 / fps, (hi - ms) / 1000)) : video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000)))
       if (frame % 5 === 0) report((ms - lo) / (hi - lo))
     }
     await crew?.finish()
     if (blocks && audio) for await (const rest of blocks) await audio.add(rest)
     signal.throwIfAborted()
     if (renderer.missing) exportNote = 'Pixel effects were skipped because WebGL2 is unavailable on this device.'
+    if (film) {
+      await film.done()
+      return new Blob([])
+    }
     if (writer) {
       const made = writer.finish()
       if (disk) await disk.write(made)

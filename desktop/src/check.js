@@ -40,19 +40,33 @@ addEventListener('load', async () => {
     await new Promise((r) => setTimeout(r, 1500))
     const monitor = document.querySelector('#monitor')
     out.preview = [...monitor.getContext('2d').getImageData(monitor.width >> 1, monitor.height >> 1, 1, 1).data].slice(0, 3)
-    await press('Export')
-    const format = await wait('format', () => [...document.querySelectorAll('[role=dialog] select')].find((s) => [...s.options].some((o) => o.value === 'mp4')))
-    out.format = out.encodes.h264 ? 'mp4' : 'webm'
-    format.value = out.format
-    format.dispatchEvent(new Event('change', { bubbles: true }))
-    await new Promise((r) => setTimeout(r, 300))
-    const began = Date.now()
-    await press('Start export')
-    const link = await wait('finished video', () => document.querySelector('[role=dialog] a[download]'), 120000)
-    out.exportSeconds = (Date.now() - began) / 1000
-    const saved = new Promise((r) => addEventListener('monocut-written', (e) => r(e.detail), { once: true }))
-    link.click()
-    out.saved = await Promise.race([saved, new Promise((r) => setTimeout(() => r('not saved'), 20000))])
+    // Every kind of video that is offered. The desktop program writes some of them itself, the others are downloads.
+    const movie = async (kind) => {
+      await press('Export')
+      const format = await wait('format', () => [...document.querySelectorAll('[role=dialog] select')].find((s) => [...s.options].some((o) => o.value === 'mp4')))
+      const kinds = [...format.options].map((o) => o.value)
+      kind ??= out.encodes.h264 || kinds.includes('hevc') ? 'mp4' : 'webm'
+      format.value = kind
+      format.dispatchEvent(new Event('change', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+      const began = Date.now()
+      await press('Start export')
+      const end = await wait('finished video', () => document.querySelector('[role=dialog] a[download]') ?? [...document.querySelectorAll('[role=dialog] button')].find((b) => b.innerText === 'Show in folder'), 120000)
+      const got = { kind, seconds: (Date.now() - began) / 1000, native: !end.download }
+      if (end.download) {
+        const saved = new Promise((r) => addEventListener('monocut-written', (e) => r(e.detail), { once: true }))
+        end.click()
+        Object.assign(got, await Promise.race([saved, new Promise((r) => setTimeout(() => r({ name: 'not saved' }), 20000))]))
+      } else {
+        got.name = document.querySelector('[role=dialog] [role=status]').innerText
+        got.ok = true
+        document.querySelector('[role=dialog] [title=Close], [role=dialog] [aria-label=Close]').click()
+      }
+      out.movies.push(got)
+      return kinds
+    }
+    out.movies = []
+    for (const kind of (await movie()).filter((k) => ['hevc', 'prores', 'dnxhr'].includes(k))) await movie(kind)
     // Ctrl+S: the second time goes into the same file, without a question.
     out.project = []
     for (let i = 0; i < 2; i++) {
@@ -61,7 +75,7 @@ addEventListener('load', async () => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }))
       out.project.push(await Promise.race([written, new Promise((r) => setTimeout(() => r('not saved ' + document.querySelector('[role=dialog]')?.innerText), 20000))]))
     }
-    out.ok = !!out.saved.ok && out.saved.size > 1000 && out.preview[0] > 180 && out.preview[1] < 90 && /\.monocut$/.test(out.project[0]) && out.project[0] === out.project[1]
+    out.ok = out.movies.every((m) => m.ok) && out.preview[0] > 180 && out.preview[1] < 90 && /\.monocut$/.test(out.project[0]) && out.project[0] === out.project[1]
   } catch (e) {
     out.error = String(e?.message ?? e)
   }

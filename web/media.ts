@@ -1,4 +1,4 @@
-import { forget as forgetPlace, reading, settled } from './desktop'
+import { forget as forgetPlace, reading, settled, showSaved } from './desktop'
 import { dress } from './characters'
 import { isModelFile } from './models'
 import { hides, light, maxEdge } from './device'
@@ -21,6 +21,7 @@ import {
   unregisterSource,
   unregisterSources,
 } from './project'
+import { canMake, Film, lacksEngine, native } from './native'
 import { draft, remember, sound, forget, shareable, share } from './save'
 import { browse, pageFiles } from './chapters'
 import { agent, local } from './local'
@@ -676,14 +677,29 @@ export const media = {
   economical: () => light,
   hides,
   maxEdge,
+  canMake,
+  lacksEngine,
+  showSaved,
   async render(json: string) {
     controller = new AbortController()
     try {
       const plan = JSON.parse(json)
       if (plan.pages) plan.mangaScenes = scenesFor(plan.pages, mangaViews)
       const { format, mbps } = plan.settings, seconds = Math.max(lengthOf(layers.tracks), plan.clips.reduce((n: number, c: { start: number; end: number; speed?: number }) => n + (c.end - c.start) / (c.speed || 1), 0)) / 1000
+      const large = (seconds * mbps) / 8 > 200, kind = await native(plan.settings, large)
+      if (kind) {
+        const film = await Film.choose(kind, plan.title)
+        if (!film) throw ''
+        try {
+          await undisturbed(() => encode(plan, files, controller!.signal, undefined, undefined, undefined, film))
+          return `saved:${film.folder}: ${film.name}`
+        } catch (e) {
+          await film.stop()
+          throw e
+        }
+      }
       // From about 200 MB on, the video is written to the disk while it is made.
-      const disk = ['mp4', 'webm'].includes(format) && (seconds * mbps) / 8 > 200 ? await draft(format, (seconds * (mbps + 0.2) * 1e6) / 8) : undefined
+      const disk = ['mp4', 'webm'].includes(format) && large ? await draft(format, (seconds * (mbps + 0.2) * 1e6) / 8) : undefined
       try {
         const made = await undisturbed(() => encode(plan, files, controller!.signal, undefined, undefined, disk?.stream))
         return remember(await sound(disk ? await disk.done() : made))

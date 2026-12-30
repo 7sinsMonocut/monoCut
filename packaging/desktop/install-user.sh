@@ -35,8 +35,8 @@ program=desktop/target/release/monocut
 if [ -x "$program" ] && ! ldd "$program" | grep -q "not found"; then
     install -m755 "$program" "$HOME/.local/bin/monocut.new"
     kind="the desktop program"
-    if ! ls /usr/lib/*/gstreamer-1.0/libgstvideoparsersbad.so /usr/lib*/gstreamer-1.0/libgstvideoparsersbad.so >/dev/null 2>&1; then
-        echo "MP4 export needs one more package: sudo apt install gstreamer1.0-plugins-bad"
+    if ! command -v ffmpeg >/dev/null && ! ls /usr/lib/*/gstreamer-1.0/libgstvideoparsersbad.so /usr/lib*/gstreamer-1.0/libgstvideoparsersbad.so >/dev/null 2>&1; then
+        echo "MP4 export needs one more package: sudo apt install ffmpeg"
     fi
 else
     cp "$HOME/.local/bin/monocut-browser" "$HOME/.local/bin/monocut.new"

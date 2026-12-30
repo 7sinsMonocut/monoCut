@@ -635,13 +635,18 @@ impl App {
         });
     }
 
+    /// What the exported file is called.
+    pub fn film_name(&self) -> String {
+        format!("{}.{}", self.title.trim(), self.settings.ending())
+    }
+
     pub fn plan(&self) -> serde_json::Value {
         let (width, height) = self.size();
         serde_json::json!({
             "urls": self.sources.iter().map(|s| &s.url).collect::<Vec<_>>(),
             "kinds": self.sources.iter().map(|s| &s.kind).collect::<Vec<_>>(),
             "clips": self.track.clips, "textCues": self.text_cues,
-            "width": width, "height": height, "settings": self.settings.effective(),
+            "width": width, "height": height, "title": self.film_name(), "settings": self.settings.effective(),
             "range": self.range_ms(),
         })
     }
@@ -2237,7 +2242,7 @@ impl App {
                     _ => (1920, 1080),
                 };
                 let (width, height) = self.settings.dimensions(base_width, base_height);
-                let plan = serde_json::json!({"urls":[],"clips":[],"textCues":self.text_cues,"pages":self.manga,"width":width,"height":height,"settings":self.settings.effective()});
+                let plan = serde_json::json!({"urls":[],"clips":[],"textCues":self.text_cues,"pages":self.manga,"width":width,"height":height,"title":self.film_name(),"settings":self.settings.effective()});
                 self.panel = Some(crate::app::Panel::Busy);
                 self.error.clear();
                 let link = ctx.link().clone();

@@ -548,6 +548,14 @@ function weights(step: number) {
   }
   return f
 }
+/**
+ * When a source begins, in seconds: with its first picture, as everywhere else. AAC has a run-up before that, which is
+ * not to be heard, and in some recordings the sound starts later than the picture.
+ */
+export async function originOf(track: InputAudioTrack) {
+  const picture = await track.input.getPrimaryVideoTrack()
+  return picture ? picture.getFirstTimestamp() : Math.max(0, await track.getFirstTimestamp())
+}
 /** Sequential stereo samples at 48 kHz from a source position, at a varispeed step. */
 export class Reader {
   private stream?: ReturnType<AudioBufferSink['buffers']>
@@ -604,7 +612,7 @@ export class Reader {
   }
   async read(L: Float32Array, R: Float32Array, signal?: AbortSignal) {
     if (!this.stream) {
-      this.origin = await this.track.getFirstTimestamp()
+      this.origin = await originOf(this.track)
       this.stream = new AudioBufferSink(this.track).buffers(this.origin + this.fromMs / 1000, this.origin + this.toMs / 1000 + 0.002)
       await this.pull(0, 0, signal)
     }
@@ -770,7 +778,8 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
   const order = [...desk.keys()].sort((a, b) => Number(isBus(a)) - Number(isBus(b))).filter((id) => id !== MASTER)
   if (desk.has(MASTER)) order.push(MASTER)
   // A channel that hears ahead gets its sounds that much earlier, so that everything still ends up on time.
-  const lead = (id: string): number => (desk.has(id) ? lateOf(mixer![id].look) + (id === MASTER ? 0 : lead(into(outOf(mixer, id)))) : 0)
+  // The limiter at the end hears ahead as well.
+  const lead = (id: string): number => (desk.has(id) ? lateOf(mixer![id].look) : 0) + (id === MASTER ? limiter.n : lead(into(outOf(mixer, id))))
   const leads = new Map(sounds.map((s) => [s, lead(into(s.channel ?? MASTER))]))
   const on = (s: Sound) => Math.round(s.start * 48) - leads.get(s)!,
     off = (s: Sound) => Math.round(s.end * 48) - leads.get(s)!
@@ -851,8 +860,8 @@ export async function* mix(sounds: Sound[], begin: number, end: number, signal: 
         c.L.fill(0)
         c.R.fill(0)
       }
-      if (early) continue
       limiter.process(outL, outR)
+      if (early) continue
       yield block
     }
   } finally {

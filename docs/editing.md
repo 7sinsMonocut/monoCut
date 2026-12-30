@@ -465,6 +465,13 @@ The graphics card draws every picture. Where the browser cannot also encode on i
 
 Keep the app visible during export. Use **Cancel export** to stop. The result is available until the download dialog closes. On iOS choose **Share or save** when available, then select Files or another destination.
 
+The desktop program uses `ffmpeg` when it is on the computer. The Linux package brings it along; on Windows and macOS install it from [ffmpeg.org](https://ffmpeg.org/download.html). Then **Format** also offers:
+
+- **H.265**, the same quality in a smaller MP4. The graphics card codes it where it can.
+- **ProRes 422 HQ** and **DNxHR HQ** as MOV, for further work in another editor. These files are large.
+
+You choose the place first, and the video is written straight into that file. MP4 files above about 200 MB are made this way too. Pictures have 8 bits for each color, also inside the 10 bits of ProRes. Set `MONOCUT_FFMPEG` to use another `ffmpeg`, or to `none`.
+
 GIF, WAV and PNG stills are also available. **Check the finished file** measures loudness and looks for silence, black or frozen pictures and sound that ends early.
 
 ## If something fails

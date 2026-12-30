@@ -112,6 +112,15 @@ extern "C" {
     /// The longest side of an export that is worth offering here.
     #[wasm_bindgen(js_namespace = media, js_name = maxEdge)]
     pub fn max_edge() -> u32;
+    /// Kinds of video that only the desktop program can make: hevc, prores, dnxhr.
+    #[wasm_bindgen(js_namespace = media, js_name = canMake)]
+    pub fn can_make(kind: &str) -> bool;
+    /// The desktop program runs on a computer without ffmpeg.
+    #[wasm_bindgen(js_namespace = media, js_name = lacksEngine)]
+    pub fn lacks_engine() -> bool;
+    /// Show the file that was saved last in the file manager.
+    #[wasm_bindgen(js_namespace = media, js_name = showSaved)]
+    pub fn show_saved();
     #[wasm_bindgen(js_namespace = media)]
     pub fn apple() -> bool;
     #[wasm_bindgen(js_namespace = media)]

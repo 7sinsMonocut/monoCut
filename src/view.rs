@@ -362,7 +362,7 @@ impl App {
         let low_power = html! {<label>{"Low power"}<input type="checkbox" checked={s.eco} onchange={link.callback(move |_|Msg::Config(eco.clone()))}/></label>};
         let filename = if panel==Panel::Download && self.project_download {format!("{}.monocut",self.title.trim())}
             else if panel==Panel::Download && self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)}
-            else {format!("{}.{}", self.title.trim(), s.format)};
+            else {self.film_name()};
         let pending_new=self.pending_new_title.is_some();
         let title = match panel {
             Panel::Export => "Export video",
@@ -587,6 +587,9 @@ impl App {
                 <p class="export-left"></p>
                 <p>{"Keep this tab open until your video is ready."}</p>
                 <button class="subtle" onclick={link.callback(|_|Msg::Cancel)}>{"Cancel export"}</button>
+            } else if let Some(place)=self.download.strip_prefix("saved:").filter(|_|panel==Panel::Download) {
+                <p role="status">{format!("Saved in {place}")}</p>
+                <button class="primary" onclick={Callback::from(|_|crate::browser::show_saved())}>{"Show in folder"}</button>
             } else if panel==Panel::Download {
                 <p>{&filename}</p>
                 if !self.project_download && !self.subtitle_download && !crate::browser::export_note().is_empty() {<p role="status">{crate::browser::export_note()}</p>}
@@ -596,16 +599,21 @@ impl App {
                 }
                 <a class="primary" href={self.download.clone()} download={if self.project_download {format!("{}.monocut",self.title.trim())} else if self.subtitle_download {format!("{}.{}",self.title.trim(),self.subtitle_format)} else {filename.clone()}}>{icon("download")}{if self.project_download {"Download project"} else if self.subtitle_download {"Download subtitles"} else {"Download video"}}</a>
             } else {
-                {select("Format",vec![("mp4","MP4 video"),("webm","WebM video"),("gif","Animated GIF"),("wav","WAV sound only")],s.format.clone(),|s,v|s.format=v)}
+                {select("Format",[("mp4","MP4 video"),("hevc","MP4 video, H.265 (smaller file)"),("prores","MOV, ProRes 422 HQ (for other editors)"),("dnxhr","MOV, DNxHR HQ (for other editors)"),("webm","WebM video"),("gif","Animated GIF"),("wav","WAV sound only")].into_iter().filter(|(v,_)|!matches!(*v,"hevc"|"prores"|"dnxhr") || crate::browser::can_make(v)).collect(),if s.kind().is_empty(){s.format.clone()}else{s.movie.clone()},|s,v|{
+                    let special=matches!(v.as_str(),"hevc"|"prores"|"dnxhr");
+                    s.format=if special{"mp4".into()}else{v.clone()};
+                    s.movie=if special{v}else{String::new()};
+                })}
                 {select("Frame shape",FRAME_NAMES.iter().copied().chain(crate::settings::own_frame(&s.frame).map(|_|("own","Its own size"))).collect(),if crate::settings::own_frame(&s.frame).is_some(){"own".into()}else{s.frame.clone()},|s,v|if v!="own"{s.frame=v})}
                 {low_power}
                 if s.eco {<p>{"Low power limits export to 854 px, 24 fps and 1 Mbps."}</p>} else {
                 {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")].into_iter().filter(|(v,_)|v.parse::<u32>().is_ok_and(|v|v<=crate::browser::max_edge().max(s.edge))).collect(),s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
                 {select("Frame rate",vec![("24","24 fps"),("25","25 fps"),("30","30 fps"),("48","48 fps (smooth film)"),("60","60 fps")],s.fps.to_string(),|s,v|s.fps=v.parse().unwrap_or(30))}
-                {select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps"),("50","50 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}
+                if s.ending()!="mov" {{select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps"),("50","50 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}}
                 }
                 <p>{format!("{}  ·  {} × {}  ·  {}",filename,w,h,time(self.range_ms().map_or(self.duration(),|(a,b)|b-a)))}</p>
                 if self.range_ms().is_some() {<p>{"Only the marked range will be exported. Clear the In and Out marks to export everything."}</p>}
+                if crate::browser::lacks_engine() {<p>{"With "}<a href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">{"ffmpeg"}</a>{" on this computer, monoCut also makes H.265, ProRes and DNxHR. Start monoCut again after installing it."}</p>}
                 if !self.error.is_empty() {<p role="alert">{&self.error}</p>}
                 <button class="primary" onclick={link.callback(|_|Msg::Export)}>{"Start export"}</button>
             }

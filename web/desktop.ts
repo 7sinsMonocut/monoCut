@@ -8,6 +8,7 @@ interface Shell { version: string; system: string }
 const shell = (window as unknown as { MonoCutDesktop?: Shell }).MonoCutDesktop
 const tell = (text: string) => (window as unknown as { ipc: { postMessage(text: string): void } }).ipc.postMessage(text)
 const PART = 16 << 20
+export const showSaved = () => tell('show:')
 /** With Local Tools the page comes from another address, and saves like in a browser. */
 const own = !!shell && /^(monocut\.)?localhost$/.test(location.hostname)
 export const desktop = own
