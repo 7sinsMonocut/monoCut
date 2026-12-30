@@ -23,10 +23,14 @@ const has = (list, ...names) => names.filter((n) => list.some((x) => x.includes(
 
 await Promise.all([
   // A computer without Local Tools: only the tools that need a model are gone, and can be brought back.
-  on({ navigator: { deviceMemory: 8, hardwareConcurrency: 8 } }, {}, async ({ page, tabs, tab, items, tools }) => {
+  on({ navigator: { deviceMemory: 8, hardwareConcurrency: 8 } }, {}, async ({ t, page, tabs, tab, items, tools }) => {
     assert.equal((await tabs()).length, 12)
     assert.deepEqual(has(await tools(), 'Remove the background', 'Make a picture', 'Lip sync', 'Manga recap', 'Voice-over'), ['Lip sync', 'Manga recap', 'Voice-over'])
     assert.deepEqual(has(await items('Create'), 'local model', 'music video', 'Fill an area'), ['music video'])
+    await t.add(t.video('film', '0x2040c0'), 1)
+    await page.locator('.clip').first().click()
+    await page.getByRole('button', { name: 'Smooth slow motion…' }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /^(Remove the background|Another world|Fill an area)…$/ }).count(), 0, 'not in the clip panel')
     await page.keyboard.press('Control+k')
     await page.locator('.palette input').fill('background with a local')
     assert.equal(await page.locator('.palette button', { hasText: 'Remove the background' }).count(), 0, 'not in the search')
@@ -51,7 +55,11 @@ await Promise.all([
     assert.equal(await page.getByRole('button', { name: /VRM|streaming|Live/ }).count(), 0)
     await tab('Audio')
     assert.equal(await page.getByRole('button', { name: 'Record a voice-over' }).count(), 0)
-    await t.add(t.image('p', '0xc02020', '1920x1080'), 1)
+    await t.add(t.video('film', '0x2040c0'), 1)
+    await page.locator('.clip').first().click()
+    await page.getByRole('button', { name: 'Freeze frame' }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Smooth slow motion…' }).count(), 0, 'not in the clip panel')
+    await t.add(t.image('p', '0xc02020', '1920x1080'), 2)
     await page.locator('.export').click()
     assert.ok(await page.getByLabel('Low power').isChecked())
     await page.getByLabel('Low power').uncheck()

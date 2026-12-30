@@ -3,6 +3,7 @@ import { avatarPanel } from './characters'
 import { emit } from './bus'
 import { isLead, isThrough } from './flow'
 import { el, hot } from './controls'
+import { hides } from './device'
 import { hasPoses } from './face'
 import { family, offered } from './fonts'
 import { luts } from './fx'
@@ -143,15 +144,17 @@ function box(label: string, aria: string, get: () => number, set: (v: number) =>
   })
   return line
 }
+/** A button for a tool, or nothing where the tool cannot work on this device. */
+export const tool = (id: string, label: string, title = '') => !hides(id) && press(label, () => emit('cmd', id), title)
 export function press(label: string, click: () => unknown, title = '') {
   const b = el('button', label, 'subtle')
   b.onclick = click
   if (title) b.title = title
   return b
 }
-export const line = (...nodes: HTMLElement[]) => {
+export const line = (...nodes: (HTMLElement | false)[]) => {
   const l = el('div', '', 'line')
-  l.append(...nodes)
+  l.append(...nodes.filter((n) => n !== false))
   return l
 }
 export type SectionPart = HTMLElement | false | undefined
@@ -391,7 +394,7 @@ function behind(name: string) {
 const beat = () => {
   const l = line(press('Move with the music…', () => emit('cmd', 'react'), 'Turns the bass of the song into keyframes for size, position and colors'))
   if (target() instanceof LayerTarget) l.append(press('Fly through the cut', () => emit('cmd', 'through'), 'It flies into the lens at the next cut and comes out of it in the next shot'), press('Add a trail', () => emit('cmd', 'trail'), 'Faint copies follow it'))
-  if (!(target() instanceof ClipTarget)) l.append(press('Follow the video…', () => emit('cmd', 'follow'), 'Click something in the video and this item moves with it'))
+  if (!(target() instanceof ClipTarget) && !hides('follow')) l.append(press('Follow the video…', () => emit('cmd', 'follow'), 'Click something in the video and this item moves with it'))
   l.classList.add('beat')
   return l
 }
@@ -424,12 +427,13 @@ function color(master = false) {
   section(master ? 'Finish' : 'Effects', [...group('effects'), 'splitWay'], ...group('effects').flatMap((n) => (n === 'splitY' ? [prop(n), style('Split colors', 'splitWay', [['', 'Red and blue apart'], ['glasses', 'Red against cyan, like 3D glasses']])] : [prop(n)])))
 }
 function cutout(kind: Target) {
-  if (kind instanceof ClipTarget || (kind instanceof LayerTarget && !kind.layer.gen))
+  // Without the tools a clip has nothing to set here before it was cut out.
+  if (kind instanceof ClipTarget ? !hides('cutout') || !!kind.text('cut') : kind instanceof LayerTarget && !kind.layer.gen)
     section(
       'Background', [...group('cut'), 'cut', 'cutInvert'],
-      press('Remove the background…', () => emit('cmd', 'cutout'), 'Finds the character or subject with a model on your computer'),
-      kind instanceof ClipTarget && press('Another world…', () => emit('cmd', 'world'), 'The character stands in a new place, in the same light'),
-      press('Fill an area…', () => emit('cmd', 'fill'), 'Remove something, put something there or fill the empty edges'),
+      tool('cutout', 'Remove the background…', 'Finds the character or subject with a model on your computer'),
+      kind instanceof ClipTarget && tool('world', 'Another world…', 'The character stands in a new place, in the same light'),
+      tool('fill', 'Fill an area…', 'Remove something, put something there or fill the empty edges'),
       !!kind.text('cut') && prop('cutEdge'), !!kind.text('cut') && prop('cutSoft'),
       kind instanceof LayerTarget && prop('wrap'), kind instanceof LayerTarget && prop('wrapSize'),
       !!kind.text('cut') && line(flag('Keep the background instead', 'cutInvert'), press('Bring the background back', () => target().change((look) => {
@@ -517,7 +521,7 @@ function clipPanel(t: ClipTarget) {
       box('Length', 'Length seconds', () => clip().dur / 1000, (v) => trim(clip().from, sourceAt(clip(), v * 1000))),
     ),
     speed(() => clip().speed, (v) => emit('clip', { id: clip().id, speed: v, tag: clip().id + 'speed' })),
-    t.clip.kind === 'video' && line(press('Smooth slow motion…', () => emit('cmd', 'slow-motion'), 'Slower without stutter: the missing frames are made for you'), press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
+    t.clip.kind === 'video' && line(tool('slow-motion', 'Smooth slow motion…', 'Slower without stutter: the missing frames are made for you'), press('Reverse', () => emit('cmd', 'reverse')), press('Freeze frame', () => emit('cmd', 'freeze')), press('Detach sound', () => emit('cmd', 'detach'))),
   )
   root!.append(easing())
   root!.append(beat())
@@ -583,7 +587,7 @@ function layerPanel(t: LayerTarget) {
       still ? el('span') : box('In', 'In seconds', () => layer().from / 1000, (v) => patch({ from: Math.max(0, Math.min(layer().to - 100, Math.round(v * 1000))) })),
     ),
     !still && speed(() => layer().speed ?? 1, (v) => patch({ speed: Math.round(v * 1000) / 1000 }, 'speed')),
-    !still && line(...(audio ? [] : [press('Smooth slow motion…', () => emit('cmd', 'slow-motion'), 'Slower without stutter: the missing frames are made for you')]), press('Reverse', () => emit('cmd', 'reverse'))),
+    !still && line(...(audio ? [] : [tool('slow-motion', 'Smooth slow motion…', 'Slower without stutter: the missing frames are made for you')]), press('Reverse', () => emit('cmd', 'reverse'))),
     line(tick('Mute', () => !!layer().muted, (v) => patch({ muted: v })), tick('Hide', () => !!layer().hidden, (v) => patch({ hidden: v })), tick('Lock', () => layer().locked, (v) => patch({ locked: v }))),
     t.layer.sync && press('Unlink from its clip', () => patch({ link: undefined, sync: undefined })),
   )

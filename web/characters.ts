@@ -5,7 +5,7 @@ import { button, el, picker } from './controls'
 import { camera, hides } from './device'
 import { CAST, DOLL, drawDoll, PARTS, SHEET, TINTS } from './doll'
 import { liveCard } from './gallery'
-import { colored, flag, group, line, pickOne, press, prop, section, style } from './inspector'
+import { colored, flag, group, line, pickOne, press, prop, section, style, tool } from './inspector'
 import { addFile, layerEnd, layers, type Layer } from './layers'
 import { clampProp, PROPS, putKey, value, type Look } from './look'
 import { monitorTime, sequence } from './monitor'
@@ -258,7 +258,7 @@ export function avatarPanel(t: LayerTarget) {
     'Avatar', [],
     ...(a ? [el('small', [a.name, a.by && 'by ' + a.by].filter(Boolean).join(' '))] : []),
     frame,
-    line(press('Control live…', () => emit('cmd', 'perform'), 'Steer it while the timeline runs'), press('Act out…', () => emit('cmd', 'act'), 'Moods and gestures that fit the captions'), press('With a voice…', () => emit('cmd', 'lips'), 'The mouth follows a voice on the timeline')),
+    line(tool('perform', 'Control live…', 'Steer it while the timeline runs'), press('Act out…', () => emit('cmd', 'act'), 'Moods and gestures that fit the captions'), press('With a voice…', () => emit('cmd', 'lips'), 'The mouth follows a voice on the timeline')),
     ...(a ? [press('Save the character as a file', () => save(layers.library.get(t.layer.assetId)!.file, a.name + '.vrm'), 'A VRM file, for other projects and programs')] : []),
     line(flag('Blink and look around by itself', 'lively')), prop('breath', 'Breathing'), prop('hop', 'Talking hops'),
     pickOne('Gesture here', [['', 'Choose…'], ...Object.entries(GESTURES).map(([id, g]): [string, string] => [id, g.name])], () => '', (id) => id && doGesture(id)),
