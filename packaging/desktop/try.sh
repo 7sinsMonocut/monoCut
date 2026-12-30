@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Installs the finished package on this machine as a person would, lets the program make a video, and removes it again.
+# Meant for the throwaway machines of GitHub Actions.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+result="$PWD/dist/check.json"
+rm -f "$result"
+case "$(uname -s)" in
+Linux)
+    sudo apt-get install -y ./dist/monoCut.deb
+    timeout 200 xvfb-run -a -s "-screen 0 1440x900x24" monocut --check "$result"
+    ;;
+Darwin)
+    hdiutil attach -quiet -mountpoint /tmp/monocut-disk dist/monoCut.dmg
+    cp -R /tmp/monocut-disk/monoCut.app /Applications/
+    hdiutil detach -quiet /tmp/monocut-disk
+    codesign --verify --strict /Applications/monoCut.app
+    /Applications/monoCut.app/Contents/MacOS/monoCut --check "$result" &
+    ;;
+*)
+    # The double slash keeps Git Bash from turning the switch into a path.
+    dist/monoCut-Setup.exe //S
+    app="$LOCALAPPDATA/Programs/monoCut"
+    ls -la "$app"
+    "$app/monoCut.exe" --check "$(cygpath -w "$result")" &
+    ;;
+esac
+for _ in $(seq 180); do [ -s "$result" ] && break; sleep 1; done
+[ -s "$result" ] || { echo "The program did not answer."; exit 1; }
+sleep 1
+cat "$result"
+python=$(command -v python3 || command -v python)
+"$python" - "$result" <<'P'
+import json, os, shutil, sys
+got = json.load(open(sys.argv[1], encoding="utf8"))
+if not got["result"].get("ok"):
+    sys.exit("The check failed.")
+shutil.copy(got["file"], os.path.join("dist", "check-video" + os.path.splitext(got["file"])[1]))
+P
+if [ -n "${app:-}" ]; then
+    sleep 2
+    "$app/Uninstall.exe" //S
+    sleep 5
+    [ ! -e "$app/monoCut.exe" ] || { echo "Something was left behind."; exit 1; }
+fi

@@ -1,3 +1,4 @@
+import { forget as forgetPlace, reading, settled } from './desktop'
 import { dress } from './characters'
 import { isModelFile } from './models'
 import { hides, light, maxEdge } from './device'
@@ -85,6 +86,7 @@ function finishOpen(accept: boolean) {
   if (!pending) return
   const stage = pending
   pending = undefined
+  settled(accept)
   // Finish storing the previous project before its files are released.
   if (accept) void flush()
   if (!accept) {
@@ -655,6 +657,7 @@ export const media = {
   },
   async openProject(file: File) {
     try {
+      reading(file)
       const other = isForeign(file.name) ? await openForeign(file) : undefined
       if (!other && isForeign(file.name)) throw ''
       const { project, assets } = other ?? (await readProject(file))
@@ -698,6 +701,7 @@ export const media = {
     controller?.abort()
   },
   clear() {
+    forgetPlace()
     void flush()
     stopPeaks()
     resetMonitor()

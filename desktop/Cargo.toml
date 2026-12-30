@@ -1,0 +1,31 @@
+# monoCut as an ordinary program: a window of its own around the editor in dist/monoCut.html.
+# It is a project apart from the editor, which is compiled to WebAssembly.
+[package]
+name = "monocut-desktop"
+version = "0.9.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "monocut"
+path = "src/main.rs"
+
+[dependencies]
+wry = { version = "0.58", features = ["linux-body"] }
+tao = "0.38"
+rfd = "0.18"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "0.22"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

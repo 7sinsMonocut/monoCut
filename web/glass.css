@@ -1,0 +1,316 @@
+/* The "Liquid glass" look. Everything here only applies while <html> carries data-look (web/glass.ts sets it).
+   :where() keeps every rule as weak as the one it replaces, so the usual look stays the base. */
+:root[data-look] {
+  --bg: transparent;
+  --panel: rgba(22, 24, 36, 0.5);
+  --surface: rgba(255, 255, 255, 0.055);
+  --raised: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.2);
+  --field: rgba(4, 6, 14, 0.36);
+  --pop: rgba(30, 33, 48, 0.56);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --muted: #b3b7c6;
+  --soft: #dadde8;
+  --white: #ffffff;
+  --accent: #0a74ea;
+  --accent-hover: #2a8dff;
+  --accent-soft: rgba(80, 160, 255, 0.28);
+  --hot: #74bdff;
+  --focus: #9bd0ff;
+  --play: #5fb1ff;
+  /* Own values of this look. */
+  --solid: #1b1e2b;
+  --round: 20px;
+  --rim: inset 1px 1px 0 rgba(255, 255, 255, 0.26), inset -1px -1px 0 rgba(255, 255, 255, 0.1);
+  --rim-bright: inset 1.2px 1.2px 0.6px rgba(255, 255, 255, 0.5), inset -1.2px -1.2px 0.6px rgba(255, 255, 255, 0.24), inset 0 0 14px rgba(255, 255, 255, 0.07);
+  --lift: 0 10px 34px rgba(0, 0, 0, 0.32);
+  --frost: blur(22px) saturate(1.7);
+  --spring: linear(0, 0.32 9%, 0.77 20%, 1.02 31%, 1.07 38%, 1.05 48%, 1 66%, 0.995 82%, 1);
+  --paper:
+    radial-gradient(60vmax 46vmax at 12% -6%, #2f5488 0, transparent 70%),
+    radial-gradient(54vmax 44vmax at 96% 8%, #6b4a45 0, transparent 70%),
+    radial-gradient(62vmax 48vmax at 82% 108%, #1d5a60 0, transparent 70%),
+    radial-gradient(50vmax 40vmax at 8% 104%, #2b3f63 0, transparent 70%),
+    #10151f;
+  background: #10151f;
+}
+/* More tint behind the words, as the iPhone offers it. Weak devices always get this one, without blur. */
+:root[data-look=tinted] { --panel: rgba(18, 20, 30, 0.78); --pop: rgba(26, 28, 40, 0.86); --surface: rgba(255, 255, 255, 0.05) }
+:root[data-look][data-glass=plain] { --panel: rgba(18, 20, 30, 0.86); --pop: #232636; --frost: none; --lift: none }
+/* Colors are judged on a gray surround, and a gray interface has a gray wallpaper. */
+:root[data-look]:has(main:is([data-space=color], [data-colors=mono])) {
+  --solid: #212121; --muted: #b9b9b9; --soft: #dcdcdc; --panel: rgba(28, 28, 28, 0.6); --pop: rgba(44, 44, 44, 0.6);
+  --paper: radial-gradient(60vmax 46vmax at 12% -6%, #4b4b4b 0, transparent 70%), radial-gradient(62vmax 48vmax at 82% 108%, #3d3d3d 0, transparent 70%), #1c1c1c;
+}
+:root[data-look]:has(main[data-colors=mono]) {
+  --accent: #e7e7e7; --accent-hover: #ffffff; --accent-soft: rgba(255, 255, 255, 0.16); --hot: #ffffff; --focus: #ffffff; --play: #ffffff;
+}
+@media (prefers-contrast:more), (prefers-reduced-transparency:reduce) {
+  :root[data-look] { --panel: rgba(16, 18, 26, 0.94); --pop: #20222e; --frost: none; --line-strong: rgba(255, 255, 255, 0.45) }
+}
+
+:where(:root[data-look]) {
+  /* The wallpaper stands still, so it needs no blur of its own and costs nothing while editing. */
+  & body::before { content:""; position:fixed; inset:0; z-index:-1; background:var(--paper) }
+
+  & button, & a { border-radius:11px; transition:background-color .16s ease, border-color .16s ease, color .16s ease }
+  & input, & select, & textarea { border-radius:11px }
+  & input, & textarea { border-color:var(--line-strong) }
+  & .primary { border-radius:999px; box-shadow:var(--rim-bright), 0 4px 16px rgba(10, 116, 234, .35) }
+  & .icon { border-radius:50% }
+
+  /* Header */
+  & .editor-header { min-height:48px; padding:6px 10px; background:transparent }
+  & .editor-header .brand { padding:0 8px }
+  & .menu-bar, & .editor-header .header-group { padding:2px; border-radius:999px; background:var(--surface); box-shadow:var(--rim) }
+  & .menu-place > button { min-height:30px; padding:0 12px; border-radius:999px }
+  & .editor-header .icon { min-height:30px }
+  & .editor-header .divider { display:none }
+  & .editor-header .export { min-height:34px; padding:0 18px }
+  & .spaces { position:relative; gap:0; padding:3px; border-radius:999px; background:var(--field); box-shadow:inset 0 1px 3px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .12) }
+  & .spaces button { min-height:30px; padding:0 14px; border:0; border-radius:999px; position:relative; z-index:1 }
+  & .spaces button[aria-pressed=true] { background:rgba(255, 255, 255, .2); box-shadow:var(--rim-bright), 0 3px 10px rgba(0, 0, 0, .3) }
+  /* Panels */
+  & .work { padding:0 8px }
+  & .editor > .splitter.across { height:8px }
+  & :is(.shelf, .controls-panel, .monitor) { margin-inline:2px }
+  & :is(.shelf, .controls-panel, .monitor, .timeline, .grade, .mixer) { border-radius:var(--round); box-shadow:var(--rim), var(--lift) }
+  & :is(.timeline, .grade) { margin-inline:10px }
+  & .timeline { margin-bottom:10px }
+  & .grade { margin-top:8px }
+  & .mixer { margin:0 10px 10px 0 }
+  & .has-big :is(.shelf, .controls-panel, .monitor).big { margin-bottom:10px }
+  & .monitor { background:rgba(9, 10, 15, .62) }
+  & .panel-title { min-height:36px; padding:0 16px }
+  & .panel-title h2 { border-bottom:0; font-size:13px }
+  & .inspector-title { background:rgba(22, 24, 36, .3); backdrop-filter:var(--frost); min-height:40px; padding:0 16px }
+  & .inspector details { padding-inline:16px }
+  & .inspector summary { min-height:40px }
+  & .graph { background:var(--solid); border-radius:0 0 var(--round) var(--round); overflow:hidden }
+  & .shelf { grid-template-columns:72px minmax(0,1fr) }
+  & .shelf.stills { grid-template-columns:minmax(0,1fr) }
+  & .shelf-tabs { gap:4px; padding:8px 6px }
+  & .shelf-tabs button { border-radius:16px }
+  & .shelf-tabs button[aria-pressed=true] { background:rgba(255, 255, 255, .15); box-shadow:var(--rim) }
+  & .shelf-tabs button[aria-pressed=true]:before { display:none }
+  & .shelf-tabs { position:relative }
+  & .shelf-tabs button { z-index:1 }
+  & .shelf-body { padding:12px }
+  & :is(.sound-row, .tool-row, .ext, .machine, .elsewhere, .fx, .take, .need, .came, .issues, .nest-list, .reasons li, .home-empty) { border-radius:14px }
+  & .shelf-body > .tool-row { border-radius:14px; box-shadow:inset 1px 1px 0 rgba(255, 255, 255, .1) }
+  & :is(.card canvas, .source-pic, .grade-stills img, .craft-view canvas, .made img) { border-radius:11px }
+  & .card, & .source { border-radius:15px }
+  & .drop, & .empty-stage { border-radius:16px }
+  & .upload, & .empty-stage-icon { border-radius:14px; box-shadow:var(--rim) }
+  & .find, & .shelf-body > input[type=search], & .settings-bar input { border-radius:999px; padding-inline:14px; border-color:transparent; box-shadow:inset 0 1px 3px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .12) }
+  & .pose { border-radius:12px }
+
+  @supports (anchor-name:--chosen) {
+    /* One drop of glass runs to the chosen tab. The side that leads is faster, so the drop stretches on its way. */
+    & :is(.spaces, .shelf-tabs) button[aria-pressed=true] { anchor-name:--chosen; background:transparent; box-shadow:none }
+    & :is(.spaces, .shelf-tabs) { anchor-scope:--chosen }
+    & :is(.spaces, .shelf-tabs):has([aria-pressed=true])::before {
+      content:""; position:absolute; position-anchor:--chosen; inset:anchor(top) anchor(right) anchor(bottom) anchor(left); border-radius:999px;
+      background:rgba(255, 255, 255, .18); box-shadow:var(--rim-bright), 0 3px 10px rgba(0, 0, 0, .3); pointer-events:none
+    }
+    & .shelf-tabs::before { border-radius:16px !important }
+  }
+
+  /* Preview */
+  & .transport { padding:5px 14px 9px }
+  & .transport .controls { padding:3px 5px; border-radius:999px; background:var(--raised); box-shadow:var(--rim-bright), 0 6px 20px rgba(0, 0, 0, .25) }
+  & .play { width:38px; height:38px; background:rgba(255, 255, 255, .16); box-shadow:var(--rim-bright) }
+  & .play:hover:enabled { background:rgba(255, 255, 255, .28) }
+  & .space-bar button, & .space-bar small { border-radius:999px; background:rgba(20, 22, 32, .72) }
+  & .space-bar button[aria-pressed=true] { background:var(--accent) }
+  & .before > .seg { border-radius:999px; background:rgba(20, 22, 32, .55); backdrop-filter:var(--frost); box-shadow:var(--rim-bright) }
+  & .before > .seg button { border-radius:999px }
+
+  /* Timeline */
+  & .tools { min-height:44px; padding:4px 12px }
+  & .tools button { border-radius:999px; padding:0 11px }
+  & .tools button.icon { padding:0 }
+  & .graph { top:45px }
+  & .tool-strip { flex-basis:42px; gap:2px; padding:5px 0 }
+  & .tool-strip .icon { width:32px; min-height:30px; border-radius:11px }
+  & .clip, & .mt-bar { border-radius:9px }
+  & .clip:enabled, & .mt-bar:enabled { box-shadow:inset 0 1px 0 rgba(255, 255, 255, .4) }
+  & :is(.clip, .mt-bar)[aria-pressed=true] { box-shadow:0 0 0 1px #fff, inset 0 1px 0 rgba(255, 255, 255, .5) }
+  & .trk-btn { border-radius:8px }
+
+  /* Pressed buttons in rows become capsules. */
+  & :is(.seg, .chips, .grade-tabs, .live-keys, .steps, .graph-head, .studio nav) button { border-radius:999px }
+  & .pills { border-radius:999px; box-shadow:inset 0 1px 3px rgba(0, 0, 0, .35) }
+  & .pills button { border-radius:999px }
+  & :is(.pills, .seg, .steps, .tool-strip, .studio nav) [aria-pressed=true] { box-shadow:var(--rim-bright) }
+
+  /* What floats bends and blurs what is under it. --lens is the drop of web/glass.ts, where the browser can draw it. */
+  & :is(.menu, .toast, .recording, .palette, .sheet, .studio, [role=dialog], .scopes) {
+    border-color:transparent; border-radius:26px; background:var(--pop);
+    backdrop-filter:var(--lens, var(--frost)); box-shadow:var(--rim-bright), 0 18px 60px rgba(0, 0, 0, .45)
+  }
+  & .menu { padding:8px; border-radius:22px }
+  & .menu button { min-height:34px; border-radius:14px }
+  & .toast, & .recording { border-radius:999px; padding:11px 20px }
+  & .recording.live { border-radius:26px }
+  & .overlay { background:rgba(6, 8, 18, .35) }
+  & :is(.palette, .sheet)::backdrop { background:rgba(6, 8, 18, .35) }
+  & .studio::backdrop { backdrop-filter:none }
+  & .sheet header { padding:14px 20px; background:transparent; border-bottom:0; backdrop-filter:blur(18px) }
+  & .steps { background:transparent; backdrop-filter:blur(18px) }
+  & .sheet header .icon { background:var(--raised); box-shadow:var(--rim) }
+  & .palette button { border-radius:14px }
+  & .setting { border-radius:14px; border-left:0 }
+  & .setting.own { box-shadow:inset 3px 0 0 -1px var(--accent) }
+  & :is(.studio-toolbar, .studio-section, .studio-section .studio-row > label) { border-radius:16px }
+
+  /* Home */
+  & .home-header { background:transparent; border-bottom:0; min-height:64px }
+  & .home-card { border-radius:28px; padding:26px; background:rgba(255, 255, 255, .08); border:0; box-shadow:var(--rim-bright), var(--lift) }
+  & .home-card:hover { background:rgba(255, 255, 255, .11) }
+  & .home-card-icon { border:0; border-radius:13px; box-shadow:var(--rim) }
+  & .home-label input { height:42px; border-radius:14px; padding-inline:14px }
+  & .home-button { height:42px; border-radius:999px }
+  & .recent-project { border:0; border-radius:18px; background:rgba(255, 255, 255, .07); box-shadow:var(--rim) }
+  & .recent-open img { border-radius:12px }
+
+  /* Round ticks in lists, switches in windows. */
+  & input[type=checkbox] { border-radius:50%; border-width:1.5px; border-color:rgba(255, 255, 255, .5) }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox] {
+    width:46px !important; height:27px !important; border:0; border-radius:999px; place-items:center start; padding:0 3px;
+    background:rgba(255, 255, 255, .2); box-shadow:inset 0 1px 4px rgba(0, 0, 0, .3), inset 0 -1px 0 rgba(255, 255, 255, .16)
+  }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]::before {
+    content:""; width:25px; height:21px; margin:0; border:0; border-radius:999px; background:#fff; box-shadow:0 2px 6px rgba(0, 0, 0, .35); transform:none
+  }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]:checked { background:#2fbf5b }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]:checked::before { translate:15px 0 }
+
+  /* Sliders: a white drop that turns into glass while it is held. */
+  & :is(.prop, .slide) input[type=range]::-webkit-slider-thumb { width:22px; height:15px; border:0; border-radius:999px; background:#fff; box-shadow:0 1px 5px rgba(0, 0, 0, .45) }
+  & :is(.prop, .slide) input[type=range]:active::-webkit-slider-thumb { scale:1.35; background:rgba(255, 255, 255, .35); box-shadow:var(--rim-bright), 0 2px 9px rgba(0, 0, 0, .45) }
+  & :is(.prop, .slide) input[type=range]::-moz-range-thumb { width:22px; height:15px; border:0; border-radius:999px; background:#fff; box-shadow:0 1px 5px rgba(0, 0, 0, .45) }
+}
+:where(:root[data-look]) select { background-color:var(--raised) }
+
+@media (max-width:1500px) {
+  :where(:root[data-look]) { & .menu-place > button { padding:0 8px } & .spaces button { padding:0 10px } }
+}
+@media (max-width:1250px) {
+  :where(:root[data-look]) { & .transport { padding-inline:8px } & .clock span { display:none } }
+}
+/* Phones and narrow windows: a floating bar of tabs at the bottom, like an iPhone app. */
+@media (max-width:820px) {
+  :where(:root[data-look]) {
+    & .menu-bar { order:5; padding:3px }
+    & .menu-place > button { min-height:38px; padding:0 13px }
+    & .work { padding:0 }
+    & :is(.shelf, .controls-panel, .timeline, .grade, .mixer) { margin:8px 8px 0; border:0 }
+    & .monitor { margin:0 8px; border:0; background:#0d0f18; top:6px }
+    & .shelf-body { max-height:none }
+    & .inspector { border:0; padding-bottom:20px }
+    & .editor { padding-bottom:calc(98px + env(safe-area-inset-bottom)) }
+    & .shelf-tabs {
+      position:fixed; z-index:8; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); gap:2px; padding:5px;
+      border:0; border-radius:999px; background:var(--pop); backdrop-filter:var(--lens, var(--frost)); box-shadow:var(--rim-bright), 0 10px 34px rgba(0, 0, 0, .5)
+    }
+    & .shelf-tabs button { flex:1 0 60px; min-height:52px; border-radius:999px }
+    & .shelf-tabs::before { border-radius:999px !important }
+    & .toast, & .recording { bottom:calc(92px + env(safe-area-inset-bottom)) }
+    & .home-card { border-radius:24px; padding:20px }
+  }
+}
+
+/* Movement. web/glass.ts sets data-motion from the settings and from what the system asks for. */
+:where(:root[data-look][data-motion=on]) {
+  interpolate-size:allow-keywords;
+  & button, & a { transition:background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .2s ease, scale .45s var(--spring) }
+  & button:active:enabled { scale:.94; transition-duration:.16s, .16s, .16s, .2s, .12s }
+  & :is(.clip, .mt-bar, .marker-pin, .node, .page-edit button, .graph-row):active:enabled { scale:none }
+  & :is(.icon, .play):hover:enabled { scale:1.07 }
+  & :is(.icon, .play):active:enabled { scale:.88 }
+
+  /* The drop behind the chosen tab. */
+  & :is(.spaces, .shelf-tabs)::before { transition:left .5s var(--spring), right .5s var(--spring), top .5s var(--spring), bottom .5s var(--spring) }
+  & [data-way=on]::before { transition-duration:.62s, .34s, .62s, .34s }
+  & [data-way=back]::before { transition-duration:.34s, .62s, .34s, .62s }
+
+  /* Light under the pointer. */
+  & :is(.home-card, .primary, .transport .controls, .spaces, .recent-project, .tool-row) { position:relative }
+  & .shine::after {
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; mix-blend-mode:plus-lighter;
+    background:radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .17), transparent 70%); animation:glow .25s ease
+  }
+
+  /* Windows and menus grow out of a drop and spring to their size. What is left behind is .ghost, made by glass.ts. */
+  & :is(.menu, .palette, .sheet, .studio, [role=dialog], .toast, .recording) { transition:opacity .16s ease, scale .46s var(--spring), translate .46s var(--spring) }
+  & .drop-menu { transform-origin:26px 0 }
+  & :is(.palette, .sheet, .studio)::backdrop, & .overlay { transition:background-color .25s ease, opacity .25s ease }
+  @starting-style {
+    & .menu { opacity:0; scale:.7 .45 }
+    & .drop-menu { scale:.6 .2 }
+    & :is(.palette[open], .sheet[open], .studio[open], [role=dialog]) { opacity:0; scale:.88; translate:0 26px }
+    & .toast { opacity:0; scale:.7; translate:0 26px }
+    & :is(.palette, .sheet, .studio)::backdrop, & .overlay { opacity:0 }
+  }
+  & .menu button { animation:rise .3s ease backwards; animation-delay:calc(min(sibling-index(), 14) * 12ms) }
+  & .ghost {
+    position:fixed; z-index:9; pointer-events:none; background:var(--pop); backdrop-filter:blur(14px); box-shadow:var(--rim-bright); animation:leave .2s ease-in forwards
+  }
+
+  /* Groups on the right open like a drawer. */
+  & .inspector details::details-content { height:0; opacity:0; overflow:clip; transition:height .38s var(--ease-drawer), opacity .25s ease, content-visibility .38s allow-discrete }
+  & .inspector details[open]::details-content { height:auto; opacity:1 }
+  & .inspector summary::before { transition:transform .3s var(--spring) }
+
+  /* Switches and sliders. */
+  & input[type=checkbox] { transition:background-color .25s ease, border-color .2s ease }
+  & input[type=checkbox]::before { transition:translate .42s var(--spring), width .2s ease }
+  & :is(.sheet, [role=dialog], .setting) label > input[type=checkbox]:active::before { width:30px !important }
+  & :is(.sheet, [role=dialog], .setting) label > input[type=checkbox]:checked:active::before { translate:10px 0 !important }
+  & :is(.prop, .slide) input[type=range]::-webkit-slider-thumb { transition:scale .35s var(--spring), background-color .15s ease }
+
+  /* New clips light up once. */
+  & :is(.clip, .mt-bar) { transition:opacity .3s ease, filter .5s ease }
+  @starting-style { & :is(.clip, .mt-bar) { opacity:.2; filter:brightness(1.8) } }
+  & .clip.dragging { transition:none }
+
+  /* A wave runs through the bar while something is made. */
+  & progress[value]::-webkit-progress-value { background:linear-gradient(100deg, var(--hot) 35%, #fff 50%, var(--hot) 65%) 0/220% 100%; animation:flow 1.5s linear infinite; transition:width .3s ease }
+
+  /* Start page: the cards float in, and the wallpaper drifts. The editor itself keeps still. */
+  &:has(.project-home) body::before { inset:-14vmax; animation:drift 46s ease-in-out infinite alternate }
+  & .home-card { animation:arrive .7s var(--spring) backwards; transition:background-color .2s ease, translate .45s var(--spring) }
+  & .home-card:nth-child(2) { animation-delay:.07s }
+  & .home-card:nth-child(3) { animation-delay:.14s }
+  & .home-card:hover { translate:0 -4px }
+  & .recent-project { animation:arrive .6s var(--spring) backwards; animation-delay:.18s }
+}
+:root[data-look] { --ease-drawer:cubic-bezier(.3, 1.15, .4, 1) }
+@keyframes glow { from { opacity:0 } }
+@keyframes rise { from { opacity:0; translate:0 -7px } }
+@keyframes leave { to { opacity:0; scale:.9; filter:blur(5px) } }
+@keyframes flow { from { background-position:110% 0 } to { background-position:-110% 0 } }
+@keyframes arrive { from { opacity:0; translate:0 34px; scale:.95 } }
+@keyframes drift { from { transform:translate(-3%, -2%) scale(1) } to { transform:translate(3%, 2.5%) scale(1.09) } }
+/* Changing the look: the new one spreads from the place that was clicked, see glass.ts. */
+:root.pouring::view-transition-old(root) { animation:none; z-index:0 }
+:root.pouring::view-transition-new(root) { animation:pour .75s cubic-bezier(.35, 0, .15, 1); z-index:1 }
+:root.pouring::view-transition-image-pair(root) { isolation:auto }
+:root.pouring::view-transition-old(root), :root.pouring::view-transition-new(root) { mix-blend-mode:normal }
+@keyframes pour { from { clip-path:circle(0 at var(--px, 50%) var(--py, 50%)) } to { clip-path:circle(150vmax at var(--px, 50%) var(--py, 50%)) } }
+@media (max-height:900px) and (min-width:821px) {
+  :where(:root[data-look]) {
+    & .editor-header { min-height:42px; padding-block:3px }
+    & .tools { min-height:38px; padding-block:2px }
+    & .graph { top:39px }
+    & .panel-title { min-height:30px }
+    & .stage { margin:4px 10px 3px }
+    & .transport { padding-block:3px 6px }
+    & .timeline { margin-bottom:6px }
+    & .grade { margin-top:5px }
+    & .grade-bar { background:var(--solid) }
+    & .editor > .splitter.across { height:6px }
+  }
+}

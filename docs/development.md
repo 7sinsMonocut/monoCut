@@ -44,6 +44,8 @@
 | `web/track.ts` | Following a part of a video |
 | `web/check.ts`, `web/scopes.ts`, `web/thumbnail.ts` | Finished-file check, color scopes, thumbnails |
 | `web/settings.ts` | The settings list (`SETTINGS`), its JSON text with comments, and the window |
+| `web/desktop.ts` | Opened and saved files of the desktop program |
+| `web/glass.ts`, `web/glass.css` | The liquid glass look. `:where(:root[data-look])` keeps each rule as weak as the one it replaces, so the usual look stays the base. `glass.ts` switches it and makes the lenses. `LOOK=glass` runs any browser check in this look |
 | `web/extensions.ts` | Extensions tab. The catalogue itself is `companion/extensions.py` and one JSON file per model |
 | `web/cutout.ts`, `web/images.ts`, `web/stems.ts`, `web/revoice.ts` | Windows for background removal, pictures, separated sound and changed voices. The models run in `companion` modules with the same names |
 | `web/drawing.ts`, `web/drawings.ts` | Drawings: a list of lines, colors and steps (`Step`), read from top to bottom. The first file draws, the second is the panel and the ready-made ones |
@@ -91,7 +93,7 @@ To add an edit, extend `Edit`, handle validation and mutations in `Track::apply`
 
 Run these from the repository root after `npm run build`.
 
-- **Desktop** — On Linux with NSIS, dpkg-deb and zip installed, run `packaging/desktop/build.sh`. The Debian package installs an application menu entry and a browser launcher. Windows installs into the current user profile. The macOS app contains a shell launcher and bundled HTML. These packages use the installed browser and ship no separate rendering engine.
+- **Desktop** — `desktop/` is a small Rust program around `dist/monoCut.html`, a Cargo project of its own because the editor itself is WebAssembly. `src/main.rs` has the window, `src/page.rs` what the page may read, `src/files.rs` saving. `web/desktop.ts` is the side of the page. `packaging/desktop/build.sh` makes the installer of the system it runs on. `monocut --check result.json` makes a project, exports it and writes what the engine can do. The workflow `.github/workflows/desktop.yml` builds for Windows, macOS and Linux, installs each package on a fresh machine and runs that check.
 - **Android** — Use a JDK, Android SDK, OpenSSL and zip. Set `ANDROID_HOME`, put JDK tools on PATH, then run `packaging/android/build.sh`. Defaults are platform `android-36.1` and build tools `36.0.0`. Override with `ANDROID_PLATFORM` and `ANDROID_BUILD_TOOLS`. The APK requests no network or broad storage permissions. A private local signing key and password are created in `.signing/` on first build. Back up that directory securely for future updates. Never commit or publish it. Independently signed builds cannot replace a differently signed installation.
 - **iOS and web** — Serve only `dist/site/` from a static HTTPS origin. The manifest and service worker are relative to the site directory. Cache invalidation uses a build hash. The Home Screen version requires no App Store certificate. `npm run build` also refreshes the generated `docs/index.html` and its assets, which GitHub Pages publishes from `main` `/docs`.
 - **Offline iOS project** — Run `packaging/ios/build.sh` and open the extracted project in Xcode on macOS. [Signing and testing](../packaging/ios/README.md) require Apple tools.

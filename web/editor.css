@@ -518,6 +518,8 @@
 .menu hr { margin:4px 8px; border:0; border-top:1px solid var(--line) }
 kbd { font:12.5px var(--mono); color:var(--muted) }
 .toast { position:fixed; z-index:9; left:50%; bottom:24px; transform:translateX(-50%); width:auto; max-width:min(560px,92vw); padding:9px 14px; justify-content:space-between; overflow-wrap:anywhere; font-size:13px }
+.toast.saved { gap:10px }
+.toast.saved button { min-height:28px }
 .toast.calm { pointer-events:none }
 .keys { display:grid; gap:1px; max-height:62dvh; overflow:auto }
 .keys h3 { margin:12px 0 2px; font-size:13px; color:var(--hot) }
@@ -561,7 +563,17 @@ video.mirror { transform:scaleX(-1); border-radius:8px; background:#000 }
 .recent-open img { width:78px; aspect-ratio:16/9; object-fit:cover; border-radius:5px; background:#000 }
 .recent-name b, .recent-name small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 
+/* The header gives up its least needed parts first, so that Export never leaves the window. */
+@media (max-width:1400px) { #meter { display:none } .title input { width:10ch } }
+@media (max-width:1335px) { .editor-header .title { display:none } }
+@media (max-width:1250px) { .editor-header .brand strong { display:none } }
 @media (max-width:1180px) {
+  .spaces { display:none }
+  .editor-header .export { margin-left:auto }
+  .transport { grid-template-columns:auto minmax(0,1fr) auto; padding-inline:8px }
+  .transport .controls { justify-content:center }
+  .clock span { display:none }
+  .transport .icon { width:28px }
   .tools button > span { display:none }
   .editor-header .title { display:none }
   .editor-header .brand strong { display:none }
@@ -895,3 +907,11 @@ label.ext-head { flex-direction:row; align-items:center; justify-content:space-b
 .swatches input[type=color] { width:44px; height:28px; padding:2px }
 .pick-list { max-height:50dvh; overflow:auto; margin:10px 0 }
 .pick-list label { padding:6px 4px; cursor:pointer }
+/* Low screens, such as small laptops: the picture keeps at least a third of the height, the rest scrolls. */
+@media (max-height:900px) and (min-width:821px) {
+  .grade { max-height:36dvh; overflow-y:auto; scrollbar-width:thin }
+  .grade-bar { position:sticky; top:0; z-index:2; background:inherit }
+  .grade-curve { min-height:110px }
+  [data-space=color] :is(.mt-wrap, .tool-strip) { max-height:var(--bottom,96px) }
+  [data-space=audio] .mt-wrap { max-height:var(--bottom,42dvh); height:var(--bottom,42dvh) }
+}

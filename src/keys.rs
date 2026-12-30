@@ -185,6 +185,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         both("space-3d", "3D workspace", &["Alt 7"]),
         plain("space-reset", "Reset the panel sizes"),
         plain("scopes", "Show color scopes"),
+        plain("look", "Next look: classic, liquid glass, Android 17"),
         cmd("palette", "Find a command", &["Ctrl K"], &["Ctrl F"]),
         both("keys", "Keyboard shortcuts", &["?"]),
         plain("extensions", "Extensions: models and optional features"),
@@ -194,6 +195,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("home", "Back to your projects"),
         both("open", "Open a project file", &["Ctrl O"]),
         both("save", "Save a project file", &["Ctrl S"]),
+        both("save-as", "Save as another project file", &["Ctrl Shift S"]),
         both("import", "Import media", &["Ctrl I"]),
         both("export", "Export the video", &["Ctrl M"]),
         plain("still", "Save this frame as a picture"),
@@ -205,7 +207,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
 
 /// The menu bar. `-` draws a line.
 pub const MENUS: &[(&str, &[&str])] = &[
-    ("File", &["home", "open", "save", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
+    ("File", &["home", "open", "save", "save-as", "-", "import", "import-captions", "recorder", "-", "export", "still", "check-file", "-", "extensions", "settings"]),
     ("Edit", &["undo", "redo", "-", "cut", "copy", "paste", "duplicate", "delete", "lift", "-", "copy-look", "paste-look", "paste-look-all", "save-preset", "-", "palette", "keys"]),
     ("Clip", &["split", "split-all", "trim-start", "trim-end", "transition", "speed-dialog", "slow-motion", "ramp-beat", "-", "mute", "hide", "lock", "-", "detach", "reverse", "freeze", "silence", "scenes", "lift-to-overlay", "-", "react", "follow", "lips", "perform", "act", "stream", "cutout", "world", "lead", "through", "trail", "fill", "-", "nest", "unnest"]),
     ("Sequence", &["snap", "ripple", "-", "in", "out", "clear-range", "extract", "-", "add-video-track", "add-audio-track", "add-bus", "-", "clean-sound", "duck", "score", "loudness", "revoice", "stems", "record", "-", "zoom-in", "zoom-out", "fit"]),
@@ -214,7 +216,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
     ("Create", &["song", "beatcut", "sketch", "craft", "compose", "documentary", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
-    ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes"]),
+    ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes", "-", "look"]),
 ];
 
 /// A menu without the commands in `hidden`, and without lines that separate nothing.

@@ -18,6 +18,8 @@ export async function run(work, { viewport = { width: 1440, height: 860 }, start
   let page
   try {
     const ctx = await browser.newContext({ viewport, ...context })
+    // LOOK=glass runs any check in the other look of the interface.
+    if (process.env.LOOK) await ctx.addInitScript((look) => localStorage.getItem('monocut.settings.json') ?? localStorage.setItem('monocut.settings.json', JSON.stringify({ 'interface.look': look })), process.env.LOOK)
     page = await ctx.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => errors.push(e.stack || e.message))

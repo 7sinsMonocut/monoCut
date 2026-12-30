@@ -1,0 +1,191 @@
+/* The "Android 17" look: Material 3 Expressive with the frosted panels of Android 17, drawn in our own CSS.
+   It stands on glass.css, which gives the round panels, the phone layout and the movement, and changes what is different.
+   All colors come from one hue (--hue), the way Android takes them from the wallpaper. */
+:root[data-look=android][data-look] {
+  --hue: 262;
+  --tone: 0.09;
+  --primary: oklch(84% var(--tone) var(--hue));
+  --on-primary: oklch(29% calc(var(--tone) * 1.05) var(--hue));
+  --container: oklch(38% calc(var(--tone) * 0.85) var(--hue));
+  --on-container: oklch(92% 0.04 var(--hue));
+  --second: oklch(37% 0.035 var(--hue));
+  --third: oklch(38% 0.07 calc(var(--hue) + 65));
+  --on-third: oklch(91% 0.05 calc(var(--hue) + 65));
+  --paper: oklch(17% 0.012 var(--hue));
+  --panel: oklch(22% 0.014 var(--hue));
+  --solid: oklch(22% 0.014 var(--hue));
+  --surface: oklch(26% 0.016 var(--hue));
+  --raised: oklch(33% 0.02 var(--hue));
+  --hover: oklch(38% 0.024 var(--hue));
+  --field: oklch(18.5% 0.012 var(--hue));
+  --pop: oklch(29% 0.018 var(--hue) / 0.78);
+  --line: oklch(90% 0.02 var(--hue) / 0.1);
+  --line-strong: oklch(60% 0.02 var(--hue) / 0.55);
+  --muted: oklch(77% 0.015 var(--hue));
+  --soft: oklch(87% 0.012 var(--hue));
+  --white: oklch(95% 0.006 var(--hue));
+  --accent: var(--primary);
+  --accent-hover: oklch(89% calc(var(--tone) * 0.8) var(--hue));
+  --on-accent: var(--on-primary);
+  --accent-soft: oklch(84% var(--tone) var(--hue) / 0.2);
+  --hot: var(--primary);
+  --focus: var(--primary);
+  --play: var(--primary);
+  --round: 24px;
+  --rim: 0 0 transparent;
+  --rim-bright: 0 0 transparent;
+  --lift: 0 0 transparent;
+  --lens: initial;
+  --frost: blur(24px) saturate(1.3);
+  background: oklch(17% 0.012 var(--hue));
+}
+:root[data-look=android][data-palette=green] { --hue: 150 }
+:root[data-look=android][data-palette=rose] { --hue: 5 }
+:root[data-look=android][data-palette=amber] { --hue: 78 }
+:root[data-look=android][data-palette=violet] { --hue: 305 }
+:root[data-look=android][data-look]:has(main:is([data-space=color], [data-colors=mono])) { --paper: #161616; --panel: #212121; --solid: #212121; --surface: #292929; --raised: #393939; --hover: #454545; --field: #191919; --pop: rgba(48, 48, 48, 0.8) }
+:root[data-look=android][data-look]:has(main[data-colors=mono]) { --tone: 0; --container: #505050; --second: #464646; --third: #5a5a5a }
+:root[data-look=android][data-glass=plain] { --pop: oklch(29% 0.018 var(--hue)); --frost: none }
+@media (prefers-contrast:more), (prefers-reduced-transparency:reduce) { :root[data-look=android][data-look] { --pop: oklch(24% 0.015 var(--hue)); --frost: none; --line-strong: oklch(80% 0.02 var(--hue)) } }
+
+:where(:root[data-look=android]) {
+  /* Buttons are pills and turn into rounded squares while they are pressed. */
+  & button, & a { border-radius:18px }
+  & :is(.subtle, .primary, .icon, .play, .seg button, .tools button, .transport .icon, .inspector button):active:enabled { border-radius:9px }
+  & .primary { border-radius:20px; box-shadow:none }
+  & .subtle { background:var(--raised) }
+  & .icon { border-radius:18px }
+  & input, & select, & textarea { border-radius:12px }
+
+  /* Header: words on the left, one connected group of buttons in the middle. */
+  & .menu-bar, & .editor-header .header-group { background:transparent }
+  & .menu-place > button[aria-expanded=true] { background:var(--second); color:var(--on-container) }
+  & .editor-header .export { border-radius:18px }
+  & .spaces { gap:2px; padding:0; background:transparent; box-shadow:none }
+  & .spaces button { min-height:34px; padding:0 13px; border-radius:8px; background:var(--surface); color:var(--soft); transition:border-radius .3s var(--spring), background-color .2s ease }
+  & .spaces button:hover:enabled { background:var(--raised) }
+  & .spaces button:first-child { border-radius:18px 8px 8px 18px }
+  & .spaces button:last-child { border-radius:8px 18px 18px 8px }
+  & .spaces button[aria-pressed=true] { border-radius:18px; background:var(--primary); color:var(--on-primary); font-weight:650 }
+  & :is(.spaces, .shelf-tabs):has([aria-pressed=true])::before { display:none }
+
+  /* Navigation rail: a pill behind the picture, the name below. */
+  & .shelf-tabs button { gap:3px; padding:3px 0 }
+  & .shelf-tabs button svg { box-sizing:border-box; width:54px; height:30px; padding:5px 17px; border-radius:15px; transition:background-color .2s ease }
+  & .shelf-tabs button:hover:enabled { background:transparent }
+  & .shelf-tabs button:hover svg { background:var(--surface) }
+  & .shelf-tabs button[aria-pressed=true] { background:transparent; box-shadow:none; font-weight:700 }
+  & .shelf-tabs button[aria-pressed=true] svg { background:var(--container); color:var(--on-container) }
+
+  /* Panels */
+  & .monitor { background:var(--field) }
+  & .inspector-title { background:color-mix(in oklab, var(--panel) 80%, transparent) }
+  & .panel-title { border-bottom:0 }
+  & .panel-title h2 { font-size:14px; font-weight:700 }
+  & .find, & .shelf-body > input[type=search], & .settings-bar input { min-height:42px; background:var(--surface); box-shadow:none }
+  & .shelf-body > .tool-row { box-shadow:none; border-radius:20px }
+  & .card:hover, & .source:hover { background:var(--surface) }
+  & .upload, & .empty-stage-icon { width:54px; height:54px; border-radius:0; clip-path:polygon(50.0% 0.0%,53.5% 0.6%,56.7% 2.2%,59.7% 4.3%,62.5% 6.3%,65.4% 7.7%,68.5% 8.5%,71.9% 8.7%,75.6% 9.1%,79.1% 9.9%,82.1% 11.7%,84.4% 14.4%,85.9% 17.7%,86.8% 21.2%,87.7% 24.6%,89.0% 27.5%,90.9% 30.1%,93.3% 32.5%,95.9% 35.1%,98.1% 38.0%,99.2% 41.3%,99.3% 44.8%,98.2% 48.3%,96.7% 51.6%,95.2% 54.8%,94.3% 57.8%,94.1% 61.0%,94.4% 64.4%,94.8% 68.1%,94.5% 71.7%,93.3% 75.0%,91.1% 77.7%,88.0% 79.7%,84.7% 81.3%,81.6% 82.7%,78.9% 84.5%,76.7% 86.8%,74.8% 89.6%,72.7% 92.6%,70.1% 95.2%,67.1% 97.0%,63.7% 97.6%,60.0% 97.2%,56.5% 96.3%,53.2% 95.4%,50.0% 95.0%,46.8% 95.4%,43.5% 96.3%,40.0% 97.2%,36.3% 97.6%,32.9% 97.0%,29.9% 95.2%,27.3% 92.6%,25.2% 89.6%,23.3% 86.8%,21.1% 84.5%,18.4% 82.7%,15.3% 81.3%,12.0% 79.7%,8.9% 77.7%,6.7% 75.0%,5.5% 71.7%,5.2% 68.1%,5.6% 64.4%,5.9% 61.0%,5.7% 57.8%,4.8% 54.8%,3.3% 51.6%,1.8% 48.3%,0.7% 44.8%,0.8% 41.3%,1.9% 38.0%,4.1% 35.1%,6.7% 32.5%,9.1% 30.1%,11.0% 27.5%,12.3% 24.6%,13.2% 21.2%,14.1% 17.7%,15.6% 14.4%,17.9% 11.7%,20.9% 9.9%,24.4% 9.1%,28.1% 8.7%,31.5% 8.5%,34.6% 7.7%,37.5% 6.3%,40.3% 4.3%,43.3% 2.2%,46.5% 0.6%); background:var(--container); color:var(--on-container) }
+
+  /* The play controls are a floating toolbar, its middle changes its shape while it plays. */
+  & .transport .controls { gap:3px; padding:5px 8px; background:var(--surface); box-shadow:none }
+  & .play { width:58px; height:40px; border-radius:20px; background:var(--primary); color:var(--on-primary); box-shadow:none; transition:border-radius .35s var(--spring), scale .45s var(--spring), background-color .16s ease }
+  & .play:hover:enabled { background:var(--accent-hover); color:var(--on-primary) }
+  & .play[aria-label=Pause] { border-radius:13px; background:var(--container); color:var(--on-container) }
+  & .space-bar button, & .space-bar small { background:color-mix(in oklab, var(--panel) 85%, transparent) }
+
+  /* Chosen buttons of a row */
+  & .seg { gap:2px }
+  & .seg button { border-radius:7px; background:var(--surface) }
+  & .seg button:first-child { border-radius:14px 7px 7px 14px }
+  & .seg button:last-child { border-radius:7px 14px 14px 7px }
+  & .seg button[aria-pressed=true] { border-radius:14px; background:var(--second); color:var(--on-container) }
+  & .tool-strip [aria-pressed=true] { background:var(--container); color:var(--on-container); border-radius:12px }
+  & .chips button { border-radius:10px }
+  & .chips button[aria-pressed=true] { background:var(--second) }
+
+  /* Thick sliders with a thin handle, and a gap around it. */
+  & :is(.prop, .slide) input[type=range] {
+    height:14px; border-radius:7px;
+    background:
+      linear-gradient(var(--primary), var(--primary)) 0 0/max(0px, calc(var(--at, 0%) - 5px)) 100% no-repeat,
+      linear-gradient(var(--second), var(--second)) 100% 0/max(0px, calc(100% - var(--at, 0%) - 5px)) 100% no-repeat
+  }
+  & :is(.prop, .slide) input[type=range]::-webkit-slider-thumb { width:4px; height:25px; border-radius:2px; background:var(--primary); box-shadow:none }
+  & :is(.prop, .slide) input[type=range]:active::-webkit-slider-thumb { scale:.6 1.08; background:var(--primary); box-shadow:none }
+  & :is(.prop, .slide) input[type=range]::-moz-range-thumb { width:4px; height:25px; border-radius:2px; background:var(--primary); box-shadow:none }
+
+  /* Ticks are square, switches have an outline and carry a tick. */
+  & input[type=checkbox] { border-radius:5px; border-width:2px; border-color:var(--muted) }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox] {
+    width:50px !important; height:30px !important; padding:0 6px; border:2px solid var(--line-strong); background:var(--raised); box-shadow:none
+  }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]::before { width:15px; height:15px; border-radius:50%; background:var(--muted); box-shadow:none }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]:checked { background:var(--primary); border-color:var(--primary); padding:0 3px }
+  & :is(.sheet, [role=dialog], .setting) label:not(.nest-list *, .pick-list *) > input[type=checkbox]:checked::before {
+    width:22px; height:22px; translate:18px 0;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E") 50%/16px no-repeat var(--on-primary)
+  }
+  & :is(.sheet, [role=dialog], .setting) label > input[type=checkbox]:active::before { width:24px !important; height:24px !important }
+
+  /* Menus and windows: frosted, without a rim. */
+  & :is(.menu, .toast, .recording, .palette, .sheet, .studio, [role=dialog], .scopes) { border-radius:28px; box-shadow:0 12px 40px rgba(0, 0, 0, .38) }
+  & .menu { padding:6px; border-radius:22px }
+  & .menu button { min-height:36px; border-radius:8px }
+  & .menu button:first-of-type { border-radius:17px 17px 8px 8px }
+  & .menu button:last-of-type { border-radius:8px 8px 17px 17px }
+  & .menu button:hover:enabled { background:var(--second); color:var(--on-container) }
+  & .toast, & .recording { border-radius:16px }
+  & .sheet h2 { font-size:24px; font-weight:700 }
+  & .sheet header .icon { background:var(--raised); box-shadow:none }
+  & .setting.own { box-shadow:none; background:var(--accent-soft) }
+
+  /* A wavy bar while something is made. */
+  & progress { height:10px !important; min-height:10px !important; border-radius:0; background:linear-gradient(var(--second), var(--second)) 0 50%/100% 3px no-repeat }
+  & progress::-webkit-progress-bar { background:transparent }
+  & progress::-webkit-progress-value { border-radius:0; background:var(--primary); mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10'%3E%3Cpath d='M-6 5C-3 5-3 1.6 0 1.6S3 5 6 5s3 3.4 6 3.4S15 5 18 5s3-3.4 6-3.4S27 5 30 5' transform='translate(0 0)' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E") 0 50%/24px 10px repeat-x }
+
+  /* Start page: three tones, three shapes. */
+  & .home-intro h1 { font-size:clamp(32px, 5vw, 52px); font-weight:750 }
+  & .home-card { border-radius:32px; background:var(--panel); box-shadow:none }
+  & .home-card:hover { background:var(--surface) }
+  & .home-card:nth-child(1) { background:var(--container); color:var(--on-container) }
+  & .home-card:nth-child(1) :is(p, .home-label) { color:var(--on-container) }
+  & .home-card-icon { width:46px; height:46px; border:0; border-radius:0; clip-path:polygon(50.0% 0.0%,53.5% 0.6%,56.7% 2.2%,59.7% 4.3%,62.5% 6.3%,65.4% 7.7%,68.5% 8.5%,71.9% 8.7%,75.6% 9.1%,79.1% 9.9%,82.1% 11.7%,84.4% 14.4%,85.9% 17.7%,86.8% 21.2%,87.7% 24.6%,89.0% 27.5%,90.9% 30.1%,93.3% 32.5%,95.9% 35.1%,98.1% 38.0%,99.2% 41.3%,99.3% 44.8%,98.2% 48.3%,96.7% 51.6%,95.2% 54.8%,94.3% 57.8%,94.1% 61.0%,94.4% 64.4%,94.8% 68.1%,94.5% 71.7%,93.3% 75.0%,91.1% 77.7%,88.0% 79.7%,84.7% 81.3%,81.6% 82.7%,78.9% 84.5%,76.7% 86.8%,74.8% 89.6%,72.7% 92.6%,70.1% 95.2%,67.1% 97.0%,63.7% 97.6%,60.0% 97.2%,56.5% 96.3%,53.2% 95.4%,50.0% 95.0%,46.8% 95.4%,43.5% 96.3%,40.0% 97.2%,36.3% 97.6%,32.9% 97.0%,29.9% 95.2%,27.3% 92.6%,25.2% 89.6%,23.3% 86.8%,21.1% 84.5%,18.4% 82.7%,15.3% 81.3%,12.0% 79.7%,8.9% 77.7%,6.7% 75.0%,5.5% 71.7%,5.2% 68.1%,5.6% 64.4%,5.9% 61.0%,5.7% 57.8%,4.8% 54.8%,3.3% 51.6%,1.8% 48.3%,0.7% 44.8%,0.8% 41.3%,1.9% 38.0%,4.1% 35.1%,6.7% 32.5%,9.1% 30.1%,11.0% 27.5%,12.3% 24.6%,13.2% 21.2%,14.1% 17.7%,15.6% 14.4%,17.9% 11.7%,20.9% 9.9%,24.4% 9.1%,28.1% 8.7%,31.5% 8.5%,34.6% 7.7%,37.5% 6.3%,40.3% 4.3%,43.3% 2.2%,46.5% 0.6%); background:var(--primary); color:var(--on-primary) }
+  & .home-card:nth-child(2) .home-card-icon { clip-path:polygon(50.0% 0.0%,53.5% 0.4%,56.8% 1.4%,60.0% 3.0%,62.9% 5.2%,65.4% 7.7%,67.6% 10.4%,69.6% 13.1%,71.4% 15.8%,73.0% 18.3%,74.7% 20.6%,76.4% 22.7%,78.3% 24.5%,80.5% 26.2%,82.9% 27.8%,85.5% 29.5%,88.2% 31.3%,91.0% 33.4%,93.6% 35.8%,95.9% 38.5%,97.9% 41.6%,99.2% 44.8%,99.9% 48.3%,99.9% 51.7%,99.2% 55.2%,97.9% 58.4%,95.9% 61.5%,93.6% 64.2%,91.0% 66.6%,88.2% 68.7%,85.5% 70.5%,82.9% 72.2%,80.5% 73.8%,78.3% 75.5%,76.4% 77.3%,74.7% 79.4%,73.0% 81.7%,71.4% 84.2%,69.6% 86.9%,67.6% 89.6%,65.4% 92.3%,62.9% 94.8%,60.0% 97.0%,56.8% 98.6%,53.5% 99.6%,50.0% 100.0%,46.5% 99.6%,43.2% 98.6%,40.0% 97.0%,37.1% 94.8%,34.6% 92.3%,32.4% 89.6%,30.4% 86.9%,28.6% 84.2%,27.0% 81.7%,25.3% 79.4%,23.6% 77.3%,21.7% 75.5%,19.5% 73.8%,17.1% 72.2%,14.5% 70.5%,11.8% 68.7%,9.0% 66.6%,6.4% 64.2%,4.1% 61.5%,2.1% 58.4%,0.8% 55.2%,0.1% 51.7%,0.1% 48.3%,0.8% 44.8%,2.1% 41.6%,4.1% 38.5%,6.4% 35.8%,9.0% 33.4%,11.8% 31.3%,14.5% 29.5%,17.1% 27.8%,19.5% 26.2%,21.7% 24.5%,23.6% 22.7%,25.3% 20.6%,27.0% 18.3%,28.6% 15.8%,30.4% 13.1%,32.4% 10.4%,34.6% 7.7%,37.1% 5.2%,40.0% 3.0%,43.2% 1.4%,46.5% 0.4%); background:var(--second); color:var(--on-container) }
+  & .home-card:nth-child(3) .home-card-icon { clip-path:polygon(50.0% 0.0%,53.4% 0.9%,56.6% 3.3%,59.2% 6.5%,61.6% 9.7%,63.8% 12.1%,66.3% 13.4%,69.4% 13.4%,73.2% 12.9%,77.4% 12.3%,81.4% 12.6%,84.7% 14.1%,86.8% 16.8%,87.7% 20.6%,87.5% 24.7%,86.8% 28.7%,86.5% 32.2%,87.1% 35.0%,89.0% 37.3%,91.8% 39.6%,95.2% 42.0%,98.1% 44.9%,99.8% 48.3%,99.8% 51.7%,98.1% 55.1%,95.2% 58.0%,91.8% 60.4%,89.0% 62.7%,87.1% 65.0%,86.5% 67.8%,86.8% 71.2%,87.5% 75.3%,87.7% 79.4%,86.8% 83.2%,84.7% 85.9%,81.4% 87.4%,77.4% 87.7%,73.2% 87.1%,69.4% 86.6%,66.3% 86.6%,63.8% 87.9%,61.6% 90.3%,59.2% 93.5%,56.6% 96.7%,53.4% 99.1%,50.0% 100.0%,46.6% 99.1%,43.4% 96.7%,40.8% 93.5%,38.4% 90.3%,36.2% 87.9%,33.7% 86.6%,30.6% 86.6%,26.8% 87.1%,22.6% 87.7%,18.6% 87.4%,15.3% 85.9%,13.2% 83.2%,12.3% 79.4%,12.5% 75.3%,13.2% 71.3%,13.5% 67.8%,12.9% 65.0%,11.0% 62.7%,8.2% 60.4%,4.8% 58.0%,1.9% 55.1%,0.2% 51.7%,0.2% 48.3%,1.9% 44.9%,4.8% 42.0%,8.2% 39.6%,11.0% 37.3%,12.9% 35.0%,13.5% 32.2%,13.2% 28.7%,12.5% 24.7%,12.3% 20.6%,13.2% 16.8%,15.3% 14.1%,18.6% 12.6%,22.6% 12.3%,26.8% 12.9%,30.6% 13.4%,33.7% 13.4%,36.2% 12.1%,38.4% 9.7%,40.8% 6.5%,43.4% 3.3%,46.6% 0.9%); background:var(--third); color:var(--on-third) }
+  & .recent-project { background:var(--panel); box-shadow:none }
+}
+:where(:root[data-look=android][data-motion=on]) {
+  /* Shape changes ride on the same spring as everything else. */
+  & button, & a { transition:background-color .16s ease, color .16s ease, border-radius .3s var(--spring), scale .4s var(--spring) }
+  & button:active:enabled { scale:.97 }
+  & :is(.icon, .play):hover:enabled { scale:none }
+  & :is(.icon, .play):active:enabled { scale:.94 1 }
+  & .spaces button:active:enabled { scale:1.05 1 }
+  & .home-card-icon { transition:rotate .8s var(--spring) }
+  & .home-card:hover .home-card-icon { rotate:90deg }
+  & .home-card:hover { translate:none; border-radius:44px 20px }
+  & .home-card { transition:background-color .2s ease, border-radius .5s var(--spring) }
+  &:has(.project-home) body::before { animation:none }
+  & progress[value]::-webkit-progress-value { background:var(--primary); animation:wave 1s linear infinite }
+  & .shelf-tabs button[aria-pressed=true] svg { animation:pill .4s var(--spring) }
+  /* A ring runs from the finger, placed by glass.ts. */
+  & .ripple { position:relative; overflow:hidden }
+  & .ripple::after {
+    content:""; position:absolute; left:var(--rx); top:var(--ry); width:0; aspect-ratio:1; border-radius:50%; translate:-50% -50%; background:currentColor; opacity:0; pointer-events:none; animation:ripple .5s ease-out
+  }
+}
+@keyframes wave { from { mask-position:0 50% } to { mask-position:24px 50% } }
+@keyframes pill { from { background-size:0 100%; clip-path:inset(0 26px round 15px) } to { clip-path:inset(0 round 15px) } }
+@keyframes ripple { from { opacity:.24 } to { width:520px; opacity:0 } }
+
+@media (max-width:820px) {
+  :where(:root[data-look=android]) {
+    /* The navigation bar of Android sits on the edge of the screen. */
+    & .shelf-tabs { left:0; right:0; bottom:0; padding:7px 6px calc(7px + env(safe-area-inset-bottom)); border-radius:24px 24px 0 0; background:var(--pop); box-shadow:none }
+    & .shelf-tabs button { border-radius:18px }
+    & .monitor { background:var(--field) }
+    & .editor { padding-bottom:calc(84px + env(safe-area-inset-bottom)) }
+  }
+}

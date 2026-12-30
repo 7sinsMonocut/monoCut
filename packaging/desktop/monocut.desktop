@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=monoCut
+GenericName=Video editor
+Comment=Edit videos on this computer
+Exec=monocut %F
+TryExec=monocut
+Icon=monocut
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github._7sinsMonocut.monoCut
+Categories=AudioVideo;Video;AudioVideoEditing;
+MimeType=application/vnd.monocut.project+zip;
+Keywords=video;editor;trim;subtitle;recorder;
+Actions=browser;
+
+[Desktop Action browser]
+Name=Open in Chrome (projects of older versions)
+Exec=monocut-browser

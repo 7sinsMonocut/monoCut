@@ -1,0 +1,53 @@
+# Builds the desktop program for every system, starts it there, and lets it make a video.
+name: Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, desktop]
+    paths: [desktop/**, packaging/desktop/**, .github/workflows/desktop.yml]
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with: { path: ~/.cargo/bin/wasm-bindgen, key: wasm-bindgen-0.2.131 }
+      - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.131 --locked
+      - run: cargo fetch --locked && npm ci && npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: editor, path: "dist/*.*" }
+  program:
+    needs: editor
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu with WebKitGTK 4.1, so that the program starts on newer ones too.
+          - { os: ubuntu-22.04, file: monoCut.deb }
+          - { os: windows-latest, file: monoCut-Setup.exe }
+          - { os: macos-latest, file: monoCut.dmg }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: editor, path: dist }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ndesktop/target", key: "${{ matrix.os }}-${{ hashFiles('desktop/Cargo.lock') }}" }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb
+      - if: runner.os == 'Windows'
+        run: command -v makensis || test -e "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis -y
+      - run: cd desktop && cargo test --release --locked
+      - run: PATH="$PATH:/c/Program Files (x86)/NSIS" bash packaging/desktop/build.sh
+      - name: Install it and let it make a video
+        timeout-minutes: 6
+        run: bash packaging/desktop/try.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.file }}", path: "dist/${{ matrix.file }}\ndist/check.json\ndist/check-video.*\ndist/check.png", if-no-files-found: warn }

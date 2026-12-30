@@ -5,6 +5,7 @@ await run(async (t, page) => {
   await page.locator('.clip').first().click()
   await t.seek(1000)
   const number = page.getByLabel('Opacity value', { exact: true })
+  await number.scrollIntoViewIfNeeded()
   // The panel follows on the next frame.
   const value = async () => (await page.waitForTimeout(150), Number(await number.inputValue()))
   const drag = async (dx, key) => {
