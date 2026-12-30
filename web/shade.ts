@@ -6,7 +6,7 @@ import { EFFECTS, sourceOf, type Stack, type Step } from './stylize'
 const VERT = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`
 const HEAD = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 size; uniform float time, unit;
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec2 size; uniform float time, unit, since, left;
 const vec3 LUMA = vec3(.2126,.7152,.0722);
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),f.x),f.y); }
@@ -31,6 +31,8 @@ float halo(vec2 at, float r){ float s = 0., w = 0., j = hash(at*size)*6.2832; fo
 const OUT = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(){ o = texture(tex, vec2(uv.x,1.-uv.y)); }`
 
+/** Seconds since the item began, and until it ends. */
+export type Span = [since: number, left: number]
 type Program = { id: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
 type Values = Record<string, number | number[]>
 type Room = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }
@@ -193,8 +195,9 @@ class Shade {
     this.pass(gl, this.program(gl, ':out', () => OUT), to.tex, null, w, h, {})
     return this.canvas
   }
-  /** Run a stack over a picture. `unit` is one percent of the frame height in pixels of this picture. */
-  effects(image: HTMLCanvasElement, stack: Stack, unit: number, time: number): HTMLCanvasElement | undefined {
+  /** Run a stack over a picture. `unit` is one percent of the frame height in pixels of this picture.
+   * `time` is the clock of the item, which may begin in the middle of a clip. */
+  effects(image: HTMLCanvasElement, stack: Stack, unit: number, time: number, [since, left]: Span = [time, 3600]): HTMLCanvasElement | undefined {
     const gl = this.gl,
       { width: w, height: h } = image
     if (!gl) return
@@ -220,7 +223,7 @@ class Shade {
         continue
       }
       const to = this.room(gl, i++ % 2, w, h)
-      this.pass(gl, p, now, to.fbo, w, h, { unit, time, ...s.n, ...Object.fromEntries(Object.entries(s.c).map(([k, v]) => [k, rgb(v)])) })
+      this.pass(gl, p, now, to.fbo, w, h, { unit, time, since, left, ...s.n, ...Object.fromEntries(Object.entries(s.c).map(([k, v]) => [k, rgb(v)])) })
       now = to.tex
     }
     this.pass(gl, this.program(gl, ':out', () => OUT), now, null, w, h, {})

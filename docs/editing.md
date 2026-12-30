@@ -153,11 +153,15 @@ You choose from two pictures. The one you take becomes a layer exactly over the 
 
 ### Effects and backgrounds
 
-**Effects** holds 84 effects with live previews: outlines, shadows, glow and rim light around a cut-out, raised, rough, tighter or wider edges, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+**Effects** holds 97 effects with live previews: outlines, shadows, glow and rim light around a cut-out, raised, rough, tighter or wider edges, flares and beams for eyes and lamps, distortions, blurs, light, drawing styles, screens, colors, and ways to appear. **Beat zoom** pushes the picture on every beat: enter the beats per minute of your song and the second of its first beat. One click adds one to the selected clip, layer or text, or to the whole video when nothing is selected.
+
+**Shakes** are 14 ready settings of the effect **Hit shake**: the clip is thrown in on the cut with a twist, a punch, a bounce, a flash or colors that run after each other, and then drifts on. The clock starts where the clip starts, also after trimming. Some pull away in the last moment before the next cut. For a shake on every beat of one long clip or of the whole video, set **Again every** to the length of a beat, which is 60 divided by the beats per minute. **Finishes** put several effects on at once: only the eyes stay bright, on fire, pale light, gray negative, ink black and blue television. Flashes and flickering light can be unpleasant or even dangerous for people with epilepsy, so use them sparingly.
 
 On the right, **Added effects** lists them from first to last. Tick one off to compare, move it up or down, reset it, or set a keyframe on any of its numbers. Outlines and shadows follow the shape of see-through pictures, masks and text.
 
 **Backgrounds** are drawn by monoCut: northern lights, rain, snow, cherry petals, focus lines, neon grid, paper and many more. They fit any size and never repeat. Colors, amount, size, speed, softness and direction are on the right. **See-through** puts rain or petals over your video. The same moment always looks the same, in the preview and in the export.
+
+**Overlay**, the last group there, holds 36 pictures of light for the top of a video: film burns and light leaks, broken tape, light tunnels, sparks, hearts, bursts, energy rings, balls of dots, flames and smoke. Black is see-through in them from the start. **Blend mode** on the right set to *Screen* or *Add* makes them brighter.
 
 **Follow something in the picture…** beside the place of an effect lets it stick to an eye, a blade or a lamp: click the thing in the preview once.
 
@@ -201,7 +205,7 @@ The diamond beside a number sets a keyframe.
 
 ### Letter animators
 
-A letter animator says what is different about a letter and which letters it is true for. **Animations → Letter animators** has ready ones for the selected text: typewriter, soft rise, code that sorts itself out, a color that runs through, water and more. All of them are made of the same settings, so you can change any of them or build your own under **Letter animators** on the right.
+A letter animator says what is different about a letter and which letters it is true for. **Animations → Letter animators** has ready ones for the selected text: typewriter, soft rise, code that sorts itself out, a color that runs through, water, letters that tumble together from afar, swing in from above, light up like lamps or fly apart, and more. All of them are made of the same settings, so you can change any of them or build your own under **Letter animators** on the right.
 
 - **What changes:** place, size, turn, slant, opacity, blur, distance, color, outline, or another letter of the alphabet.
 - **For which letters:** *Part of the text* runs through it when its From, To or Shift has keyframes. *Chance* lets every letter go its own way. *Formula* is a calculation for every letter, such as `Math.sin(time * 4 - textIndex) * 100`. Several of them can be added, taken away from each other or multiplied, by letter, word or line.

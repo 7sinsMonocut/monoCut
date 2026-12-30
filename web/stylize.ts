@@ -1,5 +1,6 @@
 // Effects that can be stacked on any clip, layer, text or the whole video, in any order.
 // To add one, write one entry in EFFECTS: its settings become sliders with keyframes by themselves.
+import { EDITS } from './edits'
 import type { Look, Prop } from './look'
 
 import type { Run } from './plug'
@@ -16,6 +17,8 @@ export interface Effect {
   room?: (get: (key: string) => number) => number
   /** Body of `vec4 run(vec2 at)`. `at` runs from the top left corner. Colors are premultiplied. */
   code: string
+  /** Functions that `code` calls. */
+  lib?: string
   /** Several bodies that run one after the other, each on the result of the one before. */
   passes?: string[]
   /** What a plug-in draws: whole shaders instead of `code`. See plug.ts. */
@@ -574,6 +577,7 @@ export const EFFECTS: Record<string, Effect> = {
     set: { shown: ['Shown', 60, 0, 100, 0.5, '%'], many: ['Strips', 12, 1, 80, 1], way: angle(), after: ['One after the other', 60, 0, 100, 1, '%'] },
     code: `float a = radians(way); vec2 d = vec2(cos(a),sin(a)); float r = abs(d.x)*.5+abs(d.y)*.5, k = (dot(at-.5,d)+r)/(2.*r)*many, n = floor(k)/max(1.,many-1.), w = after*.01; float u = clamp((shown*.01*(1.+w)-n*w),0.,1.); return pick(at)*step(fract(k),u-.0001);`,
   },
+  ...EDITS,
 }
 /** Names that mean something else in the shader. */
 const inShader = (key: string) => (['mix', 'round'].includes(key) ? key + '_' : key)
@@ -624,7 +628,7 @@ export const only = (id: string, own: Record<string, number>, colors: Record<str
 })
 export const sourceOf = (step: string) => {
   const [id, part] = step.split('~'), e = EFFECTS[id]
-  return `${Object.keys(e.set).map((k) => `uniform float ${inShader(k)};`).join('')}${Object.keys(e.colors ?? {}).map((k) => `uniform vec3 ${k};`).join('')}
+  return `${Object.keys(e.set).map((k) => `uniform float ${inShader(k)};`).join('')}${Object.keys(e.colors ?? {}).map((k) => `uniform vec3 ${k};`).join('')}${e.lib ?? ''}
 vec4 run(vec2 at){ ${part ? e.passes![+part] : e.code} }
 void main(){ o = run(uv); }`
 }

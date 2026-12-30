@@ -4,6 +4,7 @@ import { emit, toast } from './bus'
 import { el } from './controls'
 import { Effects } from './fx'
 import { applyGrade, gradeOf, matchTo } from './grade'
+import { GRADES } from './grades'
 import { validateLook, pixels, type Look } from './look'
 import { capture, onFrame } from './monitor'
 import { order } from './nodes'
@@ -27,24 +28,6 @@ try {
 } catch {
   // An unreadable gallery starts empty.
 }
-const node = (v: Record<string, number>, c?: Look['c'], more: Look = {}): Look => ({
-  v: { ...Object.fromEntries(Object.entries(v).map(([name, x]) => ['n1.' + name, x])), ...more.v },
-  s: { nodes: '1', ...more.s },
-  ...(c ? { c: Object.fromEntries(Object.entries(c).map(([name, x]) => ['n1.' + name, x])) } : {}),
-})
-/** Starting points for anime edits and film looks. They are ordinary nodes and can be changed. */
-export const GRADES: [string, Look][] = [
-  ['Teal and orange', node({ 'low.r': -14, 'low.g': 2, 'low.b': 14, 'high.r': 13, 'high.g': 3, 'high.b': -13, contrast: 112, boost: 18 })],
-  ['Anime pop', node({ contrast: 116, boost: 45, saturation: 108, highlights: 12, detail: 18 }, { m: [[0, 0], [0.25, 0.21], [0.75, 0.81], [1, 1]] })],
-  ['Soft pastel', node({ contrast: 82, 'lift.m': 16, 'gamma.m': 14, saturation: 84, 'high.r': 5, 'high.b': 6 })],
-  ['Night blue', node({ exposure: -0.55, temperature: -34, 'low.b': 14, saturation: 82, contrast: 112 })],
-  ['Golden hour', node({ temperature: 30, 'high.r': 10, 'high.g': 4, 'low.b': 6, boost: 14, 'gamma.m': 5 })],
-  ['Faded film', node({ saturation: 80, 'gamma.r': 3, 'low.g': 4 }, { m: [[0, 0.09], [0.28, 0.27], [0.72, 0.75], [1, 0.93]] })],
-  ['Bleach bypass', node({ saturation: 42, contrast: 138, highlights: -14, detail: 24 })],
-  ['Neon', node({ 'low.r': 9, 'low.b': 24, 'high.r': 9, 'high.g': -8, 'high.b': 14, boost: 55, contrast: 122 })],
-  ['Black and white', node({ saturation: 0, contrast: 118, detail: 16 })],
-  ['Dream glow', node({ blur: 24, exposure: 0.35, mix: 42, 'gamma.m': 8, saturation: 112 })],
-]
 function store() {
   try {
     localStorage.setItem(KEY, JSON.stringify(list))

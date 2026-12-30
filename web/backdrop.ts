@@ -2,11 +2,12 @@
 // repeat and fit any size. To add one, write one entry in BACKDROPS.
 import type { Layer } from './layers'
 import { rgb, text, value, type Look } from './look'
+import { OVERLAYS } from './overlays'
 import { shade } from './shade'
 
 export interface Backdrop {
   name: string
-  group: 'Sky and weather' | 'Light and color' | 'Pattern' | 'Anime' | 'Texture'
+  group: 'Sky and weather' | 'Light and color' | 'Pattern' | 'Anime' | 'Texture' | 'Overlay'
   /** Behind, first and second color. */
   colors: [string, string, string]
   /** Lies over other pictures at first, without its own background. */
@@ -175,6 +176,7 @@ export const BACKDROPS: Record<string, Backdrop> = {
     name: 'Floating dust', group: 'Texture', colors: ['#14110d', '#ffe9c4', '#ffffff'], over: true,
     code: fall(6, 'vec2(.06,.05)', 'vec2(5.)', `q += vec2(sin(t*.5+r.x*40.),cos(t*.4+r.y*40.))*.22; float d = length(q), e = .03+.05*r.z; float k = smoothstep(e,0.,d)*(.4+.6*sin(t*.7+r.z*60.)*.5+.3)*mix(.3,.8,z)*(.6+soft); k = clamp(k,0.,1.); hit = vec4(one*k,k);`),
   },
+  ...OVERLAYS,
 }
 export const backdropNames = (): [string, string][] => Object.entries(BACKDROPS).map(([id, b]) => [id, b.name])
 export const isBackdrop = (id: string) => Object.hasOwn(BACKDROPS, id)

@@ -3,7 +3,7 @@ import { emit, toast } from './bus'
 import { el } from './controls'
 import { colored, pickOne, prop, section, type SectionPart } from './inspector'
 import { colorsOf, EFFECTS, settingsOf, stackOf } from './stylize'
-import { PROPS } from './look'
+import { PROPS, type Look } from './look'
 import { craft } from './craft'
 import { recipes } from './recipe'
 import { canFollow, followButton } from './point'
@@ -30,6 +30,24 @@ export function addEffect(id: string) {
   // The panel is built in the next frame.
   setTimeout(() => [...document.querySelectorAll('#inspector .fx')].at(-1)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
   toast(EFFECTS[id].name + (t instanceof MasterTarget ? ' added to the whole video' : ' added'))
+}
+/** Put ready-made effects on the selected item. Those that are there already only get the new settings. */
+export function useStack(ready: Look, name: string) {
+  const t = target(), ids = stackOf(ready).map((i) => i.id)
+  if (!canStack()) return toast('This item has no picture. Select a clip, a layer or text.')
+  if (t.locked) return emit('error', 'This item is locked. Unlock it to edit.')
+  const list = stackOf(t.look)
+  if (new Set([...list.map((i) => i.id), ...ids]).size > 24) return emit('error', 'More than 24 effects on one item are not possible.')
+  t.change((look) => {
+    for (const n of ids.flatMap((id) => [...settingsOf(id), ...colorsOf(id).map(([n]) => n)])) {
+      delete look.v?.[n]
+      delete look.k?.[n]
+      delete look.s?.[n]
+    }
+    Object.assign((look.v ??= {}), ready.v)
+    Object.assign((look.s ??= {}), ready.s, { fx: [...list.map((i) => (i.on || ids.includes(i.id) ? '' : '!') + i.id), ...ids.filter((id) => !list.some((i) => i.id === id))].join(',') })
+  })
+  toast(name + (t instanceof MasterTarget ? ' added to the whole video' : ' added'))
 }
 /** Every setting of an effect, or of a transition from a plug-in. */
 export const settingRows = (id: string) => {

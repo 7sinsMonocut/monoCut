@@ -10,7 +10,8 @@ import { keepLut, luts, parseCube } from './fx'
 import { BACKDROPS, backdropLayer } from './backdrop'
 import { backdropArt, effectArt, finder, liveCard, transitionArt } from './gallery'
 import { bounds } from './inspector'
-import { addEffect } from './stack'
+import { addEffect, useStack } from './stack'
+import { FINISHES, SHAKES } from './edits'
 import { animations } from './animate'
 import { avatarTab } from './characters'
 import { craft, removeEffect, useEffect } from './craft'
@@ -270,6 +271,10 @@ function effects() {
     el('small', 'Plug-ins that are shaders work here: ISF (.fs), DCTL of Resolve (.dctl), GL Transitions (.glsl) and Shadertoy code. Choose files that belong together at once.', 'shelf-note'),
     grid(...[...recipes.values()].filter((r) => EFFECTS[r.id] && !EFFECTS[r.id].inner && !EFFECTS[r.id].two).map((r) => ownCard(r, effectArt(r.id), () => (r.plug ? usePlugin(r.id) : useEffect(r.id))))),
     ...grouped(Object.fromEntries(Object.entries(EFFECTS).filter(([id, e]) => !e.inner && !recipes.has(id))), (id, e) => liveCard(e.name, e.about, effectArt(id), () => addEffect(id))),
+    heading('Shakes', 'The clip is thrown in on the cut. Put one on every clip, or set “Again every” to the length of a beat.'),
+    grid(...SHAKES.map(([name, about, look]) => liveCard(name, about, effectArt('hit', look), () => useStack(look, name)))),
+    heading('Finishes', 'Several effects at once, ready for edits.'),
+    grid(...FINISHES.map(([name, about, look]) => liveCard(name, about, effectArt('', look), () => useStack(look, name)))),
     heading('Color worlds', 'One light and one set of colors for all clips. Select nothing to color the whole video.'),
     grid(...WORLDS.map(([name, ...colors], i) => liveCard(name, 'Every brightness gets its own color', effectArt('world', worldLook(i)), () => {
       if (!stackOf(target().look).some((e) => e.id === 'world')) addEffect('world')

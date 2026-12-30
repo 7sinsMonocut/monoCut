@@ -14,7 +14,7 @@ import { drawBackdrop } from './backdrop'
 import { moveAt, type Pose } from './moves'
 import { cutOut, inUse } from './outlines'
 import { bodyAt, seedOf } from './puppet'
-import { shade } from './shade'
+import { shade, type Span } from './shade'
 import { EXPOSURE, smear } from './smear'
 import { filled } from './filled'
 import { flowAt, isFlow, lightAt } from './flow'
@@ -307,9 +307,12 @@ export class Renderer {
     }
     return { image: c, w: c.width, h: c.height, room: [pad / c.width, pad / c.height] }
   }
+  /** How long the item that is drawn has been there, and how long it stays. */
+  private span: Span = [0, 3600]
+  private during = (since: number, left: number) => void (this.span = [Math.max(0, since) / 1000, Math.max(0, left) / 1000])
   /** The stacked effects over a finished picture. Without WebGL2 the picture stays as it is. */
   private stacked(image: HTMLCanvasElement, stack: Stack, unit: number, t: number) {
-    const out = shade().effects(image, stack, unit, (t / 1000) % 3600)
+    const out = shade().effects(image, stack, unit, (t / 1000) % 3600, this.span)
     if (!out) this.missing = true
     return out ?? image
   }
@@ -321,6 +324,7 @@ export class Renderer {
     const { width: W, height: H } = ctx.canvas,
       own = this.scratch('words', W, H)
     drawText(own, c, ms, karaoke)
+    this.during(t, c.endMs - ms)
     ctx.drawImage(this.stacked(own.canvas, stack, H / 100, t), 0, 0)
   }
   /** Draw one picture. `size` is its untransformed box in frame pixels. */
@@ -457,6 +461,7 @@ export class Renderer {
     const t = clipTime(c, ms)
     const frame = frames(c.id, Math.max(c.from, t))
     if (!frame) return
+    this.during(ms - c.at, c.at + c.dur - ms)
     const alpha = (value(c.look, 'opacity', t) / 100) * envelope(c.look, ms - c.at, c.dur) * (clipPose(c, ms)?.alpha ?? 1)
     if (text(c.look, 'fit') === 'blur') {
       const k = Math.max(W / frame.w, H / frame.h) * 1.1
@@ -594,6 +599,7 @@ export class Renderer {
       ratio = W / H,
       move = layerPose(t, ms),
       alpha = (value(t.look, 'opacity', at, t.opacity * 100) / 100) * envelope(t.look, ms - t.start, layerEnd(t) - t.start, t.fade) * (move?.alpha ?? 1)
+    this.during(ms - t.start, layerEnd(t) - ms)
     const place = placeOf(data, t, ms, ratio), open = (value(t.look, 'motionBlur', at, this.shutter) / 100) * EXPOSURE,
       during = (u: number) => Math.max(t.start, Math.min(layerEnd(t) - 1, ms + (u - 0.5) * open))
     if (isSolid(data, t)) {
@@ -756,6 +762,7 @@ export class Renderer {
         } finally {
           this.depth--
         }
+        this.during(ms - t.start, layerEnd(t) - ms)
       }
       return { image: into.canvas, w: box.w, h: box.h }
     }
@@ -789,6 +796,7 @@ export class Renderer {
       length = layerEnd(t) - t.start
     const alpha = (value(t.look, 'opacity', at, t.opacity * 100) / 100) * envelope(t.look, ms - t.start, length, t.fade) * (layerPose(t, ms)?.alpha ?? 1)
     if (['null', 'camera', 'light'].includes(t.gen ?? '') || alpha <= 0) return
+    this.during(ms - t.start, layerEnd(t) - ms)
     if (inSpace(data, t)) {
       const own = text(t.look, 'blend', 'normal')
       if (own === 'normal' || own === 'lighter') return this.stand(ctx, data, [this.item(data, t, ms, frames, W, H)], ms)
@@ -958,6 +966,7 @@ export class Renderer {
     const out = px && this.effect(ctx.canvas, W, H, px)
     if (out) ctx.drawImage(out, 0, 0)
     const stack = stackAt(look, (name) => value(look, name, ms))
+    this.during(ms, 3600000)
     if (stack) ctx.drawImage(this.stacked(ctx.canvas, stack, H / 100, ms), 0, 0)
   }
   close() {

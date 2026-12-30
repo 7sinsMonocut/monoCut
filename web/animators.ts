@@ -124,6 +124,8 @@ const start = () => {
   return t instanceof LayerTarget ? Math.round(t.layer.from) : 0
 }
 const run = (a: number, b: number, from: number, long: number, e: Key['e'] = 'linear'): Key[] => [{ t: from, v: a, e }, { t: from + long, v: b, e: 'linear' }]
+/** Another amount for every letter, which stays the same all the time. */
+const ANY = (seed: number): Picker => ({ is: 'chance', speed: 0, alike: 0, seed })
 type Ready = [name: string, about: string, make: (t: number) => Animator[], sample?: string]
 const READY: Ready[] = [
   ['Typewriter', 'Letters appear one after another', (t) => [{ alpha: 0, pick: [{ is: 'range', soft: 0, from: run(0, 100, t, 1200) }] }]],
@@ -139,6 +141,15 @@ const READY: Ready[] = [
   ['Nervous', 'Every letter shakes on its own', () => [{ x: 9, y: 12, turn: 9, pick: [{ is: 'chance', speed: 8, alike: 0 }] }]],
   ['Water', 'Letters swim slowly, neighbors together', () => [{ y: 28, turn: 12, pick: [{ is: 'chance', speed: 0.8, alike: 70 }] }]],
   ['Running wave', 'A wave without an end', () => [{ y: -30, pick: [{ is: 'formula', code: 'Math.sin(time * 5 - textIndex * 0.6) * 100' }] }]],
+  ['Tumbling together', 'Letters tumble in from far apart', (t) => [{ spacing: run(120, 0, t, 1100, 'out'), alpha: run(0, 100, t, 160), pick: [] }, { tilt: run(420, 0, t, 1200, 'out'), turn: run(150, 0, t, 1200, 'out'), pick: [ANY(3)] }, { spin: run(260, 0, t, 1200, 'out'), pick: [ANY(8)] }]],
+  ['From above and below', 'Letters come from different heights and turn', (t) => [{ alpha: run(0, 100, t, 160), pick: [] }, { y: run(420, 0, t, 1100, 'out'), turn: run(70, 0, t, 1100, 'out'), pick: [ANY(5)] }, { tilt: run(300, 0, t, 1100, 'out'), pick: [ANY(9)] }]],
+  ['Swing into line', 'Wide letters turn to the front and close up', (t) => [{ spacing: run(90, 0, t, 1000, 'out'), pick: [] }, { spin: run(-100, 0, t, 800, 'out'), alpha: run(0, 100, t, 200), pick: [], late: 50 }]],
+  ['Out of space', 'Letters gather from everywhere, near and far', (t) => [{ alpha: run(0, 100, t, 250), pick: [] }, { x: run(420, 0, t, 1300, 'out'), spin: run(300, 0, t, 1300, 'out'), pick: [ANY(2)] }, { y: run(300, 0, t, 1300, 'out'), tilt: run(200, 0, t, 1300, 'out'), pick: [ANY(6)] }, { sx: run(190, 100, t, 1300, 'out'), sy: run(190, 100, t, 1300, 'out'), pick: [ANY(7)] }]],
+  ['Uncovered by light', 'A bright edge runs over the text and leaves it there', (t) => [{ alpha: 0, blur: 25, pick: [{ is: 'range', from: run(0, 100, t, 900) }] }, { color: '#fff2b8', light: 60, sy: 118, pick: [{ is: 'range', shape: 'smooth', from: 0, to: 30, shift: run(-30, 100, t, 1100) }] }]],
+  ['Lamps', 'Dim letters light up in a mixed order', (t) => [{ alpha: 22, pick: [{ is: 'range', mixed: 4, from: run(0, 100, t + 200, 1100) }] }]],
+  ['Swing from above', 'Each letter swings down on an arc', (t) => [{ x: run(-70, 0, t, 520, 'out'), y: run(-230, 0, t, 520, 'out'), turn: run(-75, 0, t, 520, 'out'), alpha: run(0, 100, t, 180), pick: [], late: 70 }]],
+  ['Growing', 'Letters grow in one after another, slightly tilted', (t) => [{ sx: run(0, 100, t, 420, 'out'), sy: run(0, 100, t, 420, 'out'), turn: run(-14, 0, t, 420, 'out'), pick: [], late: 90 }]],
+  ['Blown apart', 'Stands for a second, then the letters fly away', (t) => [{ x: run(0, 900, t + 1000, 900, 'in'), spin: run(0, 300, t + 1000, 900, 'in'), pick: [ANY(2)] }, { y: run(0, 700, t + 1000, 900, 'in'), turn: run(0, 200, t + 1000, 900, 'in'), pick: [ANY(6)] }, { alpha: run(100, 0, t + 1400, 500), pick: [] }]],
   ['Breathing', 'Letters move apart and together', () => [{ spacing: 14, pick: [{ is: 'formula', code: '50 + 50 * Math.sin(time * 2.5)' }] }]],
 ]
 export function letterMovers() {

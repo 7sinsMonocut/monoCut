@@ -56,6 +56,9 @@
 | `web/titles.ts` | Text styles, one entry each in `STYLES`. The card draws the real thing |
 | `web/sfx.ts`, `web/soundfx.ts` | Sound effects, one recipe each in `SFX`. A sound is a normal audio file whose settings stay in its look, so it can be made again |
 | `web/presets.ts` | Own presets. A new setting belongs to a part of a preset through its group |
+| `web/edits.ts` | Effects made for fast edits, part of `EFFECTS`, with the ready-made shakes and finishes. Shaders know `since`, the seconds since the item began, and `left`, until it ends |
+| `web/overlays.ts` | Light overlays, part of `BACKDROPS`. Each adds light to black |
+| `web/grades.ts` | Ready-made grades of the Color page |
 | `web/backdrop.ts` | Drawn backgrounds, one entry each in `BACKDROPS`, as layers of the kind `scene` |
 | `web/gallery.ts` | Library cards that draw the real effect, moving under the pointer, and the search field |
 | `web/fill.ts` | Filling an area: the area tool's window, the cropped question for the model, matching colors at the border, the layer that comes out. The model side is `Around` in `companion/images.py`, which holds everything outside the area |

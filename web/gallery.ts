@@ -141,7 +141,7 @@ export function effectArt(id: string, own?: Look): Paint {
       ctx.fillStyle = '#4b5568'
       ctx.fillRect(0, 0, W, H)
     }
-    const picture = around ? person() : sample(), out = stack && shade().effects(picture, stack, H / 100, seconds)
+    const picture = around ? person() : sample(), out = stack && shade().effects(picture, stack, H / 100, seconds, [(seconds - 4) % 1.4, 3600])
     if (out ?? own) ctx.drawImage(out ?? picture, 0, 0)
   }
 }
