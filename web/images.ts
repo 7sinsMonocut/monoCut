@@ -29,7 +29,8 @@ const state = { words: '', model: '', shape: 'wide', count: 1, seed: -1, from: u
 /** Where a picture goes instead, when another window asked for one. */
 type Take = (file: File) => void
 
-export async function openImages(files: Map<string, File>, take?: Take) {
+export async function openImages(files: Map<string, File>, take?: Take, words?: string) {
+  if (words) (state.words = words), (state.from = undefined)
   if (!connected) throw Error('Making pictures needs monoCut Local Tools on your computer.')
   const list = await ready('images')
   if (!list.length) {
@@ -158,6 +159,16 @@ function form(body: HTMLElement, close: () => void, list: Extension[], files: Ma
   }
   body.append(grid)
 }
+/** Different pictures without the window, for tools that need many. The model loads once for all of them. */
+export async function drawMany(words: string[], shape: 'wide' | 'tall' | 'square', signal: AbortSignal, report: (share: number, text?: string) => void, wanted = '') {
+  const have = await ready('images'), model = have.find((e) => e.id === wanted) ?? have[0]
+  if (!model) throw Error('Install a model for pictures first: Extensions, Pictures.')
+  const [, width, height] = SHAPES[shape], seed = Math.floor(Math.random() * 1e9)
+  const got = await unzip(await local('image', { prompts: words, width, height, seed, model: model.id }, signal, '', report))
+  if (got.size !== words.length) throw Error('The model did not return every picture.')
+  return [...got].sort(([a], [b]) => a.localeCompare(b)).map(([, blob], i) => new File([blob], titled(words[i]) + '.png', { type: 'image/png' }))
+}
+const titled = (words: string) => words.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).slice(0, 6).join(' ') || 'Picture'
 let lastSeed = 1,
   remover = ''
 async function paint(model: Extension) {
@@ -186,7 +197,7 @@ async function paint(model: Extension) {
   })
   if (!got) return
   lastSeed = seed
-  const base = words.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).slice(0, 6).join(' ') || 'Picture'
+  const base = titled(words)
   for (const [name, blob] of [...got].sort(([a], [b]) => b.localeCompare(a))) {
     const file = new File([blob], `${base}${got.size > 1 ? ' ' + (Number(name.replace(/\D/g, '')) + 1) : ''}.png`, { type: 'image/png' })
     state.made.unshift({ file, url: URL.createObjectURL(file), words })

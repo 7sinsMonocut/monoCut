@@ -1,26 +1,26 @@
 // Manga recap workspace: pages, panels, script, voice, video, publish.
 // Everything is kept in the project's manga data, so it can be closed and reopened at any step.
 import { extra, save, type Context } from './actions'
-import { eachBlock, HOP, levels } from './analyze'
+import { eachBlock } from './analyze'
 import { emit, toast } from './bus'
 import { pageFiles } from './chapters'
-import { button, check as tick, el, field, picker, select } from './controls'
-import { Loudness, matchGain, silences } from './dsp'
+import { button, check as tick, el, picker, select } from './controls'
+import { Loudness, matchGain } from './dsp'
 import { job, sheet, type Job } from './jobs'
-import { addFile, layers, type Layer } from './layers'
-import { connected, local } from './local'
+import { layers, type Layer } from './layers'
+import { connected } from './local'
 import { framePanel, SOFT } from './framing'
 import type { Look } from './look'
+import { bed, clock, Narrator, sound } from './narrate'
 import { pdf, type PdfPage } from './pdf'
 import type { TextCue } from './project'
 import {
-  autofix, captions, check, codeOf, fixRequest, foldMemory, groups, merge, prompt, readingMs, readReply, SKIPS, speakable, splitTakes,
+  autofix, captions, check, codeOf, fixRequest, foldMemory, groups, merge, prompt, readingMs, readReply, SKIPS, speakable,
   type Issue, type Memory, type Reply, type Upload,
 } from './story'
 import { findPanels, pageCuts, readingOrder, type Box, type Gray } from './strip'
 import { openThumbnail } from './thumbnail'
 import { enlarge, ENLARGERS, enlargers, install, type Enlarger } from './upscale'
-import { addVoice, getReader, READS, removeVoice, speak, voices, type Voices } from './voices'
 
 type Point = { x: number; y: number }
 interface Panel { id: string; pageId: string; order: number; polygon: Point[]; cropShape: string; state: string; confidence?: number }
@@ -40,7 +40,6 @@ interface View extends Page { name: string; url: string; thumb: string }
 interface RecapContext extends Context { title: string; manga: Manga; pages: View[]; chapter: string }
 
 const STEPS = ['Pages', 'Panels', 'Script', 'Voice', 'Video', 'Publish'] as const
-const TAKE = 'Voice '
 const made = new Map<string, unknown>()
 const prefs: { frame: string; captions: boolean; moving: boolean; scroll: boolean; sharpen: '' | Enlarger; soft: boolean; pause: number; language: string; upload: boolean; voice: string } = {
   frame: '16:9', captions: true, moving: false, scroll: false, sharpen: '', soft: false, pause: 420, language: 'English', upload: true, voice: 'slt',
@@ -135,17 +134,17 @@ async function restitch(files: File[], j: Job) {
   return out
 }
 
-class Recap {
+class Recap extends Narrator {
+  prefs = prefs
+  keep = keep
   manga: Manga
   views: View[]
   chapterId: string
   step = 0
   issues: Issue[] = []
   wasCut = false
-  body!: HTMLElement
-  close!: () => void
-  urls: string[] = []
   constructor(public c: RecapContext, public files: Map<string, File>) {
+    super()
     this.manga = c.manga
     this.views = c.pages
     this.chapterId = c.chapter || c.manga.chapters[0]?.id || ''
@@ -226,22 +225,6 @@ class Recap {
     this.chapter!.memory = { ...(r.memory ?? {}), ...(r.upload ? { upload: r.upload } : {}), skips }
     this.store()
   }
-  takes() {
-    const out = new Map<string, { id: string; duration: number; file: File }>()
-    for (const [id, item] of layers.library)
-      if (item.kind === 'audio' && item.file.name.startsWith(TAKE)) out.set(item.file.name.slice(TAKE.length).replace(/\.\w+$/, ''), { id, duration: item.duration, file: item.file })
-    return out
-  }
-  async take(code: string, sound: Blob, ext = 'wav') {
-    const old = this.takes().get(code)
-    // Keep a take that the timeline still uses, but under another name.
-    if (old) {
-      if (layers.tracks.some((t) => t.assetId === old.id)) layers.library.get(old.id)!.file = new File([old.file], 'Earlier ' + old.file.name, { type: old.file.type })
-      else layers.library.delete(old.id)
-    }
-    await addFile(layers, new File([sound], `${TAKE}${code}.${ext}`, { type: sound.type || 'audio/' + ext }), 'audio', 0, crypto.randomUUID(), true)
-    emit('edit')
-  }
 
   // --- Layout ---------------------------------------------------------------
   open() {
@@ -269,31 +252,6 @@ class Recap {
     views[step].call(this, main)
     this.body.closest('dialog')?.scrollTo(0, 0)
   }
-  problem(error: unknown) {
-    emit('error', String((error as Error)?.message ?? error))
-    toast(String((error as Error)?.message ?? error))
-    const bar = this.body.querySelector('.problem') ?? el('p', '', 'problem')
-    bar.textContent = String((error as Error)?.message ?? error)
-    bar.setAttribute('role', 'alert')
-    this.body.firstElementChild!.after(bar)
-  }
-  act(fn: () => unknown) {
-    return async () => {
-      this.body.querySelector('.problem')?.remove()
-      try {
-        await fn()
-      } catch (e) {
-        this.problem(e)
-      }
-    }
-  }
-  next(main: HTMLElement, label: string, step: number, ready = true) {
-    const b = button(label, () => this.show(step), true)
-    b.disabled = !ready
-    b.classList.add('go')
-    main.append(b)
-  }
-
   // --- 1 Pages ----------------------------------------------------------------
   pagesStep(main: HTMLElement) {
     main.append(el('p', 'Add the pages of one chapter. Long strips are joined and cut between panels for you. Use only pages you have the right to use.'))
@@ -742,150 +700,9 @@ class Recap {
     if (connected) {
       main.append(this.reader(list.map((g) => ({ code: g.code, text: speakable(reply.lines.get(g.code)!) })), takes))
     } else main.append(el('p', 'With monoCut Local Tools running on this computer, a built-in voice or a copy of your own voice can read every line here.'))
-    const rows = el('div', '', 'lines')
-    for (const g of list) {
-      const { panel, page } = codes.find((c) => c.code === g.code)!,
-        text = reply.lines.get(g.code)!,
-        take = takes.get(g.code)
-      const row = el('div', '', 'panel-line voice'),
-        side = el('div')
-      const record = button(take ? 'Record again' : 'Record', this.act(() => this.record(g.code, record)))
-      side.append(el('b', g.code), el('small', take ? `${(take.duration / 1000).toFixed(1)} s${this.unsure.has(g.code) ? ' · listen to this one' : ''}` : `about ${(readingMs(text) / 1000).toFixed(0)} s without a voice`), record)
-      if (connected) side.append(button(take ? 'Read again' : 'Read', this.act(() => this.read([{ code: g.code, text: speakable(text) }]))))
-      if (take) {
-        const url = URL.createObjectURL(take.file)
-        this.urls.push(url)
-        const play = el('audio')
-        play.controls = true
-        play.preload = 'none'
-        play.src = url
-        side.append(play)
-      }
-      row.append(this.picture(panel, page), side, el('p', text))
-      rows.append(row)
-    }
-    main.append(rows)
+    this.voiceRows(main, list.map((g) => { const { panel, page } = codes.find((c) => c.code === g.code)!; return { code: g.code, text: reply.lines.get(g.code)!, picture: () => this.picture(panel, page) } }))
     this.next(main, 'Next: video', 4)
   }
-  /** Lines the voice may have misread. */
-  unsure = new Set<string>()
-  /** Read lines aloud with the chosen voice. */
-  async read(todo: { code: string; text: string }[]) {
-    if (!todo.length) throw Error('Every line has a voice already.')
-    const doubtful = await job('Reading aloud…', async (j) => {
-      const report = (i: number) => j.report(i / todo.length, `${i} of ${todo.length} lines`)
-      if (prefs.voice.startsWith('my:'))
-        return speak(prefs.voice.slice(3), READS.includes(prefs.language) ? prefs.language : 'Auto', todo.map((l) => l.text), j.signal, (i, sound) => this.take(todo[i].code, sound), report)
-      for (const [i, l] of todo.entries()) {
-        j.signal.throwIfAborted()
-        report(i)
-        await this.take(l.code, await local('voice', { voice: prefs.voice }, j.signal, l.text))
-      }
-      return []
-    })
-    if (doubtful) for (const l of todo) this.unsure.delete(l.code)
-    for (const i of doubtful ?? []) this.unsure.add(todo[i].code)
-    this.show()
-    if (doubtful) toast(doubtful.length ? `${doubtful.length} lines are marked for a listen` : 'Every line has a voice')
-  }
-  /** Lines read by this computer: a built-in voice, or one cloned from a recording. */
-  reader(lines: { code: string; text: string }[], takes: Map<string, unknown>) {
-    const box = el('div'), mine = 'my:'
-    const paint = (have: Voices, adding = false) => {
-      box.replaceChildren()
-      if (prefs.voice.startsWith(mine) && !(have.ready && have.voices.includes(prefs.voice.slice(3)))) prefs.voice = 'slt'
-      const marked = lines.filter((l) => this.unsure.has(l.code))
-      const line = el('div', '', 'line')
-      line.append(
-        select('Voice', prefs.voice, [...(have.ready ? have.voices.map((v): [string, string] => [mine + v, v]) : []), ...['slt', 'awb', 'rms', 'kal', 'kal16'].map((v): [string, string] => [v, 'Built-in ' + v])], (v) => ((prefs.voice = v), keep(), paint(have))),
-        button('Read missing lines', this.act(() => this.read(lines.filter((l) => !takes.has(l.code)))), true),
-        button('Read every line again', this.act(() => this.read(lines))),
-      )
-      if (marked.length) line.append(button('Read marked lines again', this.act(() => this.read(marked))))
-      box.append(line)
-      const more = el('div', '', 'line')
-      if (!have.ready)
-        more.append(
-          button('Get voice cloning', this.act(async () => {
-            const now = await job('Getting Qwen3-TTS…', (j) => (j.report(0, 'This happens once and can take a while.'), getReader(j.signal)))
-            if (now) paint(now, true)
-          })),
-          el('span', 'Reads in your own voice, copied from a short recording. Qwen3-TTS runs on this computer and is free for any use. Downloads about 5 GB, plus up to 6 GB of shared software. A graphics card with 8 GB is recommended.'),
-        )
-      else if (!adding) more.append(button('Add a voice', () => paint(have, true)))
-      if (have.ready && prefs.voice.startsWith(mine))
-        more.append(button('Remove this voice', this.act(async () => {
-          if (confirm(`Remove the voice "${prefs.voice.slice(3)}" from this computer?`)) paint(await removeVoice(prefs.voice.slice(3)))
-        })))
-      box.append(more)
-      if (have.ready && adding) box.append(this.voiceForm((now, name) => ((prefs.voice = mine + name), keep(), paint(now))))
-    }
-    box.append(el('p', 'Looking for voices…'))
-    void voices().then(paint, (e) => box.replaceChildren(el('p', 'The voices could not be checked: ' + (e?.message ?? e))))
-    return box
-  }
-  voiceForm(done: (now: Voices, name: string) => void) {
-    const form = el('div'), name = el('input'), text = el('textarea'), chosen = el('span', 'No recording')
-    let file: File | undefined, allowed = false
-    name.maxLength = 40
-    name.placeholder = 'My voice'
-    text.rows = 2
-    text.placeholder = 'Optional. With the exact words the copy is closer, and the recording can be 30 seconds at most.'
-    const pick = el('div', '', 'line')
-    pick.append(picker('Choose a recording', 'audio/*,video/*', ([f]) => ((file = f ?? file), (chosen.textContent = file?.name ?? 'No recording'))), chosen)
-    form.append(
-      el('p', 'Use 10 to 30 seconds of one person talking, without music or noise.'),
-      pick, field('Name of the voice', name), field('Words in the recording', text),
-      tick('This is my voice, or its owner agreed to this copy', false, (v) => (allowed = v)),
-      button('Save the voice', this.act(async () => {
-        if (!file) throw Error('Choose a recording first.')
-        if (!allowed) throw Error('Confirm that this is your voice, or that its owner agreed.')
-        const title = name.value.trim() || 'My voice', now = await job('Saving the voice…', (j) => addVoice(file!, { name: title, text: text.value, allowed }, j.signal))
-        if (now) done(now, title)
-      }), true),
-    )
-    return form
-  }
-  recorder?: MediaRecorder
-  async record(code: string, b: HTMLElement) {
-    if (this.recorder) return this.recorder.stop()
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } })
-    } catch {
-      throw Error('Allow the microphone to record.')
-    }
-    const parts: Blob[] = [],
-      r = (this.recorder = new MediaRecorder(stream))
-    b.textContent = 'Stop'
-    r.ondataavailable = (e) => parts.push(e.data)
-    r.onstop = this.act(async () => {
-      this.recorder = undefined
-      for (const t of stream.getTracks()) t.stop()
-      await this.take(code, new Blob(parts, { type: r.mimeType }), r.mimeType.includes('mp4') ? 'm4a' : 'webm')
-      this.show()
-    })
-    r.start()
-  }
-  async splitLong(file: File | undefined, lines: { code: string; text: string }[]) {
-    if (!file) return
-    const done = await job('Finding the pauses…', async (j) => {
-      const list = await levels(file, 0, await soundLength(file), j.signal)
-      const sorted = list.slice().sort((a, b) => a - b),
-        quiet = sorted[Math.floor(sorted.length * 0.1)],
-        loud = sorted[Math.floor(sorted.length * 0.85)]
-      const pauses = silences(list, HOP, { threshold: Math.max(-60, Math.min(-20, quiet + (loud - quiet) * 0.4)), min: 260, pad: 40 })
-      const total = list.length * HOP
-      const spans = splitTakes(pauses.filter(([a, b]) => a > 0 && b < total), total, lines.map((l) => l.text.length + 12))
-      for (const [i, [a, b]] of spans.entries()) {
-        j.report(i / spans.length, `Line ${i + 1} of ${spans.length}`)
-        await this.take(lines[i].code, await wav(file, a, b, j.signal))
-      }
-      return true
-    })
-    if (done) (toast('Split into ' + lines.length + ' lines. Listen to a few before going on.'), this.show())
-  }
-
   // --- 5 Video ----------------------------------------------------------------
   /** Songs that play one after another. */
   music: File[] = []
@@ -1001,27 +818,7 @@ class Recap {
       const gain = matchGain(meter.integrated(), meter.peakDb())
       for (const t of tracks) t.gain = Math.max(0.05, Math.min(4, 10 ** (gain / 20)))
       const old = layers.tracks.filter((t) => t.panel)
-      const songs: { id: string; length: number; gain: number }[] = []
-      for (const [i, file] of this.music.entries()) {
-        j.report(0.85 + (i / this.music.length) * 0.1, 'Adding music')
-        const id = crypto.randomUUID()
-        await addFile(layers, file, 'audio', 0, id, true)
-        const { duration } = layers.library.get(id)!, m = new Loudness()
-        await eachBlock(file, 0, Math.min(duration, 180000), j.signal, (L, R) => m.push(L, R))
-        const parts = m.shortTerm().sort((a, b) => a - b),
-          loud = parts[Math.floor(parts.length * 0.95)] ?? m.integrated()
-        // The loud parts of the music sit well under the voice.
-        const level = Number.isFinite(loud) ? 10 ** (((tracks.some((t) => t.lane === 0) ? -14 - 23.5 : -20) - loud) / 20) : 0.1
-        songs.push({ id, length: duration, gain: Math.max(0.005, Math.min(2, level)) })
-      }
-      // From the first song again when the video is longer than all of them.
-      for (let i = 0, from = 0; songs.length && from < at; i++) {
-        const { id, length, gain } = songs[i % songs.length], t = sound(id, from, 0, Math.min(length, at - from), 1)
-        t.gain = gain
-        t.look = { v: { fadeIn: from ? 600 : 0, fadeOut: 1500 } }
-        tracks.push(t)
-        from += length + 2000
-      }
+      tracks.push(...(await bed(this.music, at, tracks.some((t) => t.lane === 0), j, 0.85)))
       layers.tracks = [...old, ...tracks]
       return { sources, clips, cues, markers, replace: true, frame: prefs.frame }
     })
@@ -1141,37 +938,5 @@ class Recap {
 export function chapterNumber(title: string, index: number) {
   const named = /(\d+)(?:\.(\d+))?/.exec(title)
   return !named ? index + 1 : (named[2] ? Number(named[1]) * 100 + Number(named[2]) : Number(named[1])) % 1000
-}
-/** 1:02:03, the way YouTube reads times in a description. */
-function clock(ms: number) {
-  const s = Math.floor(ms / 1000), two = (n: number) => String(n).padStart(2, '0'), h = Math.floor(s / 3600)
-  return (h ? h + ':' + two(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + two(s % 60)
-}
-const sound = (assetId: string, start: number, from: number, to: number, lane: number): Layer => ({
-  id: crypto.randomUUID(), assetId, start, from, to, gain: 1, panel: '', locked: false, muted: false, solo: false, hidden: false, lane, x: 50, y: 50, width: 50, opacity: 1, fade: 0,
-})
-export async function soundLength(file: File) {
-  const { openInput } = await import('./layers')
-  const input = openInput(file)
-  try {
-    const t = await input.getPrimaryAudioTrack()
-    if (!t) throw Error('There is no sound in ' + file.name)
-    return Math.round((await t.computeDuration()) * 1000)
-  } finally {
-    input.dispose()
-  }
-}
-/** Part of a file as 16-bit mono WAV. */
-export async function wav(file: File, from: number, to: number, signal: AbortSignal) {
-  const n = Math.round(((to - from) / 1000) * 48000),
-    data = new DataView(new ArrayBuffer(44 + n * 2))
-  const text = (at: number, s: string) => [...s].forEach((c, i) => data.setUint8(at + i, c.charCodeAt(0)))
-  text(0, 'RIFF'), data.setUint32(4, 36 + n * 2, true), text(8, 'WAVEfmt '), data.setUint32(16, 16, true), data.setUint16(20, 1, true), data.setUint16(22, 1, true)
-  data.setUint32(24, 48000, true), data.setUint32(28, 96000, true), data.setUint16(32, 2, true), data.setUint16(34, 16, true), text(36, 'data'), data.setUint32(40, n * 2, true)
-  let at = 0
-  await eachBlock(file, from, to, signal, (L, R) => {
-    for (let i = 0; i < L.length && at < n; i++, at++) data.setInt16(44 + at * 2, Math.max(-1, Math.min(1, (L[i] + R[i]) / 2)) * 32767, true)
-  })
-  return new Blob([data], { type: 'audio/wav' })
 }
 extra.recap = (c, files) => new Recap(c as RecapContext, files).open()

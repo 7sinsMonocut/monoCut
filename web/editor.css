@@ -679,6 +679,18 @@ video.mirror { transform:scaleX(-1); border-radius:8px; background:#000 }
 .panel-line p { margin:0 }
 .wide-field input { flex:1 !important }
 .wide-field small { flex:0 0 110px; text-align:right }
+.part-line { padding:12px 0; border-top:1px solid var(--line) }
+.part-line.bare { border-left:3px solid var(--line-strong); padding-left:10px }
+.part-line > * { margin:0 0 8px !important }
+.part-line b { font:600 13px var(--mono); min-width:58px }
+.part-line .wish { color:var(--muted) }
+.part-line a { display:inline; min-height:0; padding:0; background:none; border:0; font-weight:400; color:var(--soft); text-decoration:underline; white-space:nowrap }
+.shots { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px }
+.shots figure { display:grid; gap:6px; align-content:start; position:relative; flex:0 0 172px; margin:0; font-size:13px; color:var(--muted) }
+.shots img, .part-face { width:100%; aspect-ratio:16/9; object-fit:contain; background:var(--field); border-radius:6px }
+.shots .line { position:absolute; top:4px; right:4px; margin:0; gap:4px }
+.shots .line button { width:28px; min-height:28px; padding:0; background:#000b }
+.shots input, .shots select { width:100%; min-width:0 }
 .pick { padding:4px; min-height:0; border-color:var(--line) }
 .thumb-view { cursor:grab; display:block; width:100%; height:auto; border-radius:8px; background:#000 }
 .fields { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:0 28px }

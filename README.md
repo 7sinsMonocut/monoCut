@@ -54,6 +54,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Drawing by hand** — Frame-by-frame animation on the preview with pens, fills and the pictures before shining through
 - **Avatars** — VTuber characters on the timeline, designed in monoCut from hair, eyes, clothes and colors, made from one picture on a PC with a strong graphics card, or brought in as VRM files, with gestures, moods, lip sync and swinging hair. Steer them live with the mouse, a webcam, keys and your voice, or let them act out the captions, and get keyframes. A window of their own on one color works with OBS.
 - **Captions** — SRT, WebVTT, ASS and LRC, styles and karaoke.
+- **Documentary** — A script, pictures and a voice become a film with chapters, names, places, quotations and sources. [How it works](docs/studio.md#documentary)
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
 - **Music video** — Song, lyrics and cover art to a lyric video. [How it works](docs/studio.md#music-video)
 - **Another world** — Take a character out of its shot and put it in a new place, in the same light and colors. [How it works](docs/editing.md#another-world)

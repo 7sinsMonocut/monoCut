@@ -160,6 +160,7 @@ pub const COMMANDS: &[(&str, &[Command])] = &[
         plain("beatcut", "Beat edit: cut clips to a song"),
         plain("craft", "Effect maker: build your own effect"),
         plain("compose", "Song maker: write a song or remake one as lofi"),
+        plain("documentary", "Make a documentary from a script"),
         plain("recap", "Make a manga recap"),
         plain("images", "Make or change a picture with a local model"),
         plain("thumbnail", "Make a thumbnail"),
@@ -212,7 +213,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
     ("3D", &["space-3d", "-", "add-camera", "add-light", "-", "stand", "spread", "-", "view-camera", "view-free", "camera-here"]),
     ("Markers", &["marker", "prev-marker", "next-marker", "-", "beats"]),
     ("Text", &["add-title", "add-caption", "captions", "style-all", "import-captions"]),
-    ("Create", &["song", "beatcut", "sketch", "craft", "compose", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
+    ("Create", &["song", "beatcut", "sketch", "craft", "compose", "documentary", "recap", "images", "fill", "thumbnail", "-", "studio", "pages", "agent"]),
     ("Window", &["space-edit", "space-color", "space-effects", "space-3d", "space-audio", "space-text", "space-review", "-", "space-reset", "maximize", "fullscreen", "graph", "scopes"]),
 ];
 

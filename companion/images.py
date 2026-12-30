@@ -15,10 +15,12 @@ ready, prepare = ai.ready, ai.prepare
 
 
 def check(options):
-    words = {k: str(options.get(k) or "").strip() for k in ("prompt", "avoid")}
-    if not words["prompt"] or max(map(len, words.values())) > 4000:
+    many = options.get("prompts", [options.get("prompt")])
+    if not isinstance(many, list) or not 1 <= len(many) <= 12:
+        raise ValueError("Between 1 and 12 different pictures can be made in one go.")
+    out = {"prompts": [str(p or "").strip() for p in many], "avoid": str(options.get("avoid") or "").strip()}
+    if not all(out["prompts"]) or max(map(len, [*out["prompts"], out["avoid"]])) > 4000:
         raise ValueError("Describe the picture in up to 4000 characters.")
-    out = {**words}
     for name, low, high, fallback in (("width", 256, 2048, 1024), ("height", 256, 2048, 1024), ("count", 1, 4, 1), ("seed", 0, 2**31 - 1, 0)):
         value = options.get(name, fallback)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
@@ -31,7 +33,10 @@ def check(options):
 
 
 def job(options):
-    """Called by the worker: `input` may hold a picture to change. `result.zip` holds the new pictures."""
+    """Called by the worker: `input` may hold a picture to change. `result.zip` holds the new pictures.
+
+    `prompts` asks for several different pictures, which is much faster than one job for each: the model loads once.
+    """
     import extensions
     import machine
     import settings
@@ -136,7 +141,7 @@ def paint():
             shrink(reader)
         pipe = Kind.from_pretrained(folder, text_encoder=reader, transformer=None, vae=None, local_files_only=True)
         with torch.inference_mode():
-            call["prompt_embeds"] = pipe.encode_prompt(want["prompt"], device=device, **want["reader"])[0]
+            asked = [{"prompt_embeds": pipe.encode_prompt(words, device=device, **want["reader"])[0]} for words in want["prompts"]]
         del pipe, reader
         clear()
         tell("Loading the model")
@@ -152,7 +157,8 @@ def paint():
     else:
         tell("Loading the model")
         pipe = Kind.from_pretrained(folder, torch_dtype=exact, local_files_only=True, add_watermarker=False)
-        call.update(prompt=want["prompt"] + want.get("always", ""), negative_prompt=", ".join(filter(None, [want["avoid"], want.get("never")])))
+        asked = [{"prompt": words + want.get("always", "")} for words in want["prompts"]]
+        call.update(negative_prompt=", ".join(filter(None, [want["avoid"], want.get("never")])))
         if small:
             pipe.enable_model_cpu_offload()
         else:
@@ -164,9 +170,10 @@ def paint():
     elif want["change"]:
         call["image"] = Image.open("input").convert("RGB")
         call["image"].thumbnail((1440, 1440))
-    total = want["steps"] * want["count"]
-    for i in range(want["count"]):
-        tell(f"Painting {i + 1} of {want['count']}" if want["count"] > 1 else "Painting", i / want["count"])
+    pictures = [words for words in asked for _ in range(want["count"])]
+    total = want["steps"] * len(pictures)
+    for i, words in enumerate(pictures):
+        tell(f"Painting {i + 1} of {len(pictures)}" if len(pictures) > 1 else "Painting", i / len(pictures))
 
         def step(_pipe, number, _time, kept, i=i):
             tell(None, (i * want["steps"] + number + 1) / total)
@@ -176,10 +183,10 @@ def paint():
             noise = torch.Generator("cpu").manual_seed(want["seed"] + i + again * 1000)
             if keep:
                 call["latents"] = keep.start(noise)
-            picture = pipe(**call, generator=noise, callback_on_step_end=step).images[0]
+            picture = pipe(**call, **words, generator=noise, callback_on_step_end=step).images[0]
             if not keep or not keep.untouched(picture):
                 break
-        picture.save(f"picture{i}.png")
+        picture.save(f"picture{i:02}.png")
 
 
 if __name__ == "__main__":

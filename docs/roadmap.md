@@ -12,6 +12,7 @@ The current release is the [0.8.0 preview](https://github.com/7sinsMonocut/monoC
 | Sound | Mixer with buses, graphic EQ, compressor, gate, de-esser, echo, reverb, tape and vinyl sound, ducking, loudness, beats, silence removal, recording, pitch-safe speed | Sends, noise reduction by model |
 | Characters | Drawing by hand frame by frame, lip sync for drawn mouths and sets of pictures, drawn and VRM avatars, avatars from one picture, gestures and moods, live control with mouse and webcam, acting from captions, a window for streaming programs | Several drawing layers in one film |
 | Captions | SRT, WebVTT, ASS, LRC, styles, karaoke | Word-by-word editing, SBV |
+| Documentary | Script with chapters, names, places, sources and quotations, pictures from files or a model, narration, moving stills, credits | Maps, archive search inside monoCut |
 | Manga recap | Panel finding, strip joining, AI hand-off with checks, takes, captions, thumbnails | Non-rectangular panel finding, online source checks |
 | Music video | Tags, tapped or imported lyric times, sound styles, layouts, sound pictures as layers, song writing and remakes on your own computer | Remaking only part of a song |
 | Tracking | Color windows follow an object, items follow something in the video | Faces and people |

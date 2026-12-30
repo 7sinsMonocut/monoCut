@@ -343,7 +343,9 @@ thread_local! {
 
 fn shortcuts(e: &KeyboardEvent) -> Option<Msg> {
     if e.key() == "Escape" {
-        return Some(Msg::Cmd("escape"));
+        // A window over the editor closes itself, also when none of its fields has the focus.
+        let window = web_sys::window()?.document()?.query_selector("dialog:modal").ok()?;
+        return window.is_none().then_some(Msg::Cmd("escape"));
     }
     let element = e.target()?.dyn_into::<web_sys::Element>().ok()?;
     let tag = element.tag_name();

@@ -9,6 +9,7 @@ import { recipeOf, sfxId, sfxItem } from './sfx'
 import { usedRecipes } from './recipe'
 import { circular, stored, type Nest } from './nest'
 import { spanOf } from './warp'
+import { readKept, type Kept } from './tale'
 
 export type Kind = 'audio' | 'overlay' | 'font' | 'model'
 export interface TrackFlags {
@@ -79,6 +80,8 @@ export interface Layers {
   tracks: Layer[]
   /** Timelines that layers of the kind 'nest' show, by ID. */
   nests?: Record<string, Nest>
+  /** The script of a documentary and the pictures of its parts. */
+  tale?: Kept
   visual: Visual
   blur: number
   color?: ColorGrade
@@ -378,6 +381,7 @@ export async function restore(project: Project, assets: Map<string, File>) {
         validateLook(t.look)
         restoreSound(t, data.library)
       }
+  data.tale = readKept(data.tale)
   validateLayers(data)
   return data
 }
@@ -431,7 +435,7 @@ export function rollback(json: string) {
   const there = (t: Layer) => t.gen || layers.library.has(t.assetId)
   settings.tracks = settings.tracks.filter(there)
   for (const n of Object.values(settings.nests ?? {})) n.tracks = n.tracks.filter(there)
-  Object.assign(layers, { master: undefined, mixer: undefined, nests: undefined }, settings)
+  Object.assign(layers, { master: undefined, mixer: undefined, nests: undefined, tale: undefined }, settings)
 }
 export function pack(
   assets: ProjectAsset[],

@@ -254,6 +254,7 @@ impl App {
                                     <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("song"))}>{"Music video"}</button>
                                     <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("beatcut"))}>{"Beat edit"}</button>
                                     <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("recap"))}>{"Manga recap"}</button>
+                                    <button class="subtle" disabled={self.loading} onclick={link.callback(|_|Msg::Cmd("documentary"))}>{"Documentary"}</button>
                                 </div>
                             </div>
                         }

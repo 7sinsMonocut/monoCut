@@ -22,6 +22,8 @@
 | `web/monitor.ts`, `web/export.ts` | Live playback, and encoding through Mediabunny and WebCodecs |
 | `web/inspector.ts`, `web/shelf.ts`, `web/gizmo.ts`, `web/palette.ts` | Settings, left-hand tabs, handles on the preview, command search |
 | `web/recap.ts`, `web/strip.ts`, `web/story.ts` | Manga recap window, panel finding, prompt and answer checking |
+| `web/documentary.ts`, `web/tale.ts` | Documentary window. `tale.ts` is plain: it reads the script, finds the parts that stayed the same and plans camera moves. Script and pictures are kept in `layers.tale` |
+| `web/narrate.ts` | What the recap and the documentary share: one sound for each line, read, recorded or split, and music below them |
 | `web/song.ts`, `web/lyrics.ts` | Music video window and lyric timing |
 | `web/compose.ts`, `web/hear.ts` | Song maker window (`REMAKES` lists the styles) and listening for words |
 | `web/nodes.ts`, `web/gradefx.ts` | Grade settings inside a look, and the shaders that draw them |

@@ -71,6 +71,12 @@ const base = (s: TextStyle): TextCue => ({
   fontSize: 32, fontFamily: 'sans-serif', positionX: 50, positionY: s.cue.kind === 'title' ? 45 : 84, maxWidth: 90, alignment: 'center', color: '#ffffff',
   outline: true, background: false, ...s.cue, look: structuredClone(s.look),
 })
+/** A text in one of the ready styles, with its font in the project. */
+export async function styled(name: string, text: string, startMs: number, endMs: number, more: Partial<TextCue> = {}): Promise<TextCue> {
+  const s = STYLES.find((s) => s.name === name)!, cue = base(s)
+  if (s.font) cue.fontFamily = await bundled(s.font)
+  return { ...cue, text, startMs: Math.round(startMs), endMs: Math.round(endMs), ...more }
+}
 async function add(s: TextStyle) {
   const cue = base(s)
   if (s.font) cue.fontFamily = await bundled(s.font)

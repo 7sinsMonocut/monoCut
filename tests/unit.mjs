@@ -867,3 +867,43 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
   assert.equal(M.readSetup('nonsense').scenes.length, 1)
   console.log('Recorder')
 }
+{
+  // The script of a documentary: what is said, what is seen, and what stays the same after a change.
+  const T = await load('./web/tale.ts'), parts = (text) => T.readTale(text).items.filter(T.isPart)
+  const { items, problems } = T.readTale('```\n[title: Tea | A film]\n\n# One\n[picture: a hill]\n[name: Ada | Farmer]\n**Tea** grew here [1].\nFor *years*.\n\n[quote: We were happy. | Ada]\n[check: the year]\n\n## Two\nNarrator: The end.\n[source: Book, 1900]\n---\n[mood: sad]\n```')
+  assert.deepEqual(items.map((i) => (i.kind === 'card' ? [i.film, i.title, i.sub] : [i.text, i.quote])), [[true, 'Tea', 'A film'], [false, 'One', ''], ['Tea grew here. For years.', undefined], ['We were happy.', 'Ada'], [false, 'Two', ''], ['The end.', undefined]])
+  assert.deepEqual([items[2].wishes, items[2].names, items[5].sources], [['a hill'], [{ name: 'Ada', role: 'Farmer' }], ['Book, 1900']])
+  assert.equal(problems.length, 2), assert.match(problems[0], /Line 11: the writer was not sure\. the year/), assert.match(problems[1], /"mood"/)
+  assert.deepEqual(T.readTale('   \n\n').items, [])
+  // The same words twice are two parts. Long paragraphs are divided between sentences, and every picture finds a place.
+  const twice = parts('Again.\n\nAgain.')
+  assert.ok(twice[0].key !== twice[1].key && twice[1].key.endsWith('-2'))
+  const long = parts('[picture: a]\n[picture: b]\n[picture: c]\n' + 'This sentence has about fifty letters in all of it. '.repeat(20))
+  assert.ok(long.length === 3 && long.every((p) => p.text.length < 460 && /^This.*it\.$/.test(p.text)), long.map((p) => p.text.length).join())
+  assert.deepEqual(long.flatMap((p) => p.wishes), ['a', 'b', 'c'])
+  // A changed sentence is known again, a new one is not.
+  const before = parts('The lamp was lit every evening.\n\nThree men rowed out at first light.'), now = parts('Something entirely different happened.\n\nThree men rowed out before first light.\n\nThe lamp was lit every evening.')
+  assert.deepEqual([...T.carry(before, now)], [[now[1].key, before[1].key]])
+  // The frame is always covered, however long a picture stays.
+  for (const wide of [0.62, 0.8, 1, 1.19, 1.21, 1.31, 2, 5]) for (const ms of [1000, 9000, 60000]) for (const move of ['', 'in', 'out', 'left', 'right', 'still']) for (const turn of [0, 1]) {
+    const c = T.camera(wide, ms, turn, move)
+    assert.equal(c.fit, 'cover')
+    for (const i of [0, 1]) {
+      const w = Math.max(1, wide) * c.scale[i], h = Math.max(1, 1 / wide) * c.scale[i]
+      assert.ok(c.x[i] - w / 2 <= 0.01 && c.x[i] + w / 2 >= 99.99 && c.y - h / 2 <= 0.01 && c.y + h / 2 >= 99.99, `gap: ${[wide, ms, move, turn]}`)
+    }
+  }
+  assert.equal(T.camera(0.4, 5000, 0).fit, 'blur')
+  // Pictures share a part without gaps, and a short film clip fills its time.
+  assert.deepEqual(T.shares(6000, 2), [{ picture: 0, view: 0, from: 0, to: 3000 }, { picture: 1, view: 0, from: 3000, to: 6000 }])
+  assert.deepEqual(T.shares(20000, 1).map((s) => [s.view, s.from]), [[0, 0], [1, 10000]])
+  for (const [length, need] of [[10000, 4000], [3000, 4000], [1500, 9000], [100, 5000]]) {
+    const pieces = T.fill(length, need), took = pieces.reduce((n, p) => n + (p.to - p.from) / p.speed, 0)
+    assert.ok(Math.abs(took - need) < pieces.length + 5 && pieces.every((p) => p.speed >= 0.59 && p.to <= length + 1), JSON.stringify([length, need, took, pieces[0]]))
+  }
+  assert.match(T.talePrompt({ about: 'Tea', minutes: 4, language: 'Bangla', notes: '' }), /about 540 spoken words/)
+  // What a project says is put right.
+  assert.equal(T.readKept('x'), undefined)
+  assert.deepEqual(T.readKept({ script: 5, shots: { ab: [{ id: 'q', move: 'fly', credit: 'Me' }, null, { id: 3 }], '../x': [{ id: 'q' }] } }), { script: '', shots: { ab: [{ id: 'q', credit: 'Me' }] } })
+  console.log('Documentary scripts')
+}

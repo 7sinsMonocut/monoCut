@@ -418,6 +418,7 @@ function tools() {
     ['clean-sound', 'Clean up a voice', 'Noise and hum go, every sentence is equally loud.'],
     ['revoice', 'Change the voice', 'The same words or song in another voice, also one of your own.'],
     ['stems', 'Separate voice and instruments', 'Voice, drums, bass and the rest on their own tracks.'],
+    ['documentary', 'Documentary', 'A script, pictures and a voice become a film with names, places and chapters.'],
     ['recap', 'Manga recap', 'Pages to panels to narration to an editable video.'],
     ['thumbnail', 'Thumbnail', 'A 1280 × 720 picture from this frame with your title.'],
     ['silence', 'Remove silent parts', 'Cut pauses out of the selected clip.'],

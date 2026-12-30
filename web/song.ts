@@ -16,7 +16,7 @@ import { cutOut, DEPTH, LAYOUTS, layer, revealKeys, wander } from './layouts'
 import { alignLyrics, settle, spread, tidyLyrics, timedLyrics, wordsToLines, wordTimes, type Line } from './lyrics'
 import type { TextCue } from './project'
 import { around, Bass, movement, part, scaled, USUAL } from './react'
-import { soundLength } from './recap'
+import { soundLength } from './narrate'
 import { soundLook, soundNames, SOUNDS } from './sounds'
 import { visualNames } from './visualize'
 

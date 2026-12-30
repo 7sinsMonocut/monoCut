@@ -1,8 +1,35 @@
-# Manga recap, music videos and Studio
+# Documentaries, manga recap, music videos and Studio
 
 [Editing guide](editing.md) · [Local Tools](../companion/README.md)
 
 Find all of these under **Tools**. Each one ends in an ordinary timeline, so everything it makes can be changed by hand.
+
+## Documentary
+
+**Create → Make a documentary from a script** turns a written script into a film with pictures, a voice, names, places, chapters and sources. It is saved with the project.
+
+1. **Script** — One paragraph is one part of the film and is read aloud. Lines in brackets are seen instead. **Start with the example** shows all of them.
+
+   | Write | What it does |
+   | --- | --- |
+   | `# The rock` | Starts a chapter with a title card and a marker |
+   | `[title: The long light \| A short film]` | Opening title and a second line |
+   | `[picture: a lighthouse in a storm]` | What you would like to see. Several lines give several pictures |
+   | `[name: Anna Berg \| Keeper of the light]` | Name and role at the lower left |
+   | `[place: North coast, 1901]` | Place and time at the upper left |
+   | `[source: Harbour log, 1901]` | Small line in the corner, and the list at the end |
+   | `[quote: The sea is quiet. \| Anna Berg]` | The words are shown large and read aloud |
+   | `[check: the year]` | A reminder for you. It is never shown in the film |
+
+   **Let an AI write the script** makes a prompt for an AI chat you already use. It asks for sources and forbids made-up facts, but an AI can still be wrong, so check them. monoCut does not send anything itself.
+2. **Pictures** — Add pictures and videos to each part, or **Add many in order**. **Search free pictures** opens Wikimedia Commons in a new tab with your words. With [Local Tools](../companion/README.md#extensions) and a picture model, **Make the missing pictures** draws them on your computer. The film says that these were made with AI. Write under each picture whom it is from.
+3. **Voice** — Record each part, add files, split one long reading, or let Local Tools read with a built-in voice or a copy of your own.
+4. **Video** — Choose the shape, captions, pauses and music, then **Build the film**. Still pictures move slowly, tall ones stand on a blurred copy of themselves, and short videos are slowed down or repeated until their part is over. Sound in the videos is off.
+5. **Finish** — Music with its own mood for every chapter, a thumbnail, and the chapter times and sources for the description.
+
+You can change the script later. Parts that stay the same keep their voice, and a changed part keeps its pictures. Then build the film again.
+
+Only use pictures and recordings that you may use.
 
 ## Manga recap
 

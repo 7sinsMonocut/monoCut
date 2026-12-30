@@ -11,7 +11,7 @@ import { connected, local } from './local'
 import { HOP, onsets } from './analyze'
 import { beats } from './dsp'
 import { alignLyrics, findChorus, loopOf, settle, shortPlan, tidyLyrics, wordsHeard, wordsToLines, type Line, type Word } from './lyrics'
-import { soundLength } from './recap'
+import { soundLength } from './narrate'
 import { soundLook, SOUNDS } from './sounds'
 import { takeSong } from './song'
 

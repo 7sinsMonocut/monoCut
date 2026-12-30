@@ -1,6 +1,7 @@
 import './style.css'
 import './editor.css'
 import './recap'
+import './documentary'
 import './compose'
 import './score'
 import './song'

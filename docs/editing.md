@@ -1,6 +1,6 @@
 # Editing guide
 
-[Studio, manga recap and music videos](studio.md) · [Development](development.md)
+[Studio, documentaries, manga recap and music videos](studio.md) · [Development](development.md)
 
 ## The window
 
