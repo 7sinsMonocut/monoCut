@@ -1,7 +1,7 @@
 // "Set up AI tools": what a browser says, and the whole way in the desktop program, played by a small server in front of the real scripts.
 import { run, assert } from './helper.mjs'
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +17,18 @@ await run(async (t, page) => {
   await page.locator('.palette button', { hasText: 'Set up AI tools' }).first().click()
   await page.getByRole('dialog', { name: 'Set up AI tools' }).waitFor()
 })
+
+// The scripts wait on their input while they serve the desktop program. On Windows a program that shares it hangs at its start,
+// so each one gets an input of its own. (native.py is only started by hand.)
+for (const name of (await readdir('companion')).filter((n) => n.endsWith('.py') && n !== 'native.py')) {
+  const text = await readFile('companion/' + name, 'utf8')
+  for (const { index } of text.matchAll(/subprocess\.(Popen|run|call|check_output|check_call)\(/g)) {
+    let end = text.indexOf('(', index), open = 0
+    do open += { '(': 1, ')': -1 }[text[end]] ?? 0
+    while (open && ++end < text.length)
+    assert.match(text.slice(index, end), /\bstdin=/, `${name}: a program without an input of its own, line ${text.slice(0, index).split('\n').length}`)
+  }
+}
 
 const home = await mkdtemp(join(tmpdir(), 'monocut-home-'))
 await mkdir(join(home, '.monocut'))

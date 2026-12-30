@@ -25,8 +25,8 @@ def memory():
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(now)):
                 return now.total, now.free
         if sys.platform == "darwin":
-            total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout)
-            lines = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+            total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout)
+            lines = subprocess.run(["vm_stat"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout
             size = int(lines.split("page size of ")[1].split()[0])
             count = {k.strip(): int(v.strip(" .")) for k, _, v in (line.partition(":") for line in lines.splitlines()[1:]) if v.strip(" .").isdigit()}
             return total, size * (count.get("Pages free", 0) + count.get("Pages inactive", 0) + count.get("Pages speculative", 0))

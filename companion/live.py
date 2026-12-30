@@ -38,7 +38,7 @@ def sound(handler):
     command = recorder()
     if not command:
         return handler.respond("The sound of the computer cannot be recorded here.", 400)
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         handler.send_response(200)
         handler.send_header("Content-Type", "application/octet-stream")

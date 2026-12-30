@@ -258,7 +258,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Incomplete upload.")
                 remaining -= len(part)
                 output.write(part)
-        process = subprocess.Popen([sys.executable, str(ROOT / "worker.py"), task],
+        # Its own empty input: with --serve this program waits on the input it has, and on Windows whoever shares it waits too.
+        process = subprocess.Popen([sys.executable, str(ROOT / "worker.py"), task], stdin=subprocess.DEVNULL,
                                    cwd=folder, start_new_session=True, env={**os.environ, "MONOCUT_PROGRESS": str(folder / "progress")})
         entry = {"process": process, "task": task, "folder": folder, "lock": lock, "warning": ""}
         if job:

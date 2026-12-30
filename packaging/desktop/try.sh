@@ -9,7 +9,9 @@ python=$(command -v python3 || command -v python)
 # The button "Set up AI tools", and a model that writes down a spoken sentence.
 listen() {
     rm -f dist/check-tools.json
-    "$1" --check-tools dist/check-tools.json || { cat dist/check-tools.json; exit 1; }
+    # A setup that hangs has to say so. macOS brings no timeout.
+    limit=$(command -v timeout >/dev/null && echo "timeout 420" || true)
+    $limit "$1" --check-tools dist/check-tools.json || { echo "The setup of the AI tools failed or hung."; cat dist/check-tools.json; exit 1; }
     cat dist/check-tools.json
     [ ! -f dist/speech.wav ] || "$python" packaging/desktop/listen.py
 }
