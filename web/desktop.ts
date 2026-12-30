@@ -14,6 +14,8 @@ const own = !!shell && /^(monocut\.)?localhost$/.test(location.hostname)
 export const desktop = own
 
 /** Where a project file came from, and the place of the project that is open now. */
+/** Opened files, by their number in /open. */
+export const opened = new WeakMap<File, number>()
 const places = new WeakMap<File, number>()
 let place: number | undefined, coming: number | undefined
 /** From media.ts: a project file is being read, and later it is on screen or was refused. */
@@ -55,7 +57,7 @@ function said(text: string) {
 }
 
 /** The program reads the opened files in parts, so that a project of several GB fits as well. */
-async function opened() {
+async function fetched() {
   const list = (await (await fetch('/open')).json()) as { name: string; size: number; place: number }[], files: File[] = []
   for (const [i, { name, size, place }] of list.entries()) {
     if (i < count) continue
@@ -66,6 +68,7 @@ async function opened() {
       parts.push(await got.blob())
     }
     const file = new File(parts, name)
+    opened.set(file, i)
     if (/\.monocut$/i.test(name)) places.set(file, place)
     files.push(file)
   }
@@ -87,7 +90,7 @@ async function hand(find: string, files: File[]) {
 }
 let count = 0
 async function open() {
-  const files = await opened()
+  const files = await fetched()
   count += files.length
   const project = files.find((f) => /\.(monocut|prproj|aep|drp|drt|fcpxml|otio|edl)$/i.test(f.name))
   if (project) return hand('input[type=file][accept^=".monocut"]', [project])

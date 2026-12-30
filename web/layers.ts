@@ -183,6 +183,8 @@ export const isImage = (file: File) =>
 export function openInput(file: File) {
   return new Input({ formats: ALL_FORMATS, source: new BlobSource(file) })
 }
+/** The desktop program makes a copy of files that the page cannot read (native.ts). */
+export const opener = { readable: async (file: File, _failed = false) => file }
 /** First lane with room, so new items never land on top of others. */
 export function freeLane(data: Layers, audio: boolean, from: number, to: number) {
   for (let lane = 0; lane < 62; lane++)
@@ -239,6 +241,7 @@ export async function addFile(
     layer.width = 30
     return layer
   }
+  file = await opener.readable(file)
   const source = openInput(file)
   try {
     const track =

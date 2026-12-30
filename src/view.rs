@@ -160,7 +160,7 @@ impl App {
         html! {
         <main class="editor" data-colors={self.settings.colors.clone()} data-space={self.settings.workspace.clone()} ondragover={Callback::from(|e:DragEvent|e.prevent_default())}
             ondrop={link.callback(|e:DragEvent| {e.prevent_default();files(e.data_transfer().and_then(|d|d.files()))})}>
-            <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.srt,.vtt,.ass,.lrc,.cube,.prfpset,.ffx,.mogrt,.setting,.drfx,.drx,.fs,.vs,.isf,.glsl,.frag,.dctl,.h,.aex,.prm,.ofx,.plugin,.ttf,.otf,.woff,.woff2,.glb,.gltf,.obj,.stl" ref={self.picker.clone()}
+            <input type="file" hidden=true multiple=true accept="video/*,image/*,audio/*,.mkv,.mov,.avi,.mxf,.mts,.m2ts,.wmv,.flv,.srt,.vtt,.ass,.lrc,.cube,.prfpset,.ffx,.mogrt,.setting,.drfx,.drx,.fs,.vs,.isf,.glsl,.frag,.dctl,.h,.aex,.prm,.ofx,.plugin,.ttf,.otf,.woff,.woff2,.glb,.gltf,.obj,.stl" ref={self.picker.clone()}
                 onchange={link.callback(|e:Event|{
                     let node=e.target_unchecked_into::<HtmlInputElement>();
                     let msg=files(node.files());node.set_value("");msg

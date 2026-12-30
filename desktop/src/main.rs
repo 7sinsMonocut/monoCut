@@ -8,10 +8,12 @@
 mod engine;
 mod files;
 mod page;
+mod reader;
 mod save;
 
 use engine::Engine;
 use files::Shared;
+use reader::Reader;
 use std::{path::PathBuf, sync::Arc};
 use tao::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
@@ -55,7 +57,7 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
     let shared: Shared = Shared::default();
     shared.lock().unwrap().open = asked;
     let address = if tools { files::tools_address().ok_or("monoCut Local Tools are not running.")? } else { page::HOME.to_string() };
-    let engine = Arc::new(Engine::default());
+    let engine = Arc::new((Engine::default(), Reader::new(check.is_some())));
     let mut context = WebContext::new(Some(home.join("web")));
     let view = view(&mut context, &window, tell.clone(), shared.clone(), &address, check.is_some(), engine.clone())?;
     #[cfg(target_os = "macos")]
@@ -90,7 +92,8 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
             Event::NewEvents(tao::event::StartCause::ResumeTimeReached { .. }) if leaving => *flow = ControlFlow::Exit,
             // Half-made files go away with the window.
             Event::LoopDestroyed => {
-                engine.close();
+                engine.0.close();
+                engine.1.close();
                 shared.lock().unwrap().desk.clear();
             }
             Event::Opened { urls } => {
@@ -171,7 +174,7 @@ fn window(events: &EventLoop<Told>, place: &str) -> Result<Window, tao::error::O
     }
 }
 
-fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool, engine: Arc<Engine>) -> wry::Result<wry::WebView> {
+fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, shared: Shared, address: &str, check: bool, engine: Arc<(Engine, Reader)>) -> wry::Result<wry::WebView> {
     let (page_tell, ask_tell, saved_tell) = (tell.clone(), tell.clone(), tell);
     let (served, downloads) = (shared.clone(), shared);
     let own = |url: &str| url.starts_with(page::HOME) || files::loopback(url) || url.starts_with("blob:") || url.starts_with("about:");
@@ -185,7 +188,11 @@ fn view(context: &mut WebContext, window: &Window, tell: EventLoopProxy<Told>, s
             let path = request.uri().path();
             if path == "/video" || path.starts_with("/video/") {
                 let path = path.to_string();
-                return engine.answer(&path, request.into_body(), &served, responder);
+                return engine.0.answer(&path, request.into_body(), &served, responder);
+            }
+            if path == "/read" || path.starts_with("/read/") {
+                let (path, query) = (path.to_string(), request.uri().query().unwrap_or("").to_string());
+                return engine.1.answer(&path, &query, request.into_body(), &served, check, responder);
             }
             match page::answer(&request, &served) {
             page::Reply::Now(answer) => responder.respond(answer),

@@ -1,7 +1,9 @@
 // Videos made by the desktop program (desktop/src/engine.rs). It takes finished pictures and sound, codes them on the
 // graphics card where that works, and writes them straight into the file the person has chosen.
 import { rate } from './audio'
-import { desktop } from './desktop'
+import { emit, toast } from './bus'
+import { desktop, opened } from './desktop'
+import { openInput, opener } from './layers'
 
 export type Kind = 'h264' | 'hevc' | 'prores' | 'dnxhr'
 const able = new Set<string>()
@@ -79,4 +81,61 @@ export async function native({ format, movie }: { format: string; movie?: string
   if (large) return 'h264'
   const here = await globalThis.VideoEncoder?.isConfigSupported({ codec: 'avc1.640028', width: 1280, height: 720, framerate: 30, bitrate: 4e6 }).catch(() => undefined)
   return here?.supported ? undefined : 'h264'
+}
+
+/** Can the page read the picture and the sound of this file? */
+async function plays(file: File) {
+  const input = openInput(file)
+  try {
+    const picture = await input.getPrimaryVideoTrack(), sound = await input.getPrimaryAudioTrack()
+    return !!(picture || sound) && (!picture || (await picture.canDecode())) && (!sound || (await sound.canDecode()))
+  } catch {
+    return false
+  } finally {
+    input.dispose()
+  }
+}
+const PART = 16 << 20
+const copies = new WeakMap<File, Promise<File>>()
+/** A copy that the page can read, made by desktop/src/reader.rs. */
+async function copy(file: File) {
+  const ask = async (path: string, body?: BodyInit) => {
+    const got = await fetch('/read' + path, body === undefined ? {} : { method: 'POST', body })
+    if (!got.ok) throw Error(`“${file.name}” cannot be read. ${await got.text()}`)
+    return got
+  }
+  const known = opened.get(file), at = '/' + (await (await ask('', known === undefined ? 'new' : 'open ' + known)).text()),
+    say = (share: number) => emit('notice', `Making a copy of “${file.name}” to work with: ${Math.floor(share * 100)}%`)
+  let timer = 0
+  try {
+    say(0)
+    if (known === undefined) for (let from = 0; from < file.size; from += PART) await ask(at, await file.slice(from, from + PART).arrayBuffer())
+    timer = window.setInterval(() => void ask(at + '/done').then(async (r) => timer && say(+(await r.text()) / 1000), () => {}), 700)
+    const { size, end } = (await (await ask(at + '/go', '')).json()) as { size: number; end: string }
+    const parts: Blob[] = []
+    for (let from = 0; from < size; from += PART) parts.push(await (await ask(`${at}?${from}&${PART}`)).blob())
+    clearInterval(timer)
+    timer = 0
+    toast(`“${file.name}” was copied into a kind of video that monoCut can edit. Your file stays as it is.`)
+    return new File(parts, file.name.replace(/\.[^.]+$/, '') + '.' + end, { type: end === 'wav' ? 'audio/wav' : 'video/' + end })
+  } catch (e) {
+    emit('notice', '')
+    throw e
+  } finally {
+    clearInterval(timer)
+    timer = 0
+    await ask(at + '/drop', '').catch(() => {})
+  }
+}
+opener.readable = async (file, failed = false) => {
+  if (!desktop || file.type.startsWith('image/')) return file
+  await asked
+  if (!able.size) return file
+  const made = copies.get(file)
+  if (made) return made
+  if (!failed && (await plays(file))) return file
+  const making = copy(file)
+  copies.set(file, making)
+  making.catch(() => copies.delete(file))
+  return making
 }

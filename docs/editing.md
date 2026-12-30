@@ -47,6 +47,10 @@ What works where:
 
 On an iPhone or iPad, use Screen Recording in the Control Center and import the video. The first time, monoCut measures the device and chooses a size and speed that it can keep up with. Firefox encodes slowly, so Chrome or Edge is better for Full HD with 60 pictures a second.
 
+### Other kinds of video in the desktop program
+
+With `ffmpeg` on the computer, the desktop program also opens what its web engine cannot play: ProRes, DNxHR, AVI, MXF, WMV, and H.265 where the system has no decoder. It makes a copy to work with, in high quality and at full size, and tells you how far it is. Your file stays as it is, and the project keeps the copy. HDR recordings become ordinary colors, see-through video stays see-through.
+
 ## Cut and arrange
 
 - Drag a clip to move it, or an end to trim it. **Ctrl** and drag an end moves the cut between two neighbors. **Alt** and drag slides the footage inside the clip.

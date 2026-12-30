@@ -131,6 +131,9 @@ fn known(ffmpeg: &Path) -> &'static Vec<String> {
 fn encoder(ffmpeg: &Path, plan: &Plan) -> Option<&'static str> {
     plan.kind.encoders.iter().find(|e| known(ffmpeg).iter().any(|k| k == *e) && works(ffmpeg, e, plan)).copied()
 }
+pub fn encoder_for(ffmpeg: &Path, name: &str, width: u32, height: u32, fps: f64) -> Option<&'static str> {
+    encoder(ffmpeg, &Plan { kind: KINDS.iter().find(|k| k.name == name)?, width, height, fps, bits: 8_000_000 })
+}
 /// The kinds of video this computer can make, with their encoders. Asked once.
 fn kinds() -> &'static Vec<(&'static str, &'static str)> {
     static ABLE: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
@@ -312,7 +315,7 @@ impl Drop for Film {
     }
 }
 /// A name with a colon or a percent sign stays a name.
-fn address(path: &Path) -> OsString {
+pub fn address(path: &Path) -> OsString {
     [OsStr::new("file:"), path.as_os_str()].into_iter().collect()
 }
 

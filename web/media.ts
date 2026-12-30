@@ -46,7 +46,7 @@ import {
   audioTrackCount,
   isVideoLane,
   type Layer,
-  type Layers,
+  type Layers, opener,
 } from './layers'
 import { encode, exportNote } from './export'
 import { isForeign, openForeign } from './nle/open'
@@ -241,7 +241,12 @@ async function stageProject(project: Project, assets: Map<string, File>) {
   for (const asset of project.assets) {
     const sourceFile = assets.get(asset.id)!
     if ((asset.kind ?? 'video') === 'video' || (asset.kind === 'image' && !mangaAssetIds.has(asset.id)))
-      stage.sources.push(JSON.parse(await probe(sourceFile, asset.id, asset.kind ?? 'video')))
+      stage.sources.push(JSON.parse(await probe(sourceFile, asset.id, asset.kind ?? 'video').catch(async (e) => {
+        const copy = await opener.readable(sourceFile, true)
+        if (copy === sourceFile) throw e
+        assets.set(asset.id, copy)
+        return probe(copy, asset.id, asset.kind ?? 'video')
+      })))
     if (asset.kind === 'image' && mangaAssetIds.has(asset.id)) await mangaView(sourceFile, asset.id, stage.pages)
   }
   const pages = manga?.pages?.map((page) => ({ ...page, ...stage.pages.get(page.assetId) })) ?? []
@@ -294,6 +299,7 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
       return 'null'
     }
     if (/\.monocut$/i.test(file.name) || isForeign(file.name)) throw Error('Use Open to load a project.')
+    if (!/\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i.test(file.name)) file = await opener.readable(file)
     const sound = file.type.startsWith('audio/') || (!file.type.startsWith('video/') && SOUND.test(file.name))
     if (!sound) {
       try {
@@ -301,6 +307,8 @@ async function importFile(file: File, place: boolean, at: number): Promise<strin
       } catch (error) {
         // Some recordings use a video container but only hold sound.
         if (file.type.startsWith('image/')) throw error
+        const copy = await opener.readable(file, true)
+        if (copy !== file) return await probe(copy)
         try {
           await addFile(layers, file, 'audio', soundAt, crypto.randomUUID(), !place)
         } catch {
