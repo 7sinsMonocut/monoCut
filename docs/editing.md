@@ -161,7 +161,7 @@ On the right, **Added effects** lists them from first to last. Tick one off to c
 
 **Backgrounds** are drawn by monoCut: northern lights, rain, snow, cherry petals, focus lines, neon grid, paper and many more. They fit any size and never repeat. Colors, amount, size, speed, softness and direction are on the right. **See-through** puts rain or petals over your video. The same moment always looks the same, in the preview and in the export.
 
-**Overlay**, the last group there, holds 36 pictures of light for the top of a video: film burns and light leaks, broken tape, light tunnels, sparks, hearts, bursts, energy rings, balls of dots, flames and smoke. Black is see-through in them from the start. **Blend mode** on the right set to *Screen* or *Add* makes them brighter.
+**Overlay**, the last group there, holds 36 pictures of light for the top of a video: film burns and light leaks, broken tape, light tunnels, sparks, hearts, bursts, energy rings, balls of dots, flames and smoke. Black is see-through in them from the start. **Blend** on the right set to *Add* makes them brighter.
 
 **Follow something in the picture…** beside the place of an effect lets it stick to an eye, a blade or a lamp: click the thing in the preview once.
 
