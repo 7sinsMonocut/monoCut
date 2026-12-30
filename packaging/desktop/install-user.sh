@@ -1,5 +1,7 @@
 #!/bin/sh
 # Install a completed build without root access or a dependency on the checkout.
+# With a finished desktop program (cd desktop && cargo build --release) `monocut` is that program;
+# otherwise it is a window of Chrome or Edge. `monocut-browser` is always the browser window.
 set -eu
 cd "$(dirname "$0")/../.."
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -11,7 +13,7 @@ install -m644 dist/icon-512.png "$app/icon.png"
 for asset in dist/icon.svg dist/icon-*.png dist/manifest.webmanifest; do
     [ -f "$asset" ] && install -m644 "$asset" "$app/"
 done
-cat > "$HOME/.local/bin/monocut" <<'LAUNCH'
+cat > "$HOME/.local/bin/monocut-browser.new" <<'LAUNCH'
 #!/bin/sh
 app="${XDG_DATA_HOME:-$HOME/.local/share}/monoCut"
 profile="${XDG_CONFIG_HOME:-$HOME/.config}/monoCut/chrome"
@@ -27,21 +29,29 @@ for browser in google-chrome google-chrome-stable microsoft-edge chromium chromi
 done
 exec xdg-open "$app/index.html"
 LAUNCH
-chmod 755 "$HOME/.local/bin/monocut"
-cat > "$data/applications/monocut.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=monoCut
-Comment=Edit videos, narration and subtitles locally
-Exec="$HOME/.local/bin/monocut"
-Icon=$app/icon.png
-Terminal=false
-StartupNotify=true
-Categories=AudioVideo;Video;AudioVideoEditing;
-DESKTOP
+chmod 755 "$HOME/.local/bin/monocut-browser.new"
+mv "$HOME/.local/bin/monocut-browser.new" "$HOME/.local/bin/monocut-browser"
+program=desktop/target/release/monocut
+if [ -x "$program" ] && ! ldd "$program" | grep -q "not found"; then
+    install -m755 "$program" "$HOME/.local/bin/monocut.new"
+    kind="the desktop program"
+    if command -v gst-inspect-1.0 >/dev/null && ! gst-inspect-1.0 h264parse >/dev/null 2>&1; then
+        echo "MP4 export needs one more package: sudo apt install gstreamer1.0-plugins-bad"
+    fi
+else
+    cp "$HOME/.local/bin/monocut-browser" "$HOME/.local/bin/monocut.new"
+    kind="a browser window"
+fi
+mv "$HOME/.local/bin/monocut.new" "$HOME/.local/bin/monocut"
+sed -e "s|^Exec=monocut-browser|Exec=\"$HOME/.local/bin/monocut-browser\"|" \
+    -e "s|^Exec=monocut |Exec=\"$HOME/.local/bin/monocut\" |" -e "/^TryExec=/d" -e "s|^Icon=.*|Icon=$app/icon.png|" \
+    packaging/desktop/monocut.desktop > "$data/applications/monocut.desktop"
 rm -f "$data/applications/monocut-tools.desktop"
+mkdir -p "$data/mime/packages"
+install -m644 packaging/desktop/monocut-mime.xml "$data/mime/packages/monocut.xml"
+if command -v update-mime-database >/dev/null; then update-mime-database "$data/mime"; fi
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications"; fi
-echo "Installed monoCut in $app (first app window opens maximized; Chromium remembers later window state)"
+echo "Installed monoCut in $app: monocut opens $kind"
 mkdir -p "$app/tools"
 install -m644 companion/*.py companion/*.json companion/README.md "$app/tools/"
 rm -rf "$app/tools/extensions"
