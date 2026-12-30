@@ -2,7 +2,7 @@
 
 A video editor that runs entirely on your own device. Cut and layer video, pictures, titles, shapes and sound, grade color, animate anything with keyframes, and export. Rust handles the timeline, history and interface. WebAssembly runs the same editor on desktop and mobile. Nothing is uploaded.
 
-[Open in the browser](https://7sinsmonocut.github.io/monoCut/) · [Download the 0.8.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.8.0-preview.1) · [All releases](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
+[Open in the browser](https://7sinsmonocut.github.io/monoCut/) · [Download the 0.9.0 preview](https://github.com/7sinsMonocut/monoCut/releases/tag/v0.9.0-preview.1) · [All releases](https://github.com/7sinsMonocut/monoCut/releases) · [Studio guide](docs/studio.md) · [Editing guide](docs/editing.md) · [Build and architecture](docs/development.md) · [Release plan](docs/roadmap.md) · [Workflow modules](docs/planning/media-modules.md)
 
 ![monoCut editor](docs/editor.png)
 
@@ -21,7 +21,7 @@ The installers use the browser engine already provided by each operating system,
 
 For a Linux user install from a checkout, run `npm run build` and then `sh packaging/desktop/install-user.sh`. Repeating the install replaces the offline build and preserves your browser profile. Reopen monoCut from Applications to pick up changes.
 
-**Version 0.8.0 is a preview.** It is tested on Linux with Chrome. The Windows, macOS, Android and iOS packages are built but have not been tried on real devices. The website always has the newest build from `main`, so it can be ahead of the downloads.
+**Version 0.9.0 is a preview.** It is tested on Linux with Chrome. The Windows, macOS, Android and iOS packages are built but have not been tried on real devices. The website always has the newest build from `main`, so it can be ahead of the downloads.
 
 For optional OCR, speech, online chapter import and the review-only MCP bridge on a desktop computer, see the [Local Tools guide](companion/README.md). Speech models are installed separately. Everything else works without it.
 
