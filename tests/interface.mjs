@@ -38,7 +38,8 @@ await run(async (t, page) => {
   await page.keyboard.press('Tab')
   assert.equal(await value(), 80, 'typing replaces the value')
 
-  const accent = () => page.evaluate(() => getComputedStyle(document.querySelector('main')).getPropertyValue('--accent').trim())
+  // The usual look, whatever look this check runs in.
+  const accent = () => page.evaluate(() => (delete document.documentElement.dataset.look, getComputedStyle(document.querySelector('main')).getPropertyValue('--accent').trim()))
   const gray = (c) => { const n = parseInt(c.slice(1), 16); return (n >> 16) === (n & 255) && (n >> 16) === ((n >> 8) & 255) }
   const blue = await accent()
   assert.ok(!gray(blue), 'blue at first: ' + blue)

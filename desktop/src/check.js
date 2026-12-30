@@ -1,7 +1,11 @@
 // The whole way from a picture to a finished video, as a person would click it. Only with --check.
+ipc.postMessage('stage:the script runs')
+addEventListener('error', (e) => ipc.postMessage('stage:' + e.message))
 addEventListener('load', async () => {
+  ipc.postMessage('stage:the page is loaded')
   const out = { system: MonoCutDesktop.system, engine: navigator.userAgent, secure: isSecureContext }
   const wait = async (what, find, ms = 60000) => {
+    ipc.postMessage('stage:waiting for ' + what)
     for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
       const got = find()
       if (got) return got
@@ -49,7 +53,15 @@ addEventListener('load', async () => {
     const saved = new Promise((r) => addEventListener('monocut-written', (e) => r(e.detail), { once: true }))
     link.click()
     out.saved = await Promise.race([saved, new Promise((r) => setTimeout(() => r('not saved'), 20000))])
-    out.ok = !!out.saved.ok && out.saved.size > 1000 && out.preview[0] > 180 && out.preview[1] < 90
+    // Ctrl+S: the second time goes into the same file, without a question.
+    out.project = []
+    for (let i = 0; i < 2; i++) {
+      const written = new Promise((r) => addEventListener('monocut-written', (e) => r(e.detail.name), { once: true }))
+      await new Promise((r) => setTimeout(r, 700))
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }))
+      out.project.push(await Promise.race([written, new Promise((r) => setTimeout(() => r('not saved ' + document.querySelector('[role=dialog]')?.innerText), 20000))]))
+    }
+    out.ok = !!out.saved.ok && out.saved.size > 1000 && out.preview[0] > 180 && out.preview[1] < 90 && /\.monocut$/.test(out.project[0]) && out.project[0] === out.project[1]
   } catch (e) {
     out.error = String(e?.message ?? e)
   }

@@ -181,10 +181,11 @@ addEventListener('pointerdown', (e) => {
 document.addEventListener('click', (e) => {
   if (!moving()) return
   const target = e.target as Element, way = (target.closest?.('.spaces, .shelf-tabs') as HTMLElement | null)?.dataset.way === 'back' ? -1 : 1
-  const slide = (selector: string, from: Keyframe, ms: number) =>
-    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(selector).forEach((p) => p.animate([from, {}], { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1)' })))
-  if (target.closest?.('.shelf-tabs button')) slide('.shelf-body', { opacity: 0, translate: getComputedStyle(target.closest('.shelf-tabs')!).position === 'fixed' ? `${way * 26}px 0` : `0 ${way * 22}px` }, 300)
-  else if (target.closest?.('.spaces button')) slide('.shelf, .controls-panel, .grade, .mixer', { opacity: 0, translate: `${way * 30}px 0`, scale: 0.985 }, 340)
+  // The contents move, never the scrolling box around them: Chromium can lose clicks on a box that was moved.
+  const slide = (selector: string, from: Keyframe, ms: number, most = 18) =>
+    requestAnimationFrame(() => document.querySelectorAll(selector).forEach((p, i) => i < most && p.animate([from, {}], { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1)' })))
+  if (target.closest?.('.shelf-tabs button')) slide('.shelf-body > *', { opacity: 0, translate: getComputedStyle(target.closest('.shelf-tabs')!).position === 'fixed' ? `${way * 26}px 0` : `0 ${way * 22}px` }, 300)
+  else if (target.closest?.('.spaces button')) slide(':is(.shelf-body, .inspector, .grade, .mixer) > *', { opacity: 0, translate: `${way * 30}px 0` }, 340, 40)
   else if (target.closest?.('.play')) slide('.play svg', { scale: 0.4, opacity: 0 }, 220)
 })
 

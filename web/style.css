@@ -90,7 +90,7 @@ small, .text { color: var(--muted); font-size: 12px; }
 .brand { gap: 10px; font-size: 20px; letter-spacing: -.3px; }
 .brand svg { color: #fff; }
 .brand strong { font-weight: 700; }
-.overlay, .toast { position: fixed; z-index: 4; }
+.overlay, .toast { position: fixed; z-index: 10; }
 .overlay { inset: 0; display: grid; place-items: center; background: #000a; padding: 15px; overflow: auto; }
 [role=dialog], .toast { padding: 22px; background: var(--pop); border: 1px solid #3a3a3a; box-shadow: 0 12px 48px #000a; border-radius: 12px; width: min(415px,100%); }
 [role=dialog]:has(.text-cues) { width: min(720px,100%); }

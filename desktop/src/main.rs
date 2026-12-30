@@ -58,6 +58,15 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
     #[cfg(target_os = "macos")]
     let _menu = menu();
 
+    // A check always ends, and says how far it came.
+    if check.is_some() {
+        let late = events.create_proxy();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(150));
+            let _ = late.send_event(Told::Page("late:".into()));
+        });
+    }
+    let mut stage = String::from("nothing was heard from the page");
     let mut leaving = false;
     let mut until = None;
     events.run(move |event, _, flow| {
@@ -106,6 +115,16 @@ fn start(check: Option<PathBuf>, tools: bool, asked: Vec<PathBuf>) -> Result<(),
                 }
                 ("fullscreen", on) if cfg!(windows) => window.set_fullscreen((on == "1").then_some(Fullscreen::Borderless(None))),
                 ("show", _) => shared.lock().unwrap().saved.last().map_or((), |path| files::show(path)),
+                ("stage", now) => {
+                    eprintln!("check: {now}");
+                    stage = now.to_string();
+                }
+                ("late", _) => {
+                    if let Some(file) = &check {
+                        let _ = std::fs::write(file, format!("{{\"file\":\"\",\"result\":{{\"error\":\"It took too long.\",\"stage\":{}}}}}\n", page::quote(&stage)));
+                    }
+                    *flow = ControlFlow::Exit;
+                }
                 ("check", result) => {
                     if let Some(file) = &check {
                         let saved = shared.lock().unwrap().saved.last().map_or(String::new(), |path| path.to_string_lossy().into_owned());

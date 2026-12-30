@@ -8,7 +8,8 @@ rm -f "$result"
 case "$(uname -s)" in
 Linux)
     sudo apt-get install -y ./dist/monoCut.deb
-    timeout 200 xvfb-run -a -s "-screen 0 1440x900x24" monocut --check "$result"
+    dpkg -s libwebkit2gtk-4.1-0 | grep ^Version
+    timeout 200 xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- monocut --check "$result"
     ;;
 Darwin)
     hdiutil attach -quiet -mountpoint /tmp/monocut-disk dist/monoCut.dmg

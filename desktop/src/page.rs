@@ -24,11 +24,15 @@ pub const NEEDS: &str = if cfg!(windows) {
 pub const LEAVE: &str = "(()=>{const e=new Event('beforeunload',{cancelable:true});dispatchEvent(e);setTimeout(()=>ipc.postMessage(e.defaultPrevented?'leave:busy':'leave'),150)})()";
 
 pub fn script(check: bool) -> String {
-    let base = format!(
+    let mut base = format!(
         "window.MonoCutDesktop={{version:'{}',system:'{}'}};document.addEventListener('fullscreenchange',()=>ipc.postMessage('fullscreen:'+(document.fullscreenElement?1:0)));",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS
     );
+    // WebKitGTK 2.50 uses GStreamer for WebCodecs without starting it, and the page dies. This question starts it.
+    if cfg!(target_os = "linux") {
+        base.push_str("document.createElement('video').canPlayType('video/mp4');");
+    }
     if check { base + include_str!("check.js") } else { base }
 }
 

@@ -96,5 +96,22 @@ await run(async (t, page) => {
     const top = document.querySelector('.shelf-body').getBoundingClientRect().top
     return top > 0 && top < innerHeight * 0.75
   })
+  // A window lies over the preview and the tabs, in every look.
+  for (const id of ['glass', 'android', '']) {
+    if ((await look()) !== id) await page.evaluate((id) => (id ? (document.documentElement.dataset.look = id) : delete document.documentElement.dataset.look), id)
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.locator('.menu-bar').getByRole('menuitem', { name: 'File', exact: true }).click()
+    await page.locator('.drop-menu button', { hasText: 'Export' }).first().click()
+    const window = page.locator('[role=dialog]')
+    await window.waitFor()
+    await page.waitForTimeout(600)
+    const covered = await window.evaluate((d) => {
+      const b = d.getBoundingClientRect(), hidden = []
+      for (let y = Math.max(0, b.top) + 12; y < Math.min(innerHeight, b.bottom) - 12; y += 40) if (!d.contains(document.elementFromPoint(b.x + b.width / 2, y))) hidden.push(Math.round(y))
+      return hidden
+    })
+    assert.deepEqual(covered, [], `nothing lies over the window in the look “${id}”`)
+    await t.click('Close')
+  }
   console.log('Classic first, glass and tinted, picture unchanged, lenses, restart, menu switch, movement, phone tabs: ok')
 })

@@ -256,7 +256,7 @@
   }
   & .menu button { animation:rise .3s ease backwards; animation-delay:calc(min(sibling-index(), 14) * 12ms) }
   & .ghost {
-    position:fixed; z-index:9; pointer-events:none; background:var(--pop); backdrop-filter:blur(14px); box-shadow:var(--rim-bright); animation:leave .2s ease-in forwards
+    position:fixed; z-index:11; pointer-events:none; background:var(--pop); backdrop-filter:blur(14px); box-shadow:var(--rim-bright); animation:leave .2s ease-in forwards
   }
 
   /* Groups on the right open like a drawer. */
