@@ -25,8 +25,16 @@ function gpu() {
 }
 export const microphone = asks && !!nav.mediaDevices?.getUserMedia && 'MediaRecorder' in window
 export const camera = asks && !!nav.mediaDevices?.getUserMedia
-/** The longest side of an export that is worth offering. */
-export const maxEdge = () => (weak ? 1280 : touch || light ? 1920 : 3840)
+/** The longest side of an export that is worth offering: a first guess, and what the video chip has shown. */
+let proven = 0
+export const maxEdge = () => Math.max(weak ? 1280 : touch || light ? 1920 : 3840, proven)
+/** Phones differ too much to guess, so the video chip is asked once, a moment after the start. */
+export async function learn(strength: (top: number) => Promise<number>) {
+  if (maxEdge() >= 3840) return false
+  const memory = nav.deviceMemory ?? 4, before = maxEdge()
+  proven = await strength(memory < 3 ? 1920 : 3840)
+  return maxEdge() > before
+}
 
 type Rule = [reason: string, applies: () => boolean]
 const TOOLS: Rule = ['Needs the AI tools. Choose Set up AI tools under Extensions on a computer', () => !connected],

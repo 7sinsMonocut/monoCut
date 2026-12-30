@@ -1,13 +1,15 @@
 // Live playback. Media elements supply decoded pictures and sound; the shared
 // Renderer composes them. Preview and export therefore agree frame for frame.
+import { CanvasSink } from 'mediabunny'
 import { tailOf } from './flow'
 import { channelAt, MASTER, outOf, settingsAt, worklet, type Sound, type StripSettings } from './audio'
 import { emit } from './bus'
 import { artReady } from './art'
 import { CUT, Renderer, findClip, isPicture, showsSound, type Frame, type Sequence } from './draw'
 import { findPart, parts } from './nest'
-import { isAudible, isVisible, layerEnd, layers, layerTrackId, primaryAudible, primaryVisible } from './layers'
+import { isAudible, isVisible, layerEnd, layers, layerTrackId, openInput, primaryAudible, primaryVisible } from './layers'
 import { heardAt } from './listen'
+import { copying, hold, lightCopy, onLight } from './light'
 import { Space } from './scene'
 import { WINDOW } from './visualize'
 import { text, value, type Look } from './look'
@@ -38,6 +40,9 @@ interface Player {
   el: HTMLMediaElement
   url: string
   own: boolean
+  /** The source this belongs to, and the light copy that plays instead of it. */
+  source: string
+  light: string
   strip?: AudioNode
   /** Mixer channel the strip is plugged into. */
   channel?: string
@@ -250,7 +255,9 @@ function needs(from: number, to: number): Need[] {
 }
 function player(n: Need, now: number) {
   let p = players.get(n.id)
-  if (p && !n.file && p.url !== n.url) {
+  const light = n.kind === 'video' ? lightCopy(n.file ?? files.get(n.url)) : ''
+  // A finished copy takes over while nothing moves.
+  if (p && ((!n.file && p.source !== n.url) || (!playing && p.light !== light))) {
     release(n.id)
     p = undefined
   }
@@ -258,11 +265,11 @@ function player(n: Need, now: number) {
     const el = document.createElement(n.kind === 'audio' ? 'audio' : 'video')
     el.preload = 'auto'
     if (el instanceof HTMLVideoElement) el.playsInline = true
-    const url = n.file ? URL.createObjectURL(n.file) : n.url
+    const url = light || (n.file ? URL.createObjectURL(n.file) : n.url)
     el.src = url
     el.onseeked = el.onloadeddata = () => draw()
     el.onerror = () => emit('error', 'Preview unavailable for this media. Try H.264 MP4, or convert the file.')
-    p = { el, url, own: !!n.file, used: now }
+    p = { el, url, own: !!n.file && !light, source: n.url, light, used: now }
     players.set(n.id, p)
   }
   p.used = now
@@ -362,6 +369,28 @@ const frames = (id: string): Frame | undefined => {
 }
 /** Current undecorated picture of one clip or layer. */
 export const frameOf = (id: string) => frames(id)
+/** The same pictures from the original files, for a still that is kept. The preview may play light copies. */
+export async function originals(ids = [...players].filter(([, p]) => p.light).map(([id]) => id)) {
+  const sharp = new Map<string, Frame>()
+  await Promise.all(needs(position, position + 1).map(async (n) => {
+    if (!ids.includes(n.id) || !players.get(n.id)?.light || n.start > position) return
+    const file = n.file ?? files.get(n.url)
+    if (!file) return
+    const input = openInput(file)
+    try {
+      const video = await input.getPrimaryVideoTrack()
+      if (!video || !(await video.canDecode())) return
+      const first = await video.getFirstTimestamp(), last = Math.max(first, (await video.computeDuration()) - 0.001),
+        got = await new CanvasSink(video, { alpha: true }).getCanvas(Math.min(last, first + sourceAt(n, position) / 1000 + 0.001))
+      if (got) sharp.set(n.id, { image: got.canvas, w: got.canvas.width, h: got.canvas.height })
+    } catch {
+      // The picture of the copy is still a picture.
+    } finally {
+      input.dispose()
+    }
+  }))
+  return (id: string) => sharp.get(id) ?? frames(id)
+}
 const wave = new Float32Array(2048)
 /** Samples behind the sound pictures: live while playing, decoded for the playhead while paused. */
 let heard = new Float32Array(WINDOW),
@@ -501,6 +530,7 @@ function tick(now: number) {
 let loopId = 0
 export function pause() {
   playing = false
+  hold('play', false)
   cancelAnimationFrame(loopId)
   for (const p of players.values()) if (!p.el.paused) p.el.pause()
   meter()
@@ -514,6 +544,7 @@ export async function play(at: number, rate: number, repeat: boolean) {
   if (speed > 0 && (position >= hi - 1 || position < lo)) position = lo
   if (playing) return
   playing = true
+  hold('play', true)
   // Playback never waits long for the sound device; it may be missing entirely.
   starting ??= startSound().catch(() => {})
   await Promise.race([starting, new Promise((r) => setTimeout(r, 400))])
@@ -544,12 +575,19 @@ export function setSequence(json: string) {
     }
   const ids = new Set([...seq.clips.map((c) => c.id), ...parts(layers).flatMap(({ t }) => [t.id, t.id + CUT])])
   for (const id of [...players.keys()]) if (!ids.has(id)) release(id)
+  // Everything on the timeline gets its light copy, not only what is on screen.
+  for (const c of seq.clips) if (c.kind === 'video') lightCopy(files.get(c.url))
+  for (const { t } of parts(layers)) {
+    const item = layers.library.get(t.assetId)
+    if (item?.kind === 'overlay' && !item.image) lightCopy(item.file)
+  }
   draw()
 }
 // Figures may have been drawn before their pictures were there.
 void artReady.then(() => draw())
 export function resetMonitor() {
   playing = false
+  hold('play', false)
   cancelAnimationFrame(loopId)
   for (const id of [...players.keys()]) release(id)
   for (const image of stills.values()) if (image !== 'loading') image.close()
@@ -584,13 +622,24 @@ export async function grab(type = 'image/png') {
   canvas.height = seq.height
   const own = new Renderer()
   const sound = showsSound(layers) ? await heardAt(seq, layers, files, position, new AbortController().signal).catch(() => undefined) : undefined
-  own.render(canvas.getContext('2d', { alpha: false })!, seq, layers, position, frames, { heard: sound, paused: true })
+  own.render(canvas.getContext('2d', { alpha: false })!, seq, layers, position, await originals(), { heard: sound, paused: true })
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type))
   own.close()
   if (!blob) throw Error('Could not capture this frame.')
   return blob
 }
 addEventListener('resize', () => draw())
+/** Says what is going on, and changes over to a finished copy. */
+onLight(() => {
+  const now = copying(), stage = document.querySelector('#stage')
+  let note = document.querySelector('#light-note')
+  if (now && stage) {
+    if (!note) stage.append((note = Object.assign(document.createElement('small'), { id: 'light-note' })))
+    note.textContent = `Light copy for the preview: ${Math.floor(now.share * 100)}%` + (now.more ? `, ${now.more} more to do` : '')
+    note.setAttribute('title', now.name + ' is large. The preview plays a small copy, the export reads the original.')
+  } else note?.remove()
+  if (!now) draw()
+})
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) draw()
 })

@@ -3,6 +3,8 @@ interface Android {
   choose(name: string, mime: string): void
   append(base64: string): boolean
   finish(success: boolean): void
+  /** Newer apps can keep the screen on. */
+  awake?(on: boolean): void
 }
 declare global {
   interface Window { MonoCutFiles?: Android; writeMovie?: () => Promise<void> }
@@ -11,6 +13,15 @@ let movie: Blob | undefined
 export function remember(blob: Blob) {
   movie = blob
   return URL.createObjectURL(blob)
+}
+/** Keep the screen on while a video is made. A phone that goes to sleep stops the page. Returns how to end it. */
+export async function awake() {
+  window.MonoCutFiles?.awake?.(true)
+  const lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
+  return () => {
+    window.MonoCutFiles?.awake?.(false)
+    void lock?.release().catch(() => {})
+  }
 }
 const DRAFT = /^export-.*\.(mp4|webm)$/
 type Folder = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> }
@@ -73,7 +84,7 @@ if (window.MonoCutFiles) {
     const a = (e.target as Element)?.closest('a[download]')
     if (!a || !movie) return
     e.preventDefault()
-    const blob = movie
+    const blob = movie, words = a.lastChild, label = words?.nodeType === 3 ? words.textContent : null
     // Send bounded chunks to the selected file, never the whole movie as Base64.
     window.writeMovie = async () => {
       const chunk = 192 * 1024
@@ -86,10 +97,15 @@ if (window.MonoCutFiles) {
             reader.readAsDataURL(blob.slice(offset, offset + chunk))
           })
           if (!android.append(data)) throw Error('write failed')
+          // A long video takes a while to copy.
+          if (label !== null) words!.textContent = `Saving ${Math.floor((Math.min(blob.size, offset + chunk) / blob.size) * 100)}%`
         }
         android.finish(true)
       } catch { android.finish(false) }
-      finally { delete window.writeMovie }
+      finally {
+        delete window.writeMovie
+        if (label !== null) words!.textContent = label
+      }
     }
     android.choose(a.getAttribute('download')!,blob.type)
   })

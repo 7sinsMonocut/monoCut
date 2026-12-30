@@ -125,6 +125,24 @@ impl Settings {
         if matches!(self.kind(), "prores" | "dnxhr") { "mov" } else { &self.format }
     }
 
+    /// A bitrate that keeps this size clean, in Mbps.
+    fn enough(edge: u32) -> u32 {
+        match edge {
+            0..=1280 => 3,
+            1281..=1920 => 6,
+            1921..=2560 => 12,
+            _ => 24,
+        }
+    }
+
+    /// Change the size. The bitrate goes along, unless a higher one was chosen by hand.
+    pub fn resize(&mut self, edge: u32) {
+        if self.mbps <= Self::enough(self.edge) {
+            self.mbps = Self::enough(edge);
+        }
+        self.edge = edge;
+    }
+
     /// Keep manual values intact for when low-power mode is turned off.
     pub fn effective(&self) -> Self {
         if self.eco {
@@ -183,6 +201,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_larger_size_brings_its_bitrate() {
+        let mut s = Settings::default();
+        s.resize(3840);
+        assert_eq!((s.edge, s.mbps), (3840, 24));
+        s.resize(1920);
+        assert_eq!(s.mbps, 6);
+        s.mbps = 50;
+        s.resize(3840);
+        assert_eq!(s.mbps, 50);
+        assert!(s.valid());
+    }
+
     #[test]
     fn low_power_reduces_work() {
         let s = Settings {

@@ -235,6 +235,14 @@ export const PROPS: Record<string, Prop> = {
   ...styleProps(),
   ...nodeProps(),
 }
+const HEARD = new Set(['audio', 'eq', 'bands', 'clean', 'dynamics'])
+/** Whether a look changes nothing that can be seen. Only its sound may be different. */
+export const unseen = (look?: Look | null) =>
+  !look ||
+  (!look.p?.length && !look.m?.length && !look.d && !look.f && !look.a?.length && !Object.keys(look.c ?? {}).length &&
+    Object.entries(look.v ?? {}).every(([name, v]) => v === PROPS[name]?.def || HEARD.has(PROPS[name]?.group)) &&
+    Object.entries(look.k ?? {}).every(([name, keys]) => !keys.length || HEARD.has(PROPS[name]?.group)) &&
+    Object.entries(look.s ?? {}).every(([name, v]) => !v || name === 'label' || name === 'pitch' || name === 'noise' || /^e\dt$/.test(name)))
 const color = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
 const oneOf =
   (...names: string[]) =>

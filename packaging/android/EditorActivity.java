@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.Gravity;
+import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -242,6 +243,13 @@ public final class EditorActivity extends Activity {
                 stream = getContentResolver().openOutputStream(target);
                 view.evaluateJavascript("window.writeMovie()",null);
             } catch (IOException e) { finish(false); }
+        }
+        /** The screen stays on while a video is made, because a sleeping phone stops the page. */
+        @JavascriptInterface public void awake(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
         @JavascriptInterface public synchronized boolean append(String data) {
             if (stream == null) return false;

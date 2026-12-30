@@ -4,6 +4,7 @@ import { extra } from './actions'
 import { emit, toast } from './bus'
 import { button, el } from './controls'
 import { maxEdge, showEverything } from './device'
+import { lightCopies } from './light'
 import { sheet } from './jobs'
 import { connected, onConnect, settingsFile } from './local'
 
@@ -42,6 +43,7 @@ export const SETTINGS: Setting[] = [
   { id: 'project.addImports', group: 'Projects', label: 'Add imports to timeline', usual: true, editor: 'append' },
   { id: 'playback.loop', group: 'Playback', label: 'Loop playback', usual: false, editor: 'repeat' },
   { id: 'playback.step', group: 'Playback', label: 'Arrow key step', usual: 1, editor: 'step', options: pairs([[1, '1 second'], [5, '5 seconds'], [10, '10 seconds']]) },
+  { id: 'playback.lightCopies', group: 'Playback', label: 'Light copies of large videos', note: 'The preview plays small copies of videos larger than 1080p. The export always reads the original files.', usual: 'auto', options: pairs([['auto', 'On phones and small computers'], ['always', 'Always'], ['never', 'Never']]) },
   { id: 'export.format', group: 'Export', label: 'Usual format', usual: 'webm', editor: 'format', options: pairs([['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF'], ['wav', 'WAV, sound only']]) },
   { id: 'export.longEdge', group: 'Export', label: 'Usual size', usual: 1280, editor: 'edge', options: () => ([[854, '480p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']] as [number, string][]).filter(([n]) => n <= Math.max(maxEdge(), Number(values['export.longEdge']) || 0)) },
   { id: 'export.framesPerSecond', group: 'Export', label: 'Usual frame rate', usual: 30, editor: 'fps', options: pairs([[24, '24'], [25, '25'], [30, '30'], [48, '48'], [60, '60']]) },
@@ -133,6 +135,7 @@ export const onSettings = (fn: () => boolean | void) => {
 }
 /** Hand the values over to the editor: all of them at the start, later only the changed ones, because an open project has its own. */
 function apply(before?: Map<string, Value>) {
+  lightCopies(String(setting('playback.lightCopies')))
   showEverything(setting('interface.tools') === 'all')
   const out: Record<string, unknown> = {},
     plugins: Record<string, boolean> = {}

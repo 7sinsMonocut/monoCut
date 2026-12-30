@@ -9,7 +9,7 @@ import { addFile, freeLane, isVideoLane, layers, layerSpan, type Layer } from '.
 import type { Look } from './look'
 import { putKey } from './look'
 import { sourceAt, timeOf } from './warp'
-import { frameOf, grab, sequence } from './monitor'
+import { grab, originals, sequence } from './monitor'
 import { palette } from './palette'
 import { remember } from './save'
 import { CueTarget, LayerTarget, target } from './target'
@@ -117,7 +117,7 @@ const handlers: Record<string, Handler> = {
     emit('edit')
   },
   async freeze(c) {
-    const frame = c.clip && frameOf(c.clip.id)
+    const frame = c.clip && (await originals([c.clip.id]))(c.clip.id)
     if (!frame) throw Error('Move the playhead onto a video clip first.')
     const canvas = el('canvas')
     canvas.width = frame.w

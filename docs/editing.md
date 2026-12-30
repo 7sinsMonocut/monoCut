@@ -432,6 +432,14 @@ Open **Settings** from the header or the start page. Type to search, and use **R
 
 ## Phones, tablets and small computers
 
+### 4K on a phone
+
+- **Light copies.** A video larger than 1080p gets a small copy (1280 px) in the background, which the preview plays. The note in the corner of the preview shows how far it is. Playing and exporting come first. Exports, stills and freeze frames always read the original file. The copies stay in the storage of the app or browser, together at most about 3 GB, and unused ones go after 30 days. **Settings → Playback → Light copies of large videos** turns them on for every computer, or off.
+- **Sizes that work.** Shortly after the first start monoCut lets the video chip code a few pictures, and then offers the largest size it makes fast enough, up to 4K. Phones with 2 GB of memory or less stop at 1080p.
+- **Plain cuts are faster.** When the whole film shows only video clips in their own size, without effects, text or other layers, each picture goes straight from the decoder to the encoder. Speed, volume and sound tools do not matter for this, but every clip has to have the same size and colors.
+- **H.265** is offered under **Format** when the video chip makes it. The file is about half as large.
+- The screen stays on during an export. Keep the app in front, because Android and iOS stop apps in the background. A 4K film needs about 180 MB a minute at 24 Mbps, and in the Android app twice that while it is being saved.
+
 monoCut leaves out what cannot work on the device: tools that need a local model when the [AI tools](ai-tools.md) are not set up, voice recording and webcam control in the Android app, 3D and other heavy work on phones with little memory, and export sizes that are too large for it. **Tools → more tools on other devices** lists what is missing and why. **Settings → Tools to show** brings everything back.
 
 While playing, the preview becomes smaller when the device cannot keep up. It is sharp again when you pause, and exports are not affected.

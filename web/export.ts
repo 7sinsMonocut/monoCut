@@ -1,8 +1,10 @@
 import { tailOf } from './flow'
 import { crowd } from './avatar'
+import { hold } from './light'
+import { awake } from './save'
 import {
   Output, Mp4OutputFormat, WebMOutputFormat, WavOutputFormat, StreamTarget, BufferTarget, CanvasSource, CanvasSink,
-  AudioBufferSource, canEncodeVideo, type Input, type InputVideoTrack,
+  AudioBufferSource, canEncodeVideo, VideoSampleSink, VideoSampleSource, type Input, type InputVideoTrack, type VideoSample,
 } from 'mediabunny'
 import { Crew } from './encoders'
 import { soundCodec } from './codec'
@@ -14,7 +16,7 @@ import type { Film } from './native'
 import { parts, stored } from './nest'
 import { type Layers, isVisible, layerEnd, layers, lengthOf, openInput, primaryVisible, tracksFor } from './layers'
 import { soundsOf } from './listen'
-import { PROPS, text, value, type Look } from './look'
+import { PROPS, text, unseen, value, type Look } from './look'
 import { rateAt, sourceAt } from './warp'
 import type { TextCue } from './project'
 import { SceneRenderer, type Scene } from './scenes'
@@ -28,7 +30,7 @@ export interface Plan {
   textCues: TextCue[]
   width: number
   height: number
-  settings: { format: 'webm' | 'mp4' | 'wav' | 'gif'; fps: number; mbps: number; eco: boolean }
+  settings: { format: 'webm' | 'mp4' | 'wav' | 'gif'; fps: number; mbps: number; eco: boolean; movie?: string }
   mangaScenes?: Scene[]
   /** Optional in and out points in timeline ms. */
   range?: [number, number] | null
@@ -56,15 +58,20 @@ const largest = (look?: Look | null) => {
 
 /** Sequential decoder pool. Each picture is decoded once, in order. */
 class Decoder {
-  private open = new Map<Picture, { stream?: ReturnType<CanvasSink['canvasesAtTimestamps']>; frame?: Frame }>()
+  private open = new Map<Picture, { stream?: ReturnType<CanvasSink['canvasesAtTimestamps']>; raw?: ReturnType<VideoSampleSink['samplesAtTimestamps']>; sample?: VideoSample; frame?: Frame }>()
   private waiting: Picture[]
   private now = new Map<string, Frame>()
   /** Unpacked stills with the pictures that use them. One still takes many times the size of its file. */
   private stills = new Map<File, { image: Promise<ImageBitmap>; users: Set<Picture> }>()
-  constructor(pictures: Picture[], private fps: number, private origin: number, private end: number) {
+  /** With `raw`, pictures stay as the video chip gave them. See `untouched`. */
+  constructor(pictures: Picture[], private fps: number, private origin: number, private end: number, private raw = false) {
     this.waiting = pictures.slice().sort((a, b) => a.start - b.start)
   }
   get = (id: string) => this.now.get(id)
+  /** The decoded picture of this moment. Belongs to the decoder. */
+  sample() {
+    for (const { sample } of this.open.values()) if (sample) return sample
+  }
   private unpack(t: Picture) {
     let still = this.stills.get(t.still!)
     if (!still) {
@@ -104,6 +111,10 @@ class Decoder {
           yield Math.min(final, first + Math.max(0, source) / 1000)
         }
       }
+      if (this.raw) {
+        this.open.set(t, { raw: new VideoSampleSink(video).samplesAtTimestamps(times()) })
+        continue
+      }
       const w = await video.getDisplayWidth(), h = await video.getDisplayHeight()
       const k = Math.min(1, t.max / Math.max(w, h))
       const sink = new CanvasSink(video, {
@@ -118,8 +129,18 @@ class Decoder {
     for (const [t, state] of this.open) {
       if (ms >= t.end) {
         await state.stream?.return(undefined)
+        await state.raw?.return(undefined)
+        state.sample?.close()
         this.open.delete(t)
         this.pack(t)
+        continue
+      }
+      if (state.raw) {
+        const next = (await state.raw.next()).value
+        if (next) {
+          state.sample?.close()
+          state.sample = next
+        } else if (!state.sample) throw Error('No decodable picture at this cut. Try trimming the source.')
         continue
       }
       if (state.stream) {
@@ -132,10 +153,34 @@ class Decoder {
     }
   }
   async close() {
-    for (const { stream } of this.open.values()) await stream?.return(undefined)
+    for (const { stream, raw, sample } of this.open.values()) {
+      await stream?.return(undefined)
+      await raw?.return(undefined)
+      sample?.close()
+    }
     for (const { image } of this.stills.values()) void image.then((i) => i.close(), () => {})
     this.stills.clear()
   }
+}
+/**
+ * Whether the finished video shows nothing but cut clips in their own size. Then every picture goes from the decoder
+ * straight to the encoder: a 4K picture is 33 MB, and drawing it would copy it several times.
+ */
+async function untouched(seq: Sequence, data: Layers, pictures: Picture[], width: number, height: number) {
+  const neutral = data.color ?? { brightness: 1, contrast: 1, saturation: 1 }
+  if (!primaryVisible(data) || data.master || data.blur || data.visual !== 'off' || seq.cues.length) return false
+  if (neutral.brightness !== 1 || neutral.contrast !== 1 || neutral.saturation !== 1) return false
+  if (data.tracks.some((t) => !t.hidden && isPicture(data, t) && isVisible(data, t))) return false
+  if (!pictures.length || pictures.length !== seq.clips.length || seq.clips.some((c) => c.kind !== 'video' || !unseen(c.look))) return false
+  // One film has one description of its colors, so all sources have to agree, and HDR needs the drawing to become SDR.
+  let colors = ''
+  for (const video of new Set(pictures.map((p) => p.video!))) {
+    if ((await video.getDisplayWidth()) !== width || (await video.getDisplayHeight()) !== height || (await video.getRotation()) || (await video.getFlip())) return false
+    if ((await video.hasHighDynamicRange()) || (await video.canBeTransparent())) return false
+    const { primaries, transfer, matrix, fullRange } = await video.getColorSpace(), mine = JSON.stringify([primaries, transfer, matrix, fullRange])
+    if ((colors ||= mine) !== mine) return false
+  }
+  return true
 }
 export let exportNote = ''
 
@@ -181,6 +226,8 @@ export async function encode(
   const pages = new SceneRenderer(files)
   const renderer = new Renderer()
   renderer.fine = 48
+  if (!preview) hold('export', true)
+  const rest = preview ? undefined : await awake()
   let crew: Crew | undefined, decoder: Decoder | undefined, blocks: ReturnType<typeof mix> | undefined
   try {
     const scenes = plan.mangaScenes ?? []
@@ -297,19 +344,22 @@ export async function encode(
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: gif })!
-    let video: CanvasSource | undefined, audio: AudioBufferSource | undefined
+    const raw = !!output && !preview && !scenes.length && (await untouched(seq, mixData, pictures, width, height))
+    let video: CanvasSource | VideoSampleSource | undefined, audio: AudioBufferSource | undefined
     if (output) {
       const size = { width, height, bitrate, frameRate: fps }
       const codec = mp4
-        ? 'avc'
+        ? plan.settings.movie === 'hevc' && (await canEncodeVideo('hevc', size))
+          ? 'hevc'
+          : 'avc'
         : plan.settings.eco && (await canEncodeVideo('vp8', size))
           ? 'vp8'
           : (await canEncodeVideo('vp9', size))
             ? 'vp9'
             : 'vp8'
       if (!(await canEncodeVideo(codec, size))) throw Error('Video encoder unavailable. Try a smaller size or another format.')
-      crew = mp4 && !preview ? await Crew.gather(canvas, fps, bitrate) : undefined
-      if (!crew) video = new CanvasSource(canvas, { codec, bitrate })
+      crew = codec === 'avc' && !preview ? await Crew.gather(canvas, fps, bitrate) : undefined
+      if (!crew) video = raw ? new VideoSampleSource({ codec, bitrate }) : new CanvasSource(canvas, { codec, bitrate })
       output.addVideoTrack(crew?.source ?? video!, { frameRate: fps })
       if (blocks) {
         const options = { numberOfChannels: 2, sampleRate: rate, bitrate: 192000 }
@@ -333,7 +383,7 @@ export async function encode(
     }
     const writer = gif ? new Gif(width, height) : undefined
     await artReady
-    decoder = new Decoder(pictures, fps, lo, hi)
+    decoder = new Decoder(pictures, fps, lo, hi, raw)
     let sceneIndex = 0,
       sceneStart = seq.total,
       blockTime = lo - 250
@@ -341,8 +391,7 @@ export async function encode(
     const heard = new Float32Array(WINDOW + 12000),
       drawn = showsSound(mixData)
     const stage = document.createElement('canvas')
-    stage.width = width
-    stage.height = height
+    if (scenes.length) Object.assign(stage, { width, height })
     const stageCtx = stage.getContext('2d')!
     for (let frame = 0; (frame * 1000) / fps < hi - lo; frame++) {
       signal.throwIfAborted()
@@ -362,6 +411,30 @@ export async function encode(
         if (block) await audio?.add(block)
         blockTime += 250
       }
+      if (raw) {
+        const sample = decoder.sample()
+        if (!sample) throw Error('No decodable picture at this cut. Try trimming the source.')
+        const time = frame / fps, length = Math.min(1 / fps, (hi - ms) / 1000)
+        if (crew) {
+          const picture = sample.toVideoFrame()
+          try {
+            await crew.add(picture, time, length)
+          } finally {
+            picture.close()
+          }
+        } else {
+          const picture = sample.clone()
+          picture.setTimestamp(time)
+          picture.setDuration(length)
+          try {
+            await (video as VideoSampleSource).add(picture)
+          } finally {
+            picture.close()
+          }
+        }
+        if (frame % 5 === 0) report((ms - lo) / (hi - lo))
+        continue
+      }
       const at = Math.max(0, Math.min(12000, Math.floor((ms - blockTime) * 48)))
       renderer.render(ctx, seq, mixData, ms, decoder.get, {
         before: () => scene && ctx.drawImage(stage, 0, 0),
@@ -371,7 +444,7 @@ export async function encode(
         writer.add(ctx.getImageData(0, 0, width, height).data, Math.round(((frame + 1) * 100) / fps) - Math.round((frame * 100) / fps))
         if (frame % 4 === 0) await new Promise((r) => setTimeout(r))
       } else if (film) await film.add(ctx.getImageData(0, 0, width, height))
-      else await (crew ? crew.add(canvas, frame / fps, Math.min(1 / fps, (hi - ms) / 1000)) : video!.add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000)))
+      else await (crew ? crew.add(canvas, frame / fps, Math.min(1 / fps, (hi - ms) / 1000)) : (video as CanvasSource).add(frame / fps, Math.min(1 / fps, (hi - ms) / 1000)))
       if (frame % 5 === 0) report((ms - lo) / (hi - lo))
     }
     await crew?.finish()
@@ -393,6 +466,8 @@ export async function encode(
     if (output?.state === 'started') await output.cancel()
     throw error
   } finally {
+    if (!preview) hold('export', false)
+    rest?.()
     await blocks?.return(undefined)
     crew?.close()
     await decoder?.close()

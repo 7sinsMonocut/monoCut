@@ -1,6 +1,7 @@
 // Videos made by the desktop program (desktop/src/engine.rs). It takes finished pictures and sound, codes them on the
 // graphics card where that works, and writes them straight into the file the person has chosen.
 import { rate } from './audio'
+import { hevc } from './encoders'
 import { emit, toast } from './bus'
 import { desktop, opened } from './desktop'
 import { openInput, opener } from './layers'
@@ -9,7 +10,7 @@ export type Kind = 'h264' | 'hevc' | 'prores' | 'dnxhr'
 const able = new Set<string>()
 const asked = desktop
   ? fetch('/video').then(async (r) => (r.ok ? ((await r.json()) as [string, string][]) : [])).then((list) => list.forEach(([kind]) => able.add(kind)), () => {})
-  : Promise.resolve()
+  : hevc().then((can) => void (can && able.add('hevc')))
 export const canMake = (kind: string) => able.has(kind)
 let looked = false
 void asked.then(() => (looked = true))

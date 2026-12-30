@@ -36,9 +36,14 @@ import './slow'
 // After everything else that reads the finished picture.
 import './before'
 import { media } from './media'
+import { emit } from './bus'
+import { learn } from './device'
+import { asked, strength } from './encoders'
 import init from '../pkg/monocut'
 
 Object.assign(globalThis, { media })
 init().catch(error => {
   document.body.textContent = 'Unable to load monoCut. ' + error
 })
+// Larger exports are offered once the video chip has shown that it makes them.
+setTimeout(() => void learn(strength).then((more) => more && emit('refit')), asked() ? 0 : 3000)

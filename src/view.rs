@@ -607,7 +607,7 @@ impl App {
                 {select("Frame shape",FRAME_NAMES.iter().copied().chain(crate::settings::own_frame(&s.frame).map(|_|("own","Its own size"))).collect(),if crate::settings::own_frame(&s.frame).is_some(){"own".into()}else{s.frame.clone()},|s,v|if v!="own"{s.frame=v})}
                 {low_power}
                 if s.eco {<p>{"Low power limits export to 854 px, 24 fps and 1 Mbps."}</p>} else {
-                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")].into_iter().filter(|(v,_)|v.parse::<u32>().is_ok_and(|v|v<=crate::browser::max_edge().max(s.edge))).collect(),s.edge.to_string(),|s,v|s.edge=v.parse().unwrap_or(1280))}
+                {select("Longest side",vec![("854","854 px"),("1280","1280 px"),("1920","1920 px"),("2560","2560 px"),("3840","3840 px (4K)")].into_iter().filter(|(v,_)|v.parse::<u32>().is_ok_and(|v|v<=crate::browser::max_edge().max(s.edge))).collect(),s.edge.to_string(),|s,v|s.resize(v.parse().unwrap_or(1280)))}
                 {select("Frame rate",vec![("24","24 fps"),("25","25 fps"),("30","30 fps"),("48","48 fps (smooth film)"),("60","60 fps")],s.fps.to_string(),|s,v|s.fps=v.parse().unwrap_or(30))}
                 if s.ending()!="mov" {{select("Video bitrate",vec![("1","1 Mbps"),("3","3 Mbps"),("6","6 Mbps"),("12","12 Mbps"),("24","24 Mbps"),("50","50 Mbps")],s.mbps.to_string(),|s,v|s.mbps=v.parse().unwrap_or(3))}}
                 }
