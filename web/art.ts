@@ -14,12 +14,21 @@ import rin from './art/face-rin.webp?inline'
 import shade from './art/face-shade.webp?inline'
 import vera from './art/face-vera.webp?inline'
 import person from './art/person.webp?inline'
+import maya from './art/person-maya.webp?inline'
+import omar from './art/person-omar.webp?inline'
+import lin from './art/person-lin.webp?inline'
+import leo from './art/person-leo.webp?inline'
+import nora from './art/person-nora.webp?inline'
+import sam from './art/person-sam.webp?inline'
+import ada from './art/person-ada.webp?inline'
+import ken from './art/person-ken.webp?inline'
 import day from './art/scene-day.webp?inline'
 import evening from './art/scene-evening.webp?inline'
 
 const FILES: Record<string, string> = {
   'body-chin': bodyChin, 'body-crossed': bodyCrossed, 'body-finger': bodyFinger, 'body-open': bodyOpen, 'body-rest': bodyRest,
   'face-kiko': kiko, 'face-shade': shade, 'face-rin': rin, 'face-kitsu': kitsu, 'face-vera': vera, 'face-nox': nox, 'face-elder': elder, 'face-mint': mint,
+  'person-maya': maya, 'person-omar': omar, 'person-lin': lin, 'person-leo': leo, 'person-nora': nora, 'person-sam': sam, 'person-ada': ada, 'person-ken': ken,
   person, 'scene-day': day, 'scene-evening': evening,
 }
 /** Ready-made heads: the setting names one of these instead of a file of the project. */

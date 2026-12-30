@@ -2,6 +2,7 @@
 // a fixed checksum and kept in this browser. Nothing here is loaded before somebody asks for it.
 import { button, el } from './controls'
 import { job, sheet } from './jobs'
+import { PEOPLE_FILE } from './people'
 
 interface Pack {
   name: string
@@ -22,6 +23,12 @@ export const PACKS: Record<string, Pack> = {
       binary: { url: VISION + 'wasm/vision_wasm_internal.wasm', size: 9574032, sha256: 'f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7' },
       model: { url: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', size: 3758596, sha256: '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff' },
     },
+  },
+  people: {
+    name: 'Realistic people',
+    about: 'Eight people with real skin, eyes and hair. They speak, look and move like every other avatar.',
+    license: 'Body: GNM by Google, Apache-2.0. Skin after Humanoit by Avetis Zakharyan and contributors, MIT',
+    files: { data: PEOPLE_FILE },
   },
 }
 let opening: Promise<IDBDatabase> | undefined

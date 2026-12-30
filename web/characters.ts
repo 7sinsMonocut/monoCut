@@ -13,6 +13,8 @@ import { clampProp, PROPS, putKey, text, value, type Look } from './look'
 import { monitorTime, sequence } from './monitor'
 import { bodyAt, GESTURES, gestureKeys, MOODS, POSED, POSES, type Arm, type Body } from './puppet'
 import { ownPresets } from './presets'
+import { peopleReady } from './person'
+import { COATS, HAIRCUTS, PEOPLE, personFile, WEAR as PLAIN } from './people'
 import { addBackdrop, grid, heading } from './shelf'
 import { LayerTarget, target } from './target'
 import { sourceAt } from './warp'
@@ -76,8 +78,19 @@ export function dress(layer: Layer) {
   const a = avatarOf(layer)
   if (!a) return
   Object.assign(layer, placed('half'), { name: a.name })
-  layer.look = { v: { ...LIFE, smile: 25 }, s: { lively: '1' } }
+  layer.look = { v: { ...LIFE, smile: 25, ...a.wear?.v }, s: { lively: '1', ...a.wear?.s } }
 }
+const files = new Map<string, File>()
+/** A realistic person. The first one asks before it downloads the shapes. */
+export async function addPerson(who: string) {
+  if (!(await peopleReady())) return
+  if (!files.has(who)) files.set(who, personFile(who))
+  await addCharacter(files.get(who)!)
+}
+const personCards = () => Object.entries(PEOPLE).map(([id, p]) => liveCard(p.name, 'Realistic person. Hair, clothes and colors can be changed', (ctx) => {
+  const f = shipped('person-' + id), { width: W, height: H } = ctx.canvas
+  if (f) ctx.drawImage(f.image, 0, 0, W, H)
+}, () => void addPerson(id).catch(oops)))
 
 /** A drawn character of the list, or one put together by chance. */
 export function addDoll(name: string, s: Record<string, string>, v: Record<string, number> = {}) {
@@ -340,6 +353,7 @@ export function avatarTab(root: HTMLElement) {
     grid(...faceCards()),
     button('Studio grid behind it', () => addBackdrop('studio')),
     button('With your own body picture…', () => void ownBody()),
+    ...(hides('people') ? [] : [heading('Realistic people', 'With real skin, eyes and hair. Click one, then change it in its settings.'), grid(...personCards())]),
     heading('Drawn by monoCut', 'Click one, then change hair, eyes, clothes and colors in its settings.'),
     grid(...castCards()),
     button('Surprise me', () => addDoll('My avatar', chance())),
@@ -443,7 +457,8 @@ export function avatarPanel(t: LayerTarget) {
     ...(a ? [el('small', [a.name, a.by && 'by ' + a.by].filter(Boolean).join(' '))] : []),
     frame,
     line(tool('perform', 'Control live…', 'Steer it while the timeline runs'), press('Act out…', () => emit('cmd', 'act'), 'Moods and gestures that fit the captions'), press('With a voice…', () => emit('cmd', 'lips'), 'The mouth follows a voice on the timeline')),
-    ...(a ? [press('Save the character as a file', () => save(layers.library.get(t.layer.assetId)!.file, a.name + '.vrm'), 'A VRM file, for other projects and programs')] : []),
+    ...(a?.wear ? [el('small', 'Body: GNM by Google (Apache-2.0). Skin after Humanoit (MIT).')] : []),
+    ...(a && !a.wear ? [press('Save the character as a file', () => save(layers.library.get(t.layer.assetId)!.file, a.name + '.vrm'), 'A VRM file, for other projects and programs')] : []),
     line(flag('Blink and look around by itself', 'lively')), prop('breath', 'Breathing'), prop('hop', 'Talking hops'),
     pickOne('Pose from here on', [['none', 'Choose…'], ...Object.entries(POSES).map(([id, p]): [string, string] => [id, p.name])], () => 'none', (id) => id !== 'none' && pose(id)),
     strengths(),
@@ -459,6 +474,13 @@ export function avatarPanel(t: LayerTarget) {
       ...TINTS.map(([name, label]) => colored(label, name, DOLL[name], name === 'dollTip' ? 'None' : '')),
       ...group('doll').map((n) => prop(n)),
       line(press('Change by chance', () => target().change((look) => void Object.assign((look.s ??= {}), chance(target().text('dollSkin', DOLL.dollSkin)))), 'Other hair, clothes and colors by chance')),
+    )
+  if (a?.wear)
+    section(
+      'Design', ['personHair', ...COATS.map((c) => c[0]), ...group('person')],
+      style('Hair', 'personHair', Object.entries(HAIRCUTS), PLAIN.personHair),
+      ...COATS.map(([name, label]) => colored(label, name, PLAIN[name])),
+      ...group('person').map((n) => prop(n)),
     )
   if (host) section('Speaking', ['mouthOpen'], prop('mouthOpen', 'Bounce'))
   else section('Face', ['joy', 'anger', 'sorrow', 'surprise', 'calm', 'lookX', 'lookY', 'winkL', 'winkR', 'brow', ...group('face').filter((n) => !['hop', 'breath'].includes(n))], ...some(['joy', 'anger', 'sorrow', 'surprise', 'calm']), prop('mouthOpen'), prop('mouthWide', 'Round or spread'), ...some([...(doll ? ['smile', 'brow'] : []), 'lookX', 'lookY', 'blink', 'winkL', 'winkR']))

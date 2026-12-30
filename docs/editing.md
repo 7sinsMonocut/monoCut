@@ -382,7 +382,7 @@ The result is keyframes for **Mouth open** and **Round or spread**, which you ca
 
 ## Avatars
 
-The **Avatar** tab brings a VTuber character into the timeline as a normal layer. There are two kinds, and everything below works with both.
+The **Avatar** tab brings a VTuber character into the timeline as a normal layer. There are several kinds, and everything below works with all of them.
 
 **Your picture as the head** is a figure for videos without showing your face, as many talking videos use one.
 
@@ -397,6 +397,16 @@ The photo figures have five stances: arms hanging, arms crossed, finger up, hand
 The ready-made heads, the photo suit and the sample scenes on the cards were made with an image generator for monoCut. They show no real person, and you can use them in your videos.
 
 **Drawn by monoCut** has eight characters to start from. Click one and open **Design** in its settings to choose hair, eyes, mouth, clothes, things to wear and every color, or let **Surprise me** make one. The drawing belongs to you: there is no file and no license to think about. The star at the top of the settings keeps your design for other projects.
+
+### Realistic people
+
+**Avatar → Realistic people** adds one of eight people. The first time, monoCut asks before it downloads their shapes (about 2 MB). After that they work without internet.
+
+- They use the same moods, poses, gestures, voices and live control as every other avatar.
+- **Design** in the settings changes the haircut, stubble, freckles and the colors of skin, hair, eyes, lips and clothes.
+- They stand in 3D, so lamps and cameras of the **3D** tab work on them. A lamp from the side shows the skin best.
+- They need a computer or a strong phone with WebGL 2. Weak phones do not show them. The drawn characters work everywhere.
+- The haircuts are short, buzz cut, to the shoulders and long. Clothes are a sweater, trousers and shoes. There are no other clothes yet.
 
 **Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.
 

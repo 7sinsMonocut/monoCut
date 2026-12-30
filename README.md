@@ -55,6 +55,7 @@ Press **Ctrl K** to find any command by typing part of its name.
 - **Lip sync** — A drawn mouth or a set of pictures speaks with any voice, blinks and breathes. No model needed.
 - **Drawing by hand** — Frame-by-frame animation on the preview with pens, fills and the pictures before shining through
 - **Avatars** — A figure in a suit whose head is your own picture or video, for videos without showing your face, with poses, gestures and small movements. The suit comes as photos or drawn, with ready-made heads to start from. VTuber characters on the timeline, designed in monoCut from hair, eyes, clothes and colors, made from one picture on a PC with a strong graphics card, or brought in as VRM files, with gestures, moods, lip sync and swinging hair. Steer them live with the mouse, a webcam, keys and your voice, or let them act out the captions, and get keyframes. A window of their own on one color works with OBS.
+- **Realistic people** — Eight people with skin that glows from light below it, wet eyes and tens of thousands of single hairs, drawn live in the browser. They speak, blink, feel, gesture and pose with the same controls as every other avatar. Hair, skin, eyes and clothes can be changed.
 - **Captions** — Written from speech on your own computer, SRT, WebVTT, ASS and LRC, styles and karaoke.
 - **Documentary** — A script, pictures and a voice become a film with chapters, names, places, quotations and sources. [How it works](docs/studio.md#documentary)
 - **Manga recap** — Pages to panels to narration to an edited video, with thumbnail and upload text. [How it works](docs/studio.md#manga-recap)
@@ -94,6 +95,15 @@ npm run build
 ```
 
 Open `dist/monoCut.html`. See the [development guide](docs/development.md) for tests, packaging and architecture.
+
+## Credits
+
+The realistic people stand on two open projects:
+
+- [Humanoit](https://github.com/azakhary/humanoit) by Avetis Zakharyan and contributors (MIT) — how light spreads in skin, and the fine surface of skin. The license is in [LICENSES/humanoit.txt](LICENSES/humanoit.txt).
+- [GNM](https://github.com/google/GNM) by Google (Apache-2.0) — the shape of the body, its joints, its faces and their movements, changed for monoCut. The license is in [LICENSES/gnm.txt](LICENSES/gnm.txt).
+
+Hair, clothes, shoes, eyes, poses and gestures are monoCut's own.
 
 ## License
 

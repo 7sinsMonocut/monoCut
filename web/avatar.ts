@@ -3,14 +3,23 @@ import { Box3, Euler, Group, Mesh, Quaternion, Vector3, type Material, type Obje
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import { layerEnd, type Layer } from './layers'
+import type { Look } from './look'
 import type { Arm, Body } from './puppet'
 
 const RAD = Math.PI / 180,
   STEP = 1 / 60
 /** Copies of one character at the same time. Each needs its own skeleton. */
 export const MOST = 8
+/** What the scene needs from a character of any kind. */
+export interface Puppet {
+  readonly root: Group
+  readonly size: [number, number, number]
+  /** The item that uses it now. */
+  user: string
+  pose(body: (before: number) => Body, ms: number, look?: Look | null): void
+}
 /** One posed copy of a character. */
-export class Rig {
+export class Rig implements Puppet {
   readonly root = new Group()
   private flip: number
   private inner = new Group()
@@ -150,9 +159,11 @@ export class Rig {
 }
 /** A character file with as many copies as are seen at the same time. */
 export class Avatar {
-  rigs: Rig[] = []
+  rigs: Puppet[] = []
+  /** Clothes and colors a realistic person starts with. A VRM character has its own. */
+  wear?: Look
   private busy?: Promise<void>
-  constructor(readonly name: string, readonly by: string, readonly license: string, private make: () => Promise<Rig>, first: Rig) {
+  constructor(readonly name: string, readonly by: string, readonly license: string, private make: () => Promise<Puppet>, first: Puppet) {
     this.rigs.push(first)
   }
   /** A copy for an item. `shown` are the items of this picture, whose copies are taken. */

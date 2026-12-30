@@ -29,6 +29,7 @@ import org.json.JSONObject;
 /** The WebView only serves the packaged editor. All file access uses system pickers. */
 public final class EditorActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/index.html";
+    private static final String PEOPLE = "https://7sinsmonocut.github.io/monoCut/people-1.bin";
     private static final String RECORDINGS = "https://appassets.androidplatform.net/recordings/";
     private static final int OPEN = 1, SAVE = 2, SCREEN = 3, ALLOW_SCREEN = 4, ALLOW_PAGE = 5;
     private PermissionRequest asked;
@@ -73,8 +74,15 @@ public final class EditorActivity extends Activity {
                         return new WebResourceResponse("text/html","utf-8",getAssets().open("index.html"));
                     } catch (IOException ignored) { }
                 }
-                // Finished recordings of the screen, by their number only.
                 String url = r.getUrl().toString();
+                // The shapes of the realistic people are part of the app.
+                if (PEOPLE.equals(url)) {
+                    try {
+                        return new WebResourceResponse("application/octet-stream",null,200,"OK",
+                            java.util.Collections.singletonMap("Access-Control-Allow-Origin","*"),getAssets().open("people-1.bin"));
+                    } catch (IOException ignored) { }
+                }
+                // Finished recordings of the screen, by their number only.
                 if (url.startsWith(RECORDINGS)) {
                     File f = recording(url.substring(RECORDINGS.length()));
                     try {

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { avatarPlugin, readAvatar, type Avatar } from './avatar'
+import { readPerson } from './person'
 
 export interface Model {
   /** A character that can be moved, instead of an object. */
@@ -15,8 +16,8 @@ export interface Model {
   /** The file has no colors of its own, so the material settings apply. */
   plain: boolean
 }
-export const MODEL_FILES = '.glb,.gltf,.obj,.stl,.vrm'
-export const isModelFile = (f: File) => /\.(glb|gltf|obj|stl|vrm)$/i.test(f.name)
+export const MODEL_FILES = '.glb,.gltf,.obj,.stl,.vrm,.person'
+export const isModelFile = (f: File) => /\.(glb|gltf|obj|stl|vrm|person)$/i.test(f.name)
 /** Only what is inside the file: a project never fetches anything by itself. */
 function closed() {
   const loader = new GLTFLoader()
@@ -39,6 +40,10 @@ export async function readModel(file: File): Promise<Model> {
   if (file.size > 256 * 1024 * 1024) throw Error('Choose a 3D file under 256 MB.')
   const kind = file.name.split('.').pop()!.toLowerCase()
   if (kind === 'vrm') return character(file)
+  if (kind === 'person') {
+    const avatar = await readPerson(file)
+    return { avatar, root: avatar.rigs[0].root, motions: [], size: avatar.rigs[0].size, plain: false }
+  }
   const inner = new Group()
   let motions: AnimationClip[] = [],
     plain = false

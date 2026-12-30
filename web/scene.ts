@@ -10,10 +10,12 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Model } from './models'
-import { MOST, type Rig } from './avatar'
+import { MOST, type Puppet } from './avatar'
+import type { Look } from './look'
 import type { Body } from './puppet'
 import { solid, solidKey, solidScale, type Solid } from './solids'
 import type { View } from './space'
+import { screen } from './strands'
 
 export interface Item {
   id: string
@@ -31,6 +33,8 @@ export interface Item {
   model?: Model
   /** How a character stands, so many ms before now. */
   body?: (before: number) => Body
+  /** Its own settings, for a character that can be dressed. */
+  look?: Look | null
   /** Own time in ms, for animations inside a model. */
   time: number
   color: string
@@ -62,7 +66,7 @@ interface Kept {
   texture?: Texture
   image?: unknown
   mixer?: AnimationMixer
-  rig?: Rig
+  rig?: Puppet
   used: number
   own: boolean
 }
@@ -84,6 +88,9 @@ export class Space {
   private kept = new Map<string, Kept>()
   private lamps = new Map<string, { light: Light; kind: string }>()
   private usual: Object3D[] = []
+  private soft = new AmbientLight(0xffffff, 0.35)
+  /** From behind, only for people: it lets hair and shoulders stand out. */
+  private edge = new DirectionalLight(0xcfe0ff, 1.7)
   private steps: DataTexture
   private helpers = new Group()
   private grid: GridHelper
@@ -109,7 +116,8 @@ export class Space {
     const key = new DirectionalLight(0xffffff, 2.4)
     key.position.set(-90, 140, 160)
     this.shade(key)
-    this.usual = [key, new AmbientLight(0xffffff, 0.35)]
+    this.edge.position.set(120, 130, -150)
+    this.usual = [key, this.soft, this.edge]
     this.scene.add(...this.usual)
     this.steps = new DataTexture(new Uint8Array([90, 170, 255]), 3, 1, RedFormat)
     this.steps.minFilter = this.steps.magFilter = NearestFilter
@@ -217,7 +225,7 @@ export class Space {
       rig.root.traverse((o) => void ((o as Mesh).isMesh && k.meshes.push(o as Mesh)))
     }
     k.root.add(rig.root)
-    if (i.body) rig.pose(i.body, i.time)
+    if (i.body) rig.pose(i.body, i.time, i.look)
   }
   private put(i: Item, order: number, shown: Set<string>) {
     const k = this.keep(i)
@@ -292,10 +300,11 @@ export class Space {
     }
     this.scene.add(k.root)
   }
-  private light(list: Lamp[]) {
-    for (const o of this.usual) o.visible = !list.length
+  private light(list: Lamp[], people: boolean) {
+    for (const o of this.usual) o.visible = !list.length && (o !== this.edge || people)
+    this.soft.intensity = people ? 0.12 : 0.35
     // Next to lamps that do not fade there is no light from the room either.
-    this.scene.environmentIntensity = !list.length ? 0.6 : list.some((l) => l.even || l.kind === 'all') ? 0 : 0.35
+    this.scene.environmentIntensity = !list.length ? (people ? 0.42 : 0.6) : list.some((l) => l.even || l.kind === 'all') ? 0 : 0.35
     const ids = new Set(list.map((l) => l.id))
     for (const [id, l] of this.lamps)
       if (!ids.has(id) || list.find((x) => x.id === id)!.kind !== l.kind) {
@@ -355,10 +364,11 @@ export class Space {
   draw(items: Item[], lamps: Lamp[], view: View, W: number, H: number, fine: number, guides?: { lines: Float32Array; grid: boolean }, sweep?: (u: number) => View): HTMLCanvasElement {
     const size = this.gl.getSize(new Vector2())
     if (size.x !== W || size.y !== H) this.gl.setSize(W, H, false)
+    screen.value = H
     for (const k of this.kept.values()) k.root.removeFromParent()
     const shown = new Set(items.map((i) => i.id))
     items.forEach((i, n) => this.put(i, n, shown))
-    this.light(lamps)
+    this.light(lamps, items.some((i) => i.model?.avatar?.wear))
     this.scene.fog = view.haze > 0 ? new Fog(view.hazeColor, view.focus * 0.6, view.focus * (0.6 + 12 / (0.2 + view.haze / 12))) : null
     this.helpers.removeFromParent()
     if (guides) this.guide(guides)

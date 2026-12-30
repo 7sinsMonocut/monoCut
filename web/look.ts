@@ -9,6 +9,7 @@ import { LETTERS, letterProps, letterStrings } from './letters'
 import { floats, gradeAt, isNodeCurve, nodeProps, nodeStrings, type Grade, type Peek } from './nodes'
 import { goodOutlines, type Outline } from './outlines'
 import { moveProps, moveStrings } from './moves'
+import { personProps, personStrings } from './people'
 import { puppetProps } from './puppet'
 import { sfxProps, sfxStrings } from './sfx'
 import { styleProps, styleStrings } from './stylize'
@@ -231,6 +232,7 @@ export const PROPS: Record<string, Prop> = {
   ...moveProps(),
   ...sfxProps(),
   ...puppetProps(),
+  ...personProps(),
   ...dollProps(),
   ...styleProps(),
   ...nodeProps(),
@@ -380,6 +382,7 @@ const STRINGS: Record<string, (v: string) => boolean> = {
   ...moveStrings(),
   ...sfxStrings(),
   ...dollStrings(),
+  ...personStrings(),
   ...letterStrings(() => ANIMS),
   ...styleStrings(),
 }

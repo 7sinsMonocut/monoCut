@@ -9,7 +9,7 @@ version_code=$(python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); pr
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build"/{classes,assets,res/drawable-nodpi}
-cp dist/index.html "$build/assets/"
+cp dist/index.html docs/people-1.bin "$build/assets/"
 cp dist/icon-192.png "$build/res/drawable-nodpi/icon.png"
 sed -e "s/android:versionCode=\"1\"/android:versionCode=\"$version_code\"/" \
     -e "s/android:versionName=\"0.1.0\"/android:versionName=\"$version\"/" \

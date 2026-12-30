@@ -610,7 +610,7 @@ export class Renderer {
         size = (ms: number) => Math.max(1e-4, value(t.look, 'scale', layerTime(t, ms))) * Math.max(0.001, Math.abs(layerPose(t, ms)?.h ?? 1)), now = open ? size(ms) : 1
       return {
         ...(open && { moved: (u: number) => ((s) => placeOf(data, t, during(u), ratio).scale(new Vector3(s, s, s)))(size(during(u)) / now) }),
-        ...this.thing(t.id, t.look, at, alpha), place, model, ...(model?.avatar ? { time: ms, body: (before: number) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seedOf(t.id)) } : {}), image: data.library.get(text(t.look, 'tex'))?.image, wide: ((ratio * t.width * get('scale')) / 100) * Math.max(0.001, Math.abs(move?.h ?? 1)),
+        ...this.thing(t.id, t.look, at, alpha), place, model, ...(model?.avatar ? { time: ms, look: model.avatar.wear && { s: t.look?.s, v: { personStubble: get('personStubble'), personFreckles: get('personFreckles') } }, body: (before: number) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seedOf(t.id)) } : {}), image: data.library.get(text(t.look, 'tex'))?.image, wide: ((ratio * t.width * get('scale')) / 100) * Math.max(0.001, Math.abs(move?.h ?? 1)),
         solid: model ? undefined : {
           mesh: text(t.look, 'mesh', 'cube'), tall: get('ratio') / 100, deep: get('deep') / 100, bevel: get('bevel'), words: text(t.look, 'words', 'Text'), font: text(t.look, 'face'),
         },

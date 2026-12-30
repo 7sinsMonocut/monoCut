@@ -30,6 +30,8 @@ notices.add('Mediabunny AAC encoder ' + aac + ' (MPL-2.0), with FFmpeg libavcode
 notices.add(read('node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/COPYING.LGPLv2.1'))
 for(const name of ['@noble/hashes','@zip.js/zip.js','fzstd','three']) notices.add(name+'\n'+read('node_modules/'+name+'/LICENSE'))
 notices.add('three-vrm '+JSON.parse(read('node_modules/@pixiv/three-vrm/package.json')).version+' (MIT)\n'+read('node_modules/@pixiv/three-vrm/LICENSE'))
+notices.add('Humanoit (MIT), https://github.com/azakhary/humanoit: how light spreads in skin, and its fine surface\n'+read('LICENSES/humanoit.txt'))
+notices.add('GNM Body by Google (Apache-2.0), https://github.com/google/GNM: the shapes and joints of the realistic people, changed for monoCut\n'+read('LICENSES/gnm.txt'))
 notices.add(packages.join('\n'))
 const licenses = [...notices].join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;')
 const offline = read('dist/index.html').replace('</body>', () => '<template id="licenses">'+licenses+'</template></body>')
@@ -56,6 +58,7 @@ const id = createHash('sha256').update(site).digest('hex').slice(0,16)
 writeFileSync('dist/site/sw.js',read('packaging/pwa/sw.js').replace('__VERSION__',id))
 writeFileSync('dist/site/robots.txt','User-agent: *\nAllow: /\nSitemap: https://7sinsmonocut.github.io/monoCut/sitemap.xml\n')
 writeFileSync('dist/site/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://7sinsmonocut.github.io/monoCut/</loc><changefreq>monthly</changefreq></url></urlset>\n')
+copyFileSync('docs/people-1.bin','dist/site/people-1.bin')
 writeFileSync('dist/site/.nojekyll','')
 // GitHub Pages publishes from /docs on main. Keep that deployed copy in sync
 // with the same build output used for desktop and mobile packaging.
