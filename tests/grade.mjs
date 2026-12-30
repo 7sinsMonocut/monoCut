@@ -13,6 +13,11 @@ await run(async (t, page, dir) => {
   await t.seek(300)
   await page.keyboard.press('Alt+2')
   await page.locator('#grade .node').waitFor()
+  // The ready-made grades show the picture of the clip as soon as the page is open.
+  await page.waitForFunction(() => {
+    const all = [...document.querySelectorAll('.grade-looks canvas')]
+    return all.length > 5 && all.every((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 < 3 && v > 40))
+  })
   const near = (a, b, d, what) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= d), `${what}: ${a} should be near ${b}`)
   const left = () => t.color(0.2), right = () => t.color(0.8), middle = () => t.color(0.5)
   const box = (label) => page.locator('#grade').getByLabel(label, { exact: true }).first()

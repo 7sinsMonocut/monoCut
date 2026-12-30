@@ -109,7 +109,12 @@ function drawWipe() {
   Object.assign(sheet.style, { width: w + 'px', height: h + 'px', left: (stage.clientWidth - w) / 2 + 'px', top: (stage.clientHeight - h) / 2 + 'px' })
   sheet.style.setProperty('--wipe', wipe!.at * 100 + '%')
 }
-onFrame(() => wipe && drawWipe())
+/** Pictures to wait for: a page that has just opened often has no decoded picture yet. */
+let hopes = 0
+onFrame(() => {
+  if (wipe) drawWipe()
+  if (hopes && root) paint()
+})
 
 let root: HTMLElement | null = null
 const small = (label: string, title: string, click: () => unknown) => {
@@ -128,7 +133,10 @@ function readyMade() {
   const t = target(),
     source = capture(160, { look: () => t.look, node: order(t.look)[0] ?? 0, show: 'input' }).canvas
   from.height = source.height
-  from.getContext('2d')!.drawImage(source, 0, 0)
+  const ctx = from.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(source, 0, 0)
+  // Nothing but black: draw the examples again with the next picture, but not for ever.
+  hopes = ctx.getImageData(0, 0, from.width, from.height).data.some((v, i) => i % 4 < 3 && v > 24) ? 0 : Math.max(0, hopes - 1)
   fx ??= new Effects()
   for (const [name, look] of GRADES) {
     const b = el('button', '', 'card'),
@@ -183,6 +191,7 @@ function paint() {
 export function stills(now: HTMLElement | null) {
   if (now === root) return
   root = now
+  hopes = now ? 12 : 0
   if (now) paint()
   else drawWipe()
 }
