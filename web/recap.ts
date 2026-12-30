@@ -11,7 +11,7 @@ import { layers, type Layer } from './layers'
 import { connected } from './local'
 import { framePanel, SOFT } from './framing'
 import type { Look } from './look'
-import { bed, clock, Narrator, sound } from './narrate'
+import { bed, clock, Narrator, sound, release } from './narrate'
 import { pdf, type PdfPage } from './pdf'
 import type { TextCue } from './project'
 import {
@@ -233,7 +233,7 @@ class Recap extends Narrator {
       this.close = close
       body.classList.add('recap')
       this.show()
-    }, true).finally(() => this.urls.forEach((u) => URL.revokeObjectURL(u)))
+    }, true).finally(() => release(this.body, this.urls))
   }
   show(step = this.step) {
     this.step = step

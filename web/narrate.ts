@@ -262,3 +262,12 @@ export async function bed(files: File[], at: number, voice: boolean, j: Job, fro
   }
   return out
 }
+/** The window is closed: its players stop loading before their files are let go. */
+export function release(box: HTMLElement, urls: string[]) {
+  for (const player of box.querySelectorAll('audio')) {
+    player.pause()
+    player.removeAttribute('src')
+    player.load()
+  }
+  for (const url of urls.splice(0)) URL.revokeObjectURL(url)
+}

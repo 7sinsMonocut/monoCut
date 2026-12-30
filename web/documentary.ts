@@ -12,7 +12,7 @@ import { layers, type Layer } from './layers'
 import { connected } from './local'
 import type { Look } from './look'
 import { fileOf } from './monitor'
-import { bed, clock, Narrator, sound } from './narrate'
+import { bed, clock, Narrator, sound, release } from './narrate'
 import type { TextCue } from './project'
 import { sources, type Source } from './sources'
 import { captions, readingMs, speakable } from './story'
@@ -76,7 +76,7 @@ class Documentary extends Narrator {
       body.classList.add('recap')
       this.show()
     }, true).finally(() => {
-      this.urls.forEach((u) => URL.revokeObjectURL(u))
+      release(this.body, this.urls)
       if (this.typed) this.store()
     })
   }
