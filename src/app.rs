@@ -764,17 +764,13 @@ impl App {
     }
 
     pub fn size(&self) -> (u32, u32) {
-        self.track.clips.first().map_or_else(
-            || {
-                let (w, h) = self.settings.frame_size(1920, 1080);
-                self.settings.dimensions(w, h)
-            },
-            |c| {
-                let s = &self.sources[c.source];
-                let (w, h) = self.settings.frame_size(s.width, s.height);
-                self.settings.dimensions(w, h)
-            },
-        )
+        let clips = self.track.clips.iter().map(|c| {
+            let s = &self.sources[c.source];
+            (s.width, s.height)
+        });
+        let (w, h) = self.settings.source_size(clips).unwrap_or((1920, 1080));
+        let (w, h) = self.settings.frame_size(w, h);
+        self.settings.dimensions(w, h)
     }
 
     fn load(&mut self, ctx: &Context<Self>, files: Vec<File>) {

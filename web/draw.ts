@@ -16,6 +16,7 @@ import { cutOut, inUse } from './outlines'
 import { bodyAt, seedOf } from './puppet'
 import { shade } from './shade'
 import { EXPOSURE, smear } from './smear'
+import { filled } from './filled'
 import { flowAt, isFlow, lightAt } from './flow'
 import { EFFECTS, only, stackAt, stepOf, type Stack } from './stylize'
 import { active, cameraOf, cameraView, inSpace, isSolid, layerPose, placeOf, pose, posed, reader, type View } from './space'
@@ -462,7 +463,7 @@ export class Renderer {
       const n = neutral()
       // The blur is as strong for a tall picture as for a wide one, although much less of it fits in.
       const soft = value(c.look, 'backBlur', t) * Math.min(1, (H * 1.1) / (frame.h * k)), wide = Math.min(W, soft < 5 ? 1920 : soft < 15 ? 960 : 640)
-      const back = this.effect(frame.image, wide, (wide * frame.h) / frame.w, {
+      const back = this.effect(filled(frame.image, frame.w, frame.h) ?? frame.image, wide, (wide * frame.h) / frame.w, {
         n: { ...n, blur: soft, brightness: value(c.look, 'backLight', t) }, curveKey: '', lut: '', seed: 0, lightColor: [1, 1, 1],
       })
       if (back) {

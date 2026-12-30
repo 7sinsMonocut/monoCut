@@ -72,3 +72,19 @@ await run(async (t, page, dir) => {
   }
   console.log('Blurred background without a pattern')
 })
+await run(async (t, page, dir) => {
+  // A panel cut in its own shape: the empty half must not leave a black hole in the soft background.
+  const shape = join(dir, 'shape.png')
+  ffmpeg('-f', 'lavfi', '-i', "color=black:s=800x1200,format=rgba,geq=r=200:g=120:b=60:a='255*gte(Y\\,600)'", '-frames:v', '1', shape)
+  await t.add([t.image('wide', 'gray')], 1)
+  await t.add([shape], 2)
+  await page.locator('.clip').nth(1).click()
+  await t.seek(6000)
+  await page.locator('#inspector').getByLabel('Fit in frame').selectOption('blur')
+  await page.waitForTimeout(800)
+  const at = (y) => page.locator('#monitor').evaluate((c, y) => [...c.getContext('2d').getImageData(Math.round(c.width * 0.1), Math.round(c.height * y), 1, 1).data].slice(0, 3), y)
+  const [top, bottom] = [await at(0.08), await at(0.92)]
+  assert.ok(bottom[0] > 80, 'the background is there: ' + bottom)
+  assert.ok(top.every((v, i) => Math.abs(v - bottom[i]) < 12), `the empty half is ${top}, the full one ${bottom}`)
+  console.log('Blurred background without a hole:', top.join(), bottom.join())
+})

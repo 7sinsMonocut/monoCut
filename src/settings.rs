@@ -133,10 +133,28 @@ impl Settings {
         )
     }
 
+    /// The clip that decides the size: the first one gives its own shape,
+    /// but in a fixed frame a small first picture must not hold back the rest.
+    pub fn source_size(&self, clips: impl Iterator<Item = (u32, u32)>) -> Option<(u32, u32)> {
+        let mut clips = clips;
+        let first = clips.next()?;
+        if !FRAMES.iter().any(|f| f.0 == self.frame && f.1 > 0) {
+            return Some(first);
+        }
+        Some(clips.fold(first, |a, b| {
+            if b.0.max(b.1) > a.0.max(a.1) {
+                b
+            } else {
+                a
+            }
+        }))
+    }
+
     /// Preserve aspect ratio and even pixel dimensions, never upscale.
     pub fn dimensions(&self, w: u32, h: u32) -> (u32, u32) {
         let scale = (self.effective().edge as f64 / w.max(h) as f64).min(1.);
-        let even = |n| ((n as f64 * scale / 2.).floor() as u32 * 2).max(2);
+        // A little slack, so a rounded frame gives 1440 lines and not 1438.
+        let even = |n| ((n as f64 * scale / 2. + 0.2).floor() as u32 * 2).max(2);
         (even(w), even(h))
     }
 }
@@ -162,6 +180,22 @@ mod tests {
         assert_eq!(s.dimensions(1080, 1920), (720, 1280));
         assert_eq!(s.dimensions(641, 481), (640, 480));
         assert!(!Settings { fps: 0, ..s }.valid());
+    }
+
+    #[test]
+    fn a_small_first_clip_keeps_the_size_of_a_fixed_frame() {
+        let mut s = Settings::default();
+        let clips = || [(500, 900), (2400, 1600), (640, 480)].into_iter();
+        assert_eq!(s.source_size(clips()), Some((500, 900)));
+        s.frame = "16:9".into();
+        s.edge = 2560;
+        assert_eq!(s.source_size(clips()), Some((2400, 1600)));
+        assert_eq!(s.source_size([].into_iter()), None);
+        let (w, h) = s.source_size(clips()).unwrap();
+        let (w, h) = s.frame_size(w, h);
+        assert_eq!(s.dimensions(w, h), (2400, 1350));
+        let (w, h) = s.frame_size(4134, 900);
+        assert_eq!(s.dimensions(w, h), (2560, 1440));
     }
 
     #[test]
