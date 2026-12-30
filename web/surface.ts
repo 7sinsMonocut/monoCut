@@ -108,7 +108,7 @@ void RE_Direct_Skin(const in IncidentLight l,const in vec3 pos,const in vec3 N,c
 export const mouth = () => surface('mouth', { roughness: 0.28, side: DoubleSide }, {}, {
   color: `
 float lightHere=vLit.x;vec3 P=vForm*1000.;float t=smoothstep(.4,.6,vMask2.x),g=smoothstep(.4,.6,vMask2.y),to=vMask.w;
-vec3 c=vec3(.30,.075,.07);c=mix(c,vec3(.52,.19,.18),g);c=mix(c,vec3(.50,.18,.17)*(.8+.4*vn(P*1.4)),to);c=mix(c,vec3(.80,.74,.62),t);diffuseColor.rgb=c;lightHere=mix(lightHere,lightHere*lightHere,.5);`,
+vec3 c=vec3(.30,.075,.07);c=mix(c,vec3(.52,.19,.18),g);c=mix(c,vec3(.50,.18,.17)*(.8+.4*vn(P*1.4)),to);float inFront=mix(.1,.8,smoothstep(108.,136.,P.z));c=mix(c,vec3(.86,.80,.70)*inFront,t);diffuseColor.rgb=c;lightHere=mix(mix(lightHere,lightHere*lightHere,.5),inFront,t);`,
   rough: 'roughnessFactor=mix(.34,.2,t);',
 })
 export const eye = (centre: number[]) => surface('eye', { roughness: 0.3 }, { centre: { value: new Vector3(...centre) }, iris: tint('#54452f'), open: { value: 1 } }, {

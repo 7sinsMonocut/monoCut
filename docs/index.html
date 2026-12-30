@@ -5812,7 +5812,7 @@ float blob(vec3 p,vec3 c,vec3 s){vec3 q=(p-c)/s;return exp(-dot(q,q));}
 `,sD=`varying vec3 vForm;varying vec4 vMask,vMask2;varying vec2 vLit;varying float vGrow;
 `,cD=e=>({value:new Yv(e)}),lD=`vec3 P=vForm*1000.;vec3 wN=abs(normalize(cross(dFdx(vForm),dFdy(vForm))+1e-12));`,kye=()=>aD(`mouth`,{roughness:.28,side:2},{},{color:`
 float lightHere=vLit.x;vec3 P=vForm*1000.;float t=smoothstep(.4,.6,vMask2.x),g=smoothstep(.4,.6,vMask2.y),to=vMask.w;
-vec3 c=vec3(.30,.075,.07);c=mix(c,vec3(.52,.19,.18),g);c=mix(c,vec3(.50,.18,.17)*(.8+.4*vn(P*1.4)),to);c=mix(c,vec3(.80,.74,.62),t);diffuseColor.rgb=c;lightHere=mix(lightHere,lightHere*lightHere,.5);`,rough:`roughnessFactor=mix(.34,.2,t);`}),Aye=e=>aD(`eye`,{roughness:.3},{centre:{value:new G(...e)},iris:cD(`#54452f`),open:{value:1}},{head:`uniform vec3 centre,iris;uniform float open;`,color:`
+vec3 c=vec3(.30,.075,.07);c=mix(c,vec3(.52,.19,.18),g);c=mix(c,vec3(.50,.18,.17)*(.8+.4*vn(P*1.4)),to);float inFront=mix(.1,.8,smoothstep(108.,136.,P.z));c=mix(c,vec3(.86,.80,.70)*inFront,t);diffuseColor.rgb=c;lightHere=mix(mix(lightHere,lightHere*lightHere,.5),inFront,t);`,rough:`roughnessFactor=mix(.34,.2,t);`}),Aye=e=>aD(`eye`,{roughness:.3},{centre:{value:new G(...e)},iris:cD(`#54452f`),open:{value:1}},{head:`uniform vec3 centre,iris;uniform float open;`,color:`
 float lightHere=mix(.16,1.,vLit.x);vec3 q=(vForm-centre)*1000.;float r=length(q.xy),a=atan(q.y,q.x);if(q.z<0.)r=20.;
 float R=5.9,pu=2.*open;vec3 w=vec3(.70,.665,.63);
 float ve=smoothstep(.60,.74,fbm(vec3(q.xy*.9,3.)+vec3(vn(vec3(q.xy*2.,1.)))*.8))*smoothstep(5.,11.,r);w=mix(w,vec3(.68,.28,.24),ve*.30);w*=mix(vec3(1.),vec3(.95,.80,.76),smoothstep(8.,12.,r));
