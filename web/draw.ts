@@ -776,7 +776,11 @@ export class Renderer {
       const k = Math.min(1, 3000 / Math.max(box.w, box.h)),
         sheet = this.scratch('doll', box.w * k, box.h * k),
         seed = seedOf(t.id)
-      drawDoll(sheet, sheet.canvas.width, sheet.canvas.height, t.look, (before) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seed), at)
+      drawDoll(sheet, sheet.canvas.width, sheet.canvas.height, t.look, (before) => bodyAt(t.look, layerTime(t, Math.max(t.start, ms - before)), ms - before, seed), at, (name) => {
+        // The picture that is the head may also be a video, which plays along.
+        const item = data.library.get(text(t.look, name))?.image
+        return item ? { image: item, w: item.width, h: item.height } : name === 'dollPic' && text(t.look, name) ? frames(t.id + CUT, at) : undefined
+      })
       return { image: sheet.canvas, w: box.w, h: box.h }
     }
     if (t.gen === 'scene') {

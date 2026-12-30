@@ -208,7 +208,7 @@ export function slotOf(name: string): string | undefined {
   if (talks) return 'poseA'
   if (has('closed', 'idle', 'base', 'normal', 'neutral', 'quiet', 'n')) return ''
 }
-async function store(file: File) {
+export async function store(file: File) {
   if (!isImage(file)) throw Error(file.name + ' is not a picture.')
   const old = [...layers.library].find(([, l]) => l.file === file && l.kind === 'overlay')
   if (old) return old[0]

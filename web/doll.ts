@@ -1,5 +1,6 @@
 // Characters drawn by monoCut: a flat drawing whose points have a depth, so the head can turn.
 // Every part is one entry in a list below. It gets a `Pen`, which knows where head and body are now.
+import { drawHost, hostProps, hostStrings, isHost, type Shown } from './host'
 import type { Body, Arm } from './puppet'
 import { rgb, text, value, type Look, type Prop } from './look'
 
@@ -866,7 +867,7 @@ export const TINTS: [setting: string, name: string][] = [
 // Plain functions, because the list of all settings asks for these while files are still loading.
 export function dollProps(): Record<string, Prop> {
   const p = (label: string, min: number, max: number): Prop => ({ group: 'doll', label, def: 100, min, max, step: 1, unit: '%' })
-  return { dollEye: p('Eye size', 70, 130), dollFace: p('Face width', 85, 115), dollHead: p('Head size', 75, 130), dollLong: p('Hair length', 20, 200), dollWide: p('Shoulders', 80, 125) }
+  return { dollEye: p('Eye size', 70, 130), dollFace: p('Face width', 85, 115), dollHead: p('Head size', 75, 130), dollLong: p('Hair length', 20, 200), dollWide: p('Shoulders', 80, 125), ...hostProps() }
 }
 export function dollStrings(): Record<string, (v: string) => boolean> {
   const tint = (v: string) => /^#[a-f0-9]{6}$/i.test(v)
@@ -874,6 +875,7 @@ export function dollStrings(): Record<string, (v: string) => boolean> {
     ...Object.fromEntries(['dollFront', 'dollBack', 'dollEyes', 'dollMouth', 'dollTop', 'dollBottom', 'dollWear', 'dollGlass'].map((n) => [n, (v: string) => /^[a-z]{1,20}$/.test(v)])),
     ...Object.fromEntries(['dollSkin', 'dollHairC', 'dollEyeC', 'dollTopC', 'dollTopC2', 'dollBottomC', 'dollExtraC'].map((n) => [n, tint])),
     dollTip: (v) => v === '' || tint(v),
+    ...hostStrings(),
   }
 }
 /** How far hanging things are behind the head: what a weight on a spring does, worked out from the last second. */
@@ -892,8 +894,9 @@ function swingOf(body: (before: number) => Body) {
 }
 const pick = <T>(list: Record<string, T>, id: string, usual: string) => list[id] ?? list[usual]
 /** Draws the sheet into the box 0, 0, w, h. `body` tells the pose some milliseconds ago. */
-export function drawDoll(ctx: Ctx, w: number, h: number, look: Look | null | undefined, body: (before: number) => Body, t: number) {
+export function drawDoll(ctx: Ctx, w: number, h: number, look: Look | null | undefined, body: (before: number) => Body, t: number, pictures?: (name: string) => Shown | undefined) {
   const b = body(0)
+  if (isHost(look)) return drawHost(ctx, w, h, look, b, t, pictures?.('dollPic'), pictures?.('dollPhoto'))
   ctx.save()
   ctx.scale(w / SHEET.w, h / SHEET.h)
   ctx.translate(SHEET.w / 2, SHEET.neck)

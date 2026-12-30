@@ -212,6 +212,13 @@ export async function encode(
     }
     for (const { t, lo, hi, top } of parts(mixData)) {
       signal.throwIfAborted()
+      const face = t.gen === 'doll' && !sound && !t.hidden && isVisible(data, top) ? data.library.get(text(t.look, 'dollPic')) : undefined
+      if (face?.kind === 'overlay' && !face.image) {
+        // The head of a figure is a video.
+        const start = Math.max(t.start, lo), late = start - t.start, video = await source(face.file).getPrimaryVideoTrack()
+        if (video && (await video.canDecode()))
+          pictures.push({ id: t.id + CUT, start, end: Math.min(layerEnd(t), hi), from: t.from, to: t.to, source: (ms: number) => sourceAt(t, ms + late), max: Math.max(width, height) * largest(t.look), video })
+      }
       if (t.gen || data.library.get(t.assetId)?.kind === 'model') continue
       const item = data.library.get(t.assetId)!
       if (isPicture(data, t) && !t.hidden && isVisible(data, top) && !sound) {

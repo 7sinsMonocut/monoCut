@@ -228,7 +228,7 @@ function applyLook(look: Look, name: string) {
 function grouped<T extends { group: string }>(all: Record<string, T>, make: (id: string, e: T) => HTMLElement) {
   return [...new Set(Object.values(all).map((e) => e.group))].flatMap((name) => [heading(name), grid(...Object.entries(all).filter(([, e]) => e.group === name).map(([id, e]) => make(id, e)))])
 }
-function addBackdrop(id: string) {
+export function addBackdrop(id: string) {
   const b = BACKDROPS[id],
     seq = sequence(),
     start = at(),

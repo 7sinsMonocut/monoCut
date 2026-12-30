@@ -1,17 +1,18 @@
 // The Avatar tab and the settings of a character: framing, moods, gestures, voice and live control.
 import { addLayer, save } from './actions'
 import { emit, toast } from './bus'
-import { button, el, picker } from './controls'
+import { askFiles, button, el, picker } from './controls'
 import { camera, hides } from './device'
 import { CAST, DOLL, drawDoll, PARTS, SHEET, TINTS } from './doll'
 import { liveCard } from './gallery'
-import { colored, flag, group, line, pickOne, press, prop, section, style, tool } from './inspector'
+import { BODIES, HOST, isHost, NECKS, SHAPES, stageOf } from './host'
+import { colored, flag, group, line, pickOne, press, prop, section, style, sync, tool } from './inspector'
 import { addFile, layerEnd, layers, type Layer } from './layers'
-import { clampProp, PROPS, putKey, value, type Look } from './look'
+import { clampProp, PROPS, putKey, text, value, type Look } from './look'
 import { monitorTime, sequence } from './monitor'
-import { bodyAt, GESTURES, gestureKeys, MOODS, type Arm, type Body } from './puppet'
+import { bodyAt, GESTURES, gestureKeys, MOODS, POSED, POSES, type Arm, type Body } from './puppet'
 import { ownPresets } from './presets'
-import { grid, heading } from './shelf'
+import { addBackdrop, grid, heading } from './shelf'
 import { LayerTarget, target } from './target'
 import { sourceAt } from './warp'
 
@@ -39,7 +40,8 @@ function on(fn: (t: LayerTarget) => void) {
 const FRAMES: Record<string, [string, number, number]> = { full: ['Whole body', 0.94, 0.03], half: ['Upper body', 1.75, 0.08], face: ['Face', 3.7, 0.1] }
 /** The same for drawn characters: heads that fit into the picture, and the space above. */
 const HEADS: Record<string, [number, number]> = { full: [6.15, 0.02], half: [2.95, 0.07], face: [1.62, 0.12] }
-function placed(kind: string, doll = false): Pick<Layer, 'x' | 'y' | 'width'> {
+function placed(kind: string, doll = false, look?: Look | null): Pick<Layer, 'x' | 'y' | 'width'> {
+  if (isHost(look)) return placedHost(kind, look)
   const [, tall, top] = FRAMES[kind],
     { width: W, height: H } = sequence()
   if (doll) {
@@ -51,6 +53,13 @@ function placed(kind: string, doll = false): Pick<Layer, 'x' | 'y' | 'width'> {
     width = Math.min(400, tall * 100 * (H / W)),
     real = (width / 100) * (W / H)
   return { x: 50, y: Math.min(200, Math.round((top + real / 2) * 1000) / 10), width: Math.round(width * 10) / 10 }
+}
+/** The same for a figure with a picture as its head: how large the head is, and the space above. */
+function placedHost(kind: string, look?: Look | null): Pick<Layer, 'x' | 'y' | 'width'> {
+  const { width: W, height: H } = sequence(), stage = stageOf(look), alone = text(look, 'dollBody') === 'head',
+    // The shoulders have to fit into an upright picture too.
+    one = Math.min(({ full: alone ? 0.28 : 0.226, half: alone ? 0.45 : 0.33, face: 0.78 })[kind]!, kind === 'face' ? (W / H) * 0.9 : (W / H) * (alone ? 0.62 : 0.4)), above = kind === 'full' ? 0.035 : 0.07
+  return { x: 50, y: alone ? 50 : Math.min(200, Math.round((above + (stage.h / 2 - stage.above + 0.5) * one) * 1000) / 10), width: Math.round(Math.min(400, stage.w * one * 100 * (H / W)) * 10) / 10 }
 }
 export const LIFE = { breath: 60 }
 export async function addCharacter(file: File) {
@@ -71,8 +80,68 @@ export function dress(layer: Layer) {
 
 /** A drawn character of the list, or one put together by chance. */
 export function addDoll(name: string, s: Record<string, string>, v: Record<string, number> = {}) {
-  addLayer({ gen: 'doll', name, ...placed('half', true), look: { v: { ...LIFE, smile: 25, ratio: Math.round((SHEET.h / SHEET.w) * 1e4) / 100, ...v }, s: { lively: '1', ...DOLL, ...s } } }, monitorTime(), Math.max(5000, sequence().total - monitorTime()))
+  if (s.dollBody) {
+    const look: Look = { v: { ...LIFE, ...v }, s: { lively: '1', ...s } }
+    look.v!.ratio = ratioOf(look)
+    return void addLayer({ gen: 'doll', name, ...placed('half', true, look), look }, monitorTime(), Math.max(5000, sequence().total - monitorTime()))
+  }
+  addLayer({ gen: 'doll', name, ...placed('half', true), look: { v: { ...LIFE, smile: 25, ...v, ratio: ratioOf({ s }) }, s: { lively: '1', ...DOLL, ...s } } }, monitorTime(), Math.max(5000, sequence().total - monitorTime()))
 }
+export const ratioOf = (look: Look) => Math.round((stageOf(look).h / stageOf(look).w) * 1e4) / 100
+/** Figures with a picture of the user as their head. */
+const HOSTS: { name: string; about: string; pose: string; s: Record<string, string>; v?: Record<string, number> }[] = [
+  { name: 'Dark suit', about: 'Arms crossed. Your picture is the head', pose: 'crossed', s: {} },
+  { name: 'Blue suit', about: 'Your picture is the head', pose: 'rest', s: { dollTopC: '#1f5488', dollTopC2: '#1c2740' } },
+  { name: 'Bow tie', about: 'Finger up. Your picture is the head', pose: 'finger', s: { dollNeck: 'bow', dollTopC: '#1a1a1f', dollTopC2: '#101014' } },
+  { name: 'Open collar', about: 'Hand at the chin. Your picture is the head', pose: 'chin', s: { dollNeck: 'open', dollTopC: '#1d2a44', dollSquare: '' } },
+  { name: 'Only the head', about: 'Your picture floats and moves', pose: 'rest', s: { dollBody: 'head' }, v: { dollRing: 4 } },
+]
+const hostLook = (c: (typeof HOSTS)[number]): Look => ({ v: { ...LIFE, hop: 60, ...POSES[c.pose].v, ...c.v }, s: { lively: '1', ...HOST, ...c.s } })
+export function addHost(c: (typeof HOSTS)[number], more: Record<string, string> = {}) {
+  const look = hostLook(c)
+  look.s = { ...look.s, fx: 'outline', ...more }
+  look.v = { ...look.v, fxOutlineWidth: 0.55, ratio: ratioOf(look) }
+  addLayer({ gen: 'doll', name: c.name, ...placed('half', true, look), look }, monitorTime(), Math.max(5000, sequence().total - monitorTime()))
+}
+/** A picture or video of this project or the computer, kept in the project. */
+async function pickMedia(title: string, accept = 'image/*,video/*') {
+  const [file] = await askFiles(title, accept)
+  if (!file) return ''
+  const old = [...layers.library].find(([, l]) => l.file === file && l.kind === 'overlay')
+  if (old) return old[0]
+  const id = crypto.randomUUID()
+  await addFile(layers, file, 'overlay', 0, id, true)
+  return id
+}
+const oops = (e: unknown) => emit('error', String((e as Error)?.message ?? e))
+async function chooseHead() {
+  const t = character()
+  if (!t || !isHost(t.look)) return toast('Add a figure first, or select it')
+  const id = await pickMedia('Picture for the head').catch(oops)
+  if (id) t.setText('dollPic', id)
+}
+async function ownBody() {
+  const id = await pickMedia('Cut-out picture of a body', 'image/*').catch(oops)
+  if (!id) return
+  addHost({ name: 'Own body', about: '', pose: 'rest', s: { dollBody: 'photo' } }, { dollPhoto: id })
+}
+function hostArt(look: Look) {
+  const own = document.createElement('canvas')
+  return (ctx: CanvasRenderingContext2D, seconds: number) => {
+    const { width: W, height: H } = ctx.canvas, stage = stageOf(look), alone = text(look, 'dollBody') === 'head', unit = H * (alone ? 0.62 : 0.36), ms = seconds * 1000, u = (ms % 4200) / 1000
+    own.width = Math.ceil(stage.w * unit)
+    own.height = Math.ceil(stage.h * unit)
+    const now: Look = { ...look, v: { ...look.v, breath: 100, headYaw: u < 1.2 ? Math.sin((u / 1.2) * Math.PI * 4) * 22 : 0, headRoll: u > 2 && u < 3.4 ? Math.sin(((u - 2) / 1.4) * Math.PI * 2) * 9 : 0 } }
+    drawDoll(own.getContext('2d')!, own.width, own.height, now, (before) => bodyAt(now, ms - before, ms - before, 1), ms)
+    ctx.fillStyle = '#5b6678'
+    ctx.fillRect(0, 0, W, H)
+    ctx.drawImage(own, W / 2 - own.width / 2, H * (alone ? 0.19 : 0.06) - (stage.above - 0.5) * unit)
+  }
+}
+const hostCards = () => HOSTS.map((c) => liveCard(c.name, c.about, hostArt(hostLook(c)), () => {
+  addHost(c)
+  toast('Now choose the picture for the head')
+}))
 const HAIRS = ['#6b4a3a', '#2b2430', '#e2b65c', '#c9553d', '#dfe6f5', '#7b5cc9', '#3f7fd6', '#3fc3c9', '#ef8fb5', '#5a9e62', '#8d8f9c'],
   IRIS = ['#3f7fd6', '#3c8f5a', '#c26a2e', '#7a4a28', '#8a55d0', '#d24a6a', '#2fa8a0', '#e0a52a'],
   SKINS = ['#ffe3d3', '#ffd9bf', '#f3c6a5', '#d89f77', '#b97a56', '#8a5638'],
@@ -86,7 +155,8 @@ function chance(skin?: string) {
   if (Math.random() < 0.75) s.dollGlass = 'none'
   return { ...s, dollHairC: one(HAIRS), dollTip: Math.random() < 0.3 ? one(HAIRS) : '', dollEyeC: one(IRIS), dollSkin: skin ?? one(SKINS), dollTopC: one(WEAR), dollTopC2: one(WEAR), dollBottomC: one(WEAR.slice(1)), dollExtraC: one([...IRIS, '#ffffff']) }
 }
-export const portrait = (look: Look) => (ctx: CanvasRenderingContext2D, seconds: number) => {
+export const portrait = (look: Look) => (isHost(look) ? hostArt(look) : dollArt(look))
+const dollArt = (look: Look) => (ctx: CanvasRenderingContext2D, seconds: number) => {
   const { width: W, height: H } = ctx.canvas,
     unit = H / 2.05,
     ms = seconds * 1000,
@@ -102,7 +172,8 @@ const castCards = () => CAST.map((c) => liveCard(c.name, 'Drawn character. Every
 
 // --- Acting ---------------------------------------------------------------------
 const itemTime = (t: LayerTarget, ms: number) => sourceAt(t.layer, Math.max(0, ms - t.layer.start))
-export function doGesture(id: string, strength = 1) {
+let force = 1
+export function doGesture(id: string, strength = force) {
   on((t) => {
     const now = monitorTime()
     t.change((look) => gestureKeys(look, id, (n) => t.get(n), (ms) => itemTime(t, now + ms), strength, clampProp))
@@ -121,8 +192,30 @@ export function setMood(look: Look, mood: string, from: number, to: number, powe
     delete look.v?.[name]
   }
 }
+/** One way to stand from a moment on. At the very start it is simply how the character stands. */
+export function setPose(look: Look, pose: string, from: number, to: number, first = false) {
+  for (const n of POSED) {
+    const next = POSES[pose].v[n] ?? PROPS[n].def, now = value(look, n, from)
+    if (first && !look.k?.[n]?.length) {
+      ;(look.v ??= {})[n] = next
+      continue
+    }
+    if (now === next && !look.k?.[n]?.some((k) => k.t >= from)) continue
+    putKey(look, n, Math.round(from), now, 'smooth')
+    putKey(look, n, Math.max(Math.round(from) + 1, Math.round(to)), next, 'smooth')
+    delete look.v?.[n]
+  }
+}
+export function pose(id: string) {
+  on((t) => {
+    const now = monitorTime(), first = now - t.layer.start < 40
+    t.change((look) => setPose(look, id, itemTime(t, now), itemTime(t, now + 420), first))
+    toast(POSES[id].name + (first ? '' : ' from here on'))
+  })
+}
 function mood(id: string) {
   on((t) => {
+    if (isHost(t.look)) return toast('A picture has no moods. Use a pose or a gesture.')
     const now = monitorTime()
     t.change((look) => setMood(look, id, itemTime(t, now), itemTime(t, now + 220)))
     toast(MOODS.find((m) => m[0] === id)![1] + ' from here on')
@@ -215,9 +308,17 @@ export function gestureCards() {
 }
 export const moodCards = () => MOODS.map(([id, name]) => liveCard(name, 'From the playhead on', art({ v: id ? { [id]: 100 } : {} }, 3000, 0), () => mood(id)))
 
+export const poseCards = () => Object.entries(POSES).map(([id, p]) => liveCard(p.name, 'From the playhead on', art({ v: p.v }, 3000, 0), () => pose(id)))
+const strengths = () => pickOne('How strong', [['0.5', 'Small'], ['1', 'Normal'], ['1.5', 'Big']], () => String(force), (v) => (force = Number(v)))
+
 export function avatarTab(root: HTMLElement) {
   root.append(
     heading('Your avatar', 'A character that speaks, looks and moves. It works like any other layer.'),
+    heading('Your picture as the head', 'A figure in a suit, for videos without showing your face. It nods, shakes its head, moves its arms and follows your voice.'),
+    grid(...hostCards()),
+    button('Choose the head picture…', () => void chooseHead()),
+    button('Studio grid behind it', () => addBackdrop('studio')),
+    button('With your own body picture…', () => void ownBody()),
     heading('Drawn by monoCut', 'Click one, then change hair, eyes, clothes and colors in its settings.'),
     grid(...castCards()),
     button('Surprise me', () => addDoll('My avatar', chance())),
@@ -241,17 +342,78 @@ export function avatarTab(root: HTMLElement) {
     ...(hides('stream') ? [] : [button('Own window for streaming (OBS)…', () => emit('cmd', 'stream'))]),
     heading('Moods', 'From the playhead on.'),
     grid(...moodCards()),
+    heading('Poses', 'From the playhead on. At its start, it is how the character stands.'),
+    grid(...poseCards()),
     heading('Gestures', 'Added at the playhead as keyframes.'),
+    strengths(),
     grid(...gestureCards()),
   )
 }
+/** Head picture and clothes of a figure. */
+function hostPanel() {
+  const chosen = (name: string, label: string, choose: () => unknown) => {
+    const b = el('button', '', 'pose'), c = el('canvas')
+    c.width = c.height = 96
+    b.append(c, el('span', label))
+    b.setAttribute('aria-label', label)
+    b.onclick = () => void choose()
+    sync(() => {
+      const item = layers.library.get(target().text(name)), image = item?.image, x = c.getContext('2d')!
+      x.clearRect(0, 0, 96, 96)
+      b.classList.toggle('empty', !item)
+      if (!image) {
+        // A video has no still here.
+        x.fillStyle = '#8fa4c8'
+        if (item) x.fill(new Path2D('M36 28 L70 48 L36 68 Z'))
+        return
+      }
+      const k = Math.min(96 / image.width, 96 / image.height)
+      x.drawImage(image, (96 - image.width * k) / 2, (96 - image.height * k) / 2, image.width * k, image.height * k)
+    })
+    const wrap = el('div', '', 'poses')
+    wrap.append(b)
+    return wrap
+  }
+  const kind = target().text('dollBody')
+  section(
+    'Head picture', ['dollPic', 'dollShape', 'dollRingC', 'dollZoom', 'dollPicX', 'dollPicY', 'dollRing'],
+    chosen('dollPic', 'Choose picture or video', chooseHead),
+    style('Shape', 'dollShape', Object.entries(SHAPES), HOST.dollShape),
+    prop('dollZoom', 'Zoom'), prop('dollPicX', 'Sideways'), prop('dollPicY', 'Up and down'), prop('dollHead', 'Head size'), prop('dollRing', 'Ring'), colored('Ring color', 'dollRingC', HOST.dollRingC),
+  )
+  section(
+    'Figure', ['dollNeck', 'dollTopC', 'dollTopC2', 'dollShirtC', 'dollExtraC', 'dollSkin', 'dollWide', 'dollPhoto', 'dollSize', 'dollDrop'],
+    pickOne('Body', Object.entries(BODIES).map(([id, b]): [string, string] => [id, b.name]), () => target().text('dollBody'), (id) => {
+      const now = target() as LayerTarget
+      now.change((look) => {
+        ;(look.s ??= {}).dollBody = id
+        ;(look.v ??= {}).ratio = ratioOf(look)
+        for (const n of ['x', 'y', 'scale']) (delete look.k?.[n], delete look.v?.[n])
+        Object.assign(now.layer, placed('half', true, look))
+      })
+    }),
+    ...(kind === 'photo'
+      ? [chosen('dollPhoto', 'Choose body picture', async () => {
+          const id = await pickMedia('Cut-out picture of a body', 'image/*').catch(oops)
+          if (id) target().setText('dollPhoto', id)
+        }), prop('dollSize', 'Size'), prop('dollDrop', 'Lower')]
+      : kind === 'suit'
+        ? [
+            style('Neck', 'dollNeck', Object.entries(NECKS), HOST.dollNeck), line(flag('Pocket square', 'dollSquare')),
+            ...([['Suit', 'dollTopC'], ['Tie', 'dollTopC2'], ['Shirt', 'dollShirtC'], ['Pocket square', 'dollExtraC'], ['Skin', 'dollSkin']] as const).map(([label, n]) => colored(label, n, HOST[n])),
+            prop('dollWide', 'Shoulders'),
+          ]
+        : []),
+  )
+}
 export function avatarPanel(t: LayerTarget) {
-  const a = avatarOf(t.layer)
+  const a = avatarOf(t.layer), host = isHost(t.look)
+  if (host) hostPanel()
   const frame = line(...Object.entries(FRAMES).map(([id, [name]]) => press(name, () => {
     const now = target() as LayerTarget
     now.change((look) => {
       for (const n of ['x', 'y', 'scale']) (delete look.k?.[n], delete look.v?.[n])
-      Object.assign(now.layer, placed(id, now.layer.gen === 'doll'))
+      Object.assign(now.layer, placed(id, now.layer.gen === 'doll', now.look))
     })
   })))
   section(
@@ -261,12 +423,14 @@ export function avatarPanel(t: LayerTarget) {
     line(tool('perform', 'Control live…', 'Steer it while the timeline runs'), press('Act out…', () => emit('cmd', 'act'), 'Moods and gestures that fit the captions'), press('With a voice…', () => emit('cmd', 'lips'), 'The mouth follows a voice on the timeline')),
     ...(a ? [press('Save the character as a file', () => save(layers.library.get(t.layer.assetId)!.file, a.name + '.vrm'), 'A VRM file, for other projects and programs')] : []),
     line(flag('Blink and look around by itself', 'lively')), prop('breath', 'Breathing'), prop('hop', 'Talking hops'),
+    pickOne('Pose from here on', [['none', 'Choose…'], ...Object.entries(POSES).map(([id, p]): [string, string] => [id, p.name])], () => 'none', (id) => id !== 'none' && pose(id)),
+    strengths(),
     pickOne('Gesture here', [['', 'Choose…'], ...Object.entries(GESTURES).map(([id, g]): [string, string] => [id, g.name])], () => '', (id) => id && doGesture(id)),
-    pickOne('Mood here', [['none', 'Choose…'], ...MOODS], () => 'none', (id) => id !== 'none' && mood(id)),
+    !host && pickOne('Mood here', [['none', 'Choose…'], ...MOODS], () => 'none', (id) => id !== 'none' && mood(id)),
   )
   const some = (names: string[]) => names.map((n) => prop(n)),
     doll = t.layer.gen === 'doll'
-  if (doll)
+  if (doll && !host)
     section(
       'Design', [...PARTS.map((p) => p[0]), ...TINTS.map((c) => c[0]), ...group('doll')],
       ...PARTS.map(([name, label, list]) => style(label, name, Object.entries(list()).map(([id, p]): [string, string] => [id, p.name]), DOLL[name])),
@@ -274,10 +438,11 @@ export function avatarPanel(t: LayerTarget) {
       ...group('doll').map((n) => prop(n)),
       line(press('Change by chance', () => target().change((look) => void Object.assign((look.s ??= {}), chance(target().text('dollSkin', DOLL.dollSkin)))), 'Other hair, clothes and colors by chance')),
     )
-  section('Face', ['joy', 'anger', 'sorrow', 'surprise', 'calm', 'lookX', 'lookY', 'winkL', 'winkR', 'brow', ...group('face').filter((n) => !['hop', 'breath'].includes(n))], ...some(['joy', 'anger', 'sorrow', 'surprise', 'calm']), prop('mouthOpen'), prop('mouthWide', 'Round or spread'), ...some([...(doll ? ['smile', 'brow'] : []), 'lookX', 'lookY', 'blink', 'winkL', 'winkR']))
+  if (host) section('Speaking', ['mouthOpen'], prop('mouthOpen', 'Bounce'))
+  else section('Face', ['joy', 'anger', 'sorrow', 'surprise', 'calm', 'lookX', 'lookY', 'winkL', 'winkR', 'brow', ...group('face').filter((n) => !['hop', 'breath'].includes(n))], ...some(['joy', 'anger', 'sorrow', 'surprise', 'calm']), prop('mouthOpen'), prop('mouthWide', 'Round or spread'), ...some([...(doll ? ['smile', 'brow'] : []), 'lookX', 'lookY', 'blink', 'winkL', 'winkR']))
   section('Head and body', ['headYaw', 'headPitch', 'headRoll', 'bodyTurn', 'bodyLean', 'bodyTilt'], ...some(['headYaw', 'headPitch', 'headRoll', 'bodyTurn', 'bodyLean', 'bodyTilt']))
   for (const [side, name] of [['L', 'Left arm'], ['R', 'Right arm']]) {
     const list = ['Up', 'Front', 'Bend', 'Way'].map((n) => `arm${side}${n}`)
-    section(name, [...list, 'hand' + side], prop(list[0], 'Up'), prop(list[1], 'Forward'), prop(list[2], 'Elbow'), prop(list[3], 'Forearm to'), prop('hand' + side, 'Hand closed'))
+    section(name, [...list, 'hand' + side, 'point' + side], prop(list[0], 'Up'), prop(list[1], 'Forward'), prop(list[2], 'Elbow'), prop(list[3], 'Forearm to'), prop('hand' + side, 'Hand closed'), prop('point' + side, 'Finger points'))
   }
 }

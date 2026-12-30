@@ -67,7 +67,7 @@ export class Rig {
     h.getNormalizedBoneNode(`${name}UpperArm`)?.quaternion.copy(turn(-a.front, 0, 0).multiply(turn(0, 0, side * (a.up - lift - 90))).multiply(turn(-a.way, 0, 0)))
     h.getNormalizedBoneNode(`${name}LowerArm`)?.quaternion.copy(turn(0, -side * a.bend, 0))
     for (const finger of ['Index', 'Middle', 'Ring', 'Little'] as const)
-      for (const [part, k] of [['Proximal', 75], ['Intermediate', 95], ['Distal', 60]] as const) this.bone(`${name}${finger}${part}`, 0, 0, -side * a.fist * k)
+      for (const [part, k] of [['Proximal', 75], ['Intermediate', 95], ['Distal', 60]] as const) this.bone(`${name}${finger}${part}`, 0, 0, -side * a.fist * (finger === 'Index' ? 1 - a.point : 1) * k)
     this.bone(`${name}ThumbProximal`, 0, side * a.fist * 35, 0)
     this.bone(`${name}ThumbDistal`, 0, side * a.fist * 45, 0)
   }

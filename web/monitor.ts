@@ -221,6 +221,12 @@ function needs(from: number, to: number): Need[] {
     })
   }
   for (const { t, lo, hi, top } of parts(layers)) {
+    // A figure can have a video as its head.
+    const face = t.gen === 'doll' && t.look?.s?.dollPic ? layers.library.get(t.look.s.dollPic) : undefined
+    if (face?.kind === 'overlay' && !face.image && !t.hidden && isVisible(layers, top) && Math.max(t.start, lo) < to && Math.min(layerEnd(t), hi) > from)
+      out.push({
+        id: t.id + CUT, file: face.file, url: '', kind: 'video', start: t.start, end: layerEnd(t), from: t.from, to: t.to, speed: t.speed ?? 1, look: t.look, gain: 0, fade: 0, picture: true, audible: false, primary: false,
+      })
     if (top.panel || t.gen || Math.max(t.start, lo) >= to || Math.min(layerEnd(t), hi) <= from) continue
     const item = layers.library.get(t.assetId)
     if (!item || item.kind === 'font' || item.kind === 'model') continue

@@ -384,6 +384,16 @@ The result is keyframes for **Mouth open** and **Round or spread**, which you ca
 
 The **Avatar** tab brings a VTuber character into the timeline as a normal layer. There are two kinds, and everything below works with both.
 
+**Your picture as the head** is a figure for videos without showing your face, as many talking videos use one.
+
+1. Click **Dark suit**, **Blue suit**, **Bow tie**, **Open collar** or **Only the head**.
+2. Click **Choose the head picture** and take a picture or a video. A video plays along without its sound. Zoom, place, ring and shape are under **Head picture**; **As it is** takes a cut-out head without a circle.
+3. Move the playhead and click a **Pose** (arms crossed, finger up, hand at the chin, open hands and more). It holds until the next pose. At the very start of the figure it sets how it stands.
+4. Click **Gestures** for small movements: nod, shake head, look left, lean in, sway, shake the shoulders, explain, fix the tie, shake hands. **How strong** makes them small or big. Every angle of head, body, arms and fingers is also a slider with keyframes.
+5. **With a voice on the timeline** makes it bounce while it speaks, and **Live** lets it follow your mouse or webcam.
+
+Suit, shirt, tie, pocket square and skin have their own colors under **Figure**. The white line around it is the effect **Sticker outline**. **Studio grid behind it** adds the black grid with drifting light; **Grid paper** is the white one. **With your own body picture** puts your head on a cut-out photo of a body instead, which breathes and bends but has no movable arms.
+
 **Drawn by monoCut** has eight characters to start from. Click one and open **Design** in its settings to choose hair, eyes, mouth, clothes, things to wear and every color, or let **Surprise me** make one. The drawing belongs to you: there is no file and no license to think about. The star at the top of the settings keeps your design for other projects.
 
 **Add a VRM character** takes `.vrm` files, the open format of 3D avatars. The free VRoid Studio makes them with sliders. The license of the character stays with the file, so check it before publishing.

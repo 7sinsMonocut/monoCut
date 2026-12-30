@@ -163,7 +163,7 @@ const FORCED = new Set(['Animation', 'Letters and words', 'Move the whole text']
 export function section(name: string, names: string[], ...nodes: SectionPart[]) {
   const d = el('details'),
     s = el('summary', name)
-  d.open = open.has(name) || name === 'Added effects' || name === 'Nest' || name === 'Drawing by hand' || name === 'Words and colors' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
+  d.open = open.has(name) || name === 'Added effects' || name === 'Head picture' || name === 'Nest' || name === 'Drawing by hand' || name === 'Words and colors' || name === 'Sound effect' || name === 'Background' || (FORCED.has(name) && names.some((n) => target().look?.s?.[n]))
   d.ontoggle = () => {
     if (d.open) open.add(name)
     else open.delete(name)
@@ -804,7 +804,7 @@ const steps = (list: Step[]): unknown[] => list.map((s) => (s.is === 'group' ? [
 function signature(t: Target) {
   const extra =
     t instanceof LayerTarget ? [t.layer.gen, layers.tracks.length, t.layer.sync, hasPoses(t.look), !!t.look?.s?.sfx, t.layer.name] : t instanceof ClipTarget ? [t.clip.kind] : t instanceof CueTarget ? [layers.library.size] : t instanceof ChannelTarget ? Object.entries(layers.mixer ?? {}).map(([id, c]) => [id, c.name, id[0] === 'B']) : [sequence().total > 0]
-  return JSON.stringify([t.kind, t.id, t instanceof LayerTarget && t.layer.gen === 'nest' ? insideShape(t.layer) : 0, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look), t.look?.m?.map((o) => [o.name, o.lines.length]), t.look?.d && steps(t.look.d.list)])
+  return JSON.stringify([t.kind, t.id, t.text('dollBody'), t instanceof LayerTarget && t.layer.gen === 'nest' ? insideShape(t.layer) : 0, t instanceof ClipTarget || t instanceof LayerTarget ? !!t.text('cut') : 0, t instanceof ClipTarget ? t.text('trans') : 0, extra, luts.size, shape3d(t), t.text('fx'), animShape(t.look), t.look?.m?.map((o) => [o.name, o.lines.length]), t.look?.d && steps(t.look.d.list)])
 }
 /** Show how far each slider is along its track. */
 function fill() {

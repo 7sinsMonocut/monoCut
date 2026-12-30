@@ -12,6 +12,8 @@ export interface Arm {
   /** Where the forearm goes when it bends: 0 forward, 90 up when the arm points to the side. */
   way: number
   fist: number
+  /** The first finger stays out of a fist. */
+  point: number
 }
 export interface Body {
   yaw: number
@@ -66,11 +68,13 @@ export function puppetProps(): Record<string, Prop> {
     armLBend: set('Left elbow', 14, 0, 150, '°'),
     armLWay: set('Left forearm', 0, -180, 180, '°'),
     handL: set('Left fist', 22, 0, 100),
+    pointL: set('Left finger points', 0, 0, 100),
     armRUp: set('Right arm up', 14, 0, 180, '°'),
     armRFront: set('Right arm front', 0, -60, 150, '°'),
     armRBend: set('Right elbow', 14, 0, 150, '°'),
     armRWay: set('Right forearm', 0, -180, 180, '°'),
     handR: set('Right fist', 22, 0, 100),
+    pointR: set('Right finger points', 0, 0, 100),
   }
 }
 export const MOODS: [string, string][] = [['', 'Neutral'], ['joy', 'Happy'], ['anger', 'Angry'], ['sorrow', 'Sad'], ['surprise', 'Surprised'], ['calm', 'Relaxed']]
@@ -92,7 +96,7 @@ export function bodyAt(look: Look | null | undefined, at: number, ms: number, se
     glance = lively && !look?.k?.lookX?.length && spot(cell + seed) > 0.62 ? [(spot(cell * 3 + seed) - 0.5) * 0.7, (spot(cell * 5 + seed) - 0.6) * 0.35] : [0, 0]
   const arm = (side: 'L' | 'R', way: number): Arm => ({
     up: get(`arm${side}Up`) + life * (1.4 + 1.2 * Math.sin(s * 1.9 + seed)) + life * talk * 2,
-    front: get(`arm${side}Front`) + life * 2 * wander(s * 0.8 + way, seed), bend: get(`arm${side}Bend`) + life * talk * 6, way: get(`arm${side}Way`), fist: get('hand' + side) / 100,
+    front: get(`arm${side}Front`) + life * 2 * wander(s * 0.8 + way, seed), bend: get(`arm${side}Bend`) + life * talk * 6, way: get(`arm${side}Way`), fist: get('hand' + side) / 100, point: get('point' + side) / 100,
   })
   return {
     yaw: get('headYaw') + life * 4 * wander(s * 0.7, seed), pitch: get('headPitch') + life * (2 * wander(s * 0.9, seed + 4) + talk * 2.5 * Math.sin(s * 5.1)), roll: get('headRoll') + life * 2.6 * wander(s * 0.6, seed + 8),
@@ -135,7 +139,28 @@ export const GESTURES: Record<string, Gesture> = {
   around: g('Look around', 'Searches', { headYaw: [[0, 0], [400, -30], [1000, -30], [1500, 30], [2100, 30], [2500, 0]], lookX: [[0, 0], [250, -80], [1000, -70], [1250, 80], [2100, 70], [2400, 0]] }),
   sigh: g('Sigh', 'Everything sinks', { headPitch: [[0, 0], [500, 6], [1200, -20], [2000, -18], [2600, 0]], bodyLean: [[0, 0], [500, -4], [1200, 9], [2000, 8], [2600, 0]], blink: [[0, 0], [900, 0], [1200, 100], [1900, 100], [2200, 0]], sorrow: stay(50, 900, 2100, 500) }),
   laugh: g('Laugh', 'Shakes', { joy: stay(100, 180, 1700), bodyLean: swing(6, 4, 200, 130, 10), headPitch: swing(9, 5, 200, 130, 10), blink: stay(100, 200, 1600, 200) }),
+  left: g('Look left', 'A short glance', { headYaw: stay(-26, 220, 1100), headRoll: stay(-4, 220, 1100), lookX: stay(-50, 160, 1000) }),
+  right: g('Look right', 'A short glance', { headYaw: stay(26, 220, 1100), headRoll: stay(4, 220, 1100), lookX: stay(50, 160, 1000) }),
+  closer: g('Lean in', 'Now it gets interesting', { bodyLean: stay(15, 320, 1700, 450), headPitch: stay(-4, 320, 1700, 450), brow: stay(40, 250, 1700) }),
+  sway: g('Sway', 'From side to side', { bodyTilt: [[0, 0], [400, -5], [1200, 5], [2000, -5], [2800, 5], [3200, 0]], headRoll: [[0, 0], [500, 4], [1300, -4], [2100, 4], [2900, -4], [3300, 0]] }),
+  groove: g('Move to the beat', 'Head and shoulders', { headPitch: swing(-5, 7, 130, 230, 8, 230), bodyTilt: [[0, 0], [460, -4], [920, 4], [1380, -4], [1840, 4], [2300, 0]], bodyTurn: [[0, 0], [460, 7], [920, -7], [1380, 7], [1840, -7], [2300, 0]] }),
+  shoulders: g('Shake the shoulders', 'Loosen up', { bodyTurn: swing(0, 11, 60, 110, 9, 160), bodyTilt: swing(0, 2, 60, 110, 9, 160) }),
+  explain: g('Explain', 'The hands talk along', { armLUp: stay(-4, 260, 2300), armRUp: stay(-4, 260, 2300), armLBend: swing(98, 12, 260, 330, 5), armRBend: swing(98, -12, 260, 330, 5), armLWay: stay(24, 260, 2300), armRWay: stay(24, 260, 2300), handL: stay(-18, 260, 2300), handR: stay(-18, 260, 2300), headPitch: swing(-2, 3, 260, 330, 5) }),
+  tie: g('Fix the tie', 'Ready for business', { armRUp: stay(0, 420, 1900), armRFront: stay(24, 420, 1900), armRBend: stay(98, 420, 1900), armRWay: stay(-42, 420, 1900), handR: stay(50, 300, 1900), headRoll: [[0, 0], [600, 0], [850, 7], [1150, -6], [1450, 5], [1800, 0]], headPitch: stay(5, 500, 1700) }),
+  offer: g('Shake hands', 'Nice to meet you', { armRUp: stay(6, 350, 1800), armRFront: stay(-4, 350, 1800), armRBend: swing(70, 13, 350, 170, 7), armRWay: stay(24, 350, 1800), handR: stay(-10, 350, 1800), bodyLean: stay(6, 350, 1800), joy: stay(60, 300, 1800) }),
 }
+/** Ways to stand that last until the next one. What a pose does not name goes back to rest. */
+export const POSES: Record<string, { name: string; v: Record<string, number> }> = {
+  rest: { name: 'Arms down', v: {} },
+  crossed: { name: 'Arms crossed', v: { armLUp: 2, armLFront: 20, armLBend: 89, armLWay: -90, handL: 25, armRUp: 0, armRFront: 20, armRBend: 93, armRWay: -84, handR: 18 } },
+  finger: { name: 'Finger up', v: { armLUp: 14, armLFront: 20, armLBend: 140, armLWay: 18, handL: 100, pointL: 100 } },
+  chin: { name: 'Hand at the chin', v: { armRUp: 4, armRFront: 52, armRBend: 120, armRWay: -42, handR: 78, pointR: 45, armLUp: 2, armLFront: 20, armLBend: 89, armLWay: -90, handL: 25 } },
+  open: { name: 'Open hands', v: { armLUp: 18, armLFront: 8, armLBend: 78, armLWay: 34, handL: 0, armRUp: 18, armRFront: 8, armRBend: 78, armRWay: 34, handR: 0 } },
+  hips: { name: 'Hands on hips', v: { armLUp: 36, armLFront: -20, armLBend: 92, armLWay: -42, handL: 75, armRUp: 36, armRFront: -20, armRBend: 92, armRWay: -42, handR: 75 } },
+  show: { name: 'Shows to the left', v: { armLUp: 58, armLFront: 14, armLBend: 24, armLWay: 30, handL: 0 } },
+  showR: { name: 'Shows to the right', v: { armRUp: 58, armRFront: 14, armRBend: 24, armRWay: 30, handR: 0 } },
+}
+export const POSED = [...new Set(Object.values(POSES).flatMap((p) => Object.keys(p.v)))]
 /** The keyframes of a gesture over the settings that are there: `t` turns times from its start into item time. */
 export function gestureKeys(look: Look, id: string, base: (name: string) => number, t: (ms: number) => number, strength = 1, limit: (name: string, v: number) => number = (_n, v) => v) {
   const k = (look.k ??= {})

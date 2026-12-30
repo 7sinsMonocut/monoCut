@@ -34,9 +34,10 @@
 | `web/workshop.ts`, `web/shelf3d.ts`, `web/inspector3d.ts` | Free view, handles and keys, the 3D library and the 3D settings |
 | `src/warp.rs`, `web/warp.ts`, `web/shapes.ts` | Speed ramps. Both languages compute the same lengths; the unit tests share their numbers |
 | `web/slow.ts`, `web/bake.ts`, `companion/smooth.py` | Speed window, reverse and slow motion. `bake.ts` writes a changed copy of a video, `smooth.py` runs RIFE |
-| `web/puppet.ts` | Controls every avatar shares (head, eyes, moods, arms), what it does by itself, and `GESTURES`: one entry is one card and one key while live |
+| `web/puppet.ts` | Controls every avatar shares (head, eyes, moods, arms), what it does by itself, `POSES`, which hold, and `GESTURES`: one entry is one card and one key while live |
 | `web/avatar.ts`, `web/characters.ts` | VRM characters posed from those controls with swinging hair, and their tab and settings |
 | `web/doll.ts` | Characters drawn by monoCut. `FRONT`, `BACK`, `EYES`, `TOPS`, `BOTTOMS`, `HEADWEAR` and `FACEWEAR` hold one entry per part. A part draws with a `Pen`, whose points have a depth, so it turns with the head |
+| `web/host.ts` | The figure in a suit with a picture as its head. It is a `doll` layer whose `dollBody` is set, reads the same `Body` as every avatar and has its own proportions in `stageOf`. `dollPic` and `dollPhoto` name media of the project; a video head is loaded under the layer's id with `CUT`, as masks are |
 | `web/live.ts`, `web/webcam.ts`, `web/mimic.ts` | Live control. One entry in `SOURCES` gives settings for each moment; `live.ts` turns them into keyframes. `mimic.ts` is the plain maths from a tracked face |
 | `web/actor.ts`, `web/act.ts` | Acting from captions. `actor.ts` is plain text work: word rules for moods (`FEELINGS`) and gestures (`MOVES`), the instructions for an AI and the reading of its answer. `act.ts` is the window and writes the keyframes |
 | `web/stream.ts` | The avatar in a window of its own for streaming programs. It draws a copy of the layer with its own `Renderer` and clock. `Player` moves the copy and keeps only the last 1.5 seconds of keys |

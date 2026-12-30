@@ -109,6 +109,16 @@ export const BACKDROPS: Record<string, Backdrop> = {
     code: `float y = p.y-.02; vec3 c = vec3(0.); float k = 0.; if(y > 0.){ float d = .16/y; vec2 g = vec2(p.x*d*5.,d*4.+t*1.1); vec2 w = max(fwidth(g),.0001)*(1.3+soft*3.), l = smoothstep(w*1.5,vec2(0.),abs(fract(g-.5)-.5)); float a = clamp(max(l.x,l.y)*min(many,1.5),0.,1.)*smoothstep(.0,.12,y); c += one*a; k = a; c += one*.35*exp(-y*14.); k = max(k,.35*exp(-y*14.)); }
       else { vec2 m = p+vec2(0.,.17); float r = length(m), cut = step(.35, fract((m.y+.02)*22.))+step(m.y,.0); float s = smoothstep(.235,.23,r)*clamp(cut,0.,1.); c = mix(two,one,smoothstep(-.2,.22,m.y))*s; k = s; float h = exp(-max(r-.23,0.)*9.)*.35*(1.-s); c += one*h; k = max(k,h); } return vec4(min(c,1.),k);`,
   },
+  studio: {
+    name: 'Studio grid', group: 'Pattern', colors: ['#040405', '#ffffff', '#d6dbe6'],
+    code: `vec2 g = p*4.2+vec2(.5+t*.045,.18+t*.03), w = max(fwidth(g),.0001); vec2 d = abs(fract(g-.5)-.5); vec2 l = smoothstep(w+.0035+soft*.016,vec2(.0015),d), h = exp(-d*(20.-13.*soft)); vec2 m = vec2(.5*sin(t*.31+seed),-.12+.26*cos(t*.23)); float lamp = exp(-dot(p-m,p-m)*3.2), far = .16+lamp*.7; float k = clamp((max(l.x,l.y)+max(h.x,h.y)*.16*lamp)*far*min(many,1.6),0.,1.); vec3 c = one*k; float a = k;
+      for(int i=0;i<3;i++){ float z = (float(i)+1.)/3.; vec2 q = p*9./z+vec2(-.22,.13)*t+float(i)*13.7+vec2(noise(p*2.+t*.1),noise(p*2.-t*.1))*.8, n = floor(q); vec4 r = vec4(hash(n+seed),hash(n+seed+31.),hash(n+seed+57.),hash(n+seed+93.)); if(r.w > .1*many) continue; q = rot(r.x*6.28+t*(r.y-.5)*2.)*(fract(q)-.5-(r.xy-.5)*.6); float s = smoothstep(1.,.2,length(q*vec2(1.,2.6))/(.03+.045*r.z))*(.3+.6*z)*(.5+.5*sin(t*1.1+r.z*40.)); c = mix(c,two,s); a = max(a,s); } return vec4(c,a);`,
+  },
+  gridpaper: {
+    name: 'Grid paper', group: 'Pattern', colors: ['#f7f7f8', '#8d93a0', '#c9ccd4'], v: { sceneSoft: 20 },
+    code: `vec2 g = p*4.2+vec2(.5+t*.045,.18+t*.03), w = max(fwidth(g),.0001); vec2 d = abs(fract(g-.5)-.5); vec2 l = smoothstep(w+.0035+soft*.016,vec2(.0015),d), h = exp(-d*(20.-13.*soft)); vec2 m = vec2(.5*sin(t*.31+seed),-.12+.26*cos(t*.23)); float lamp = exp(-dot(p-m,p-m)*3.2), far = .42+lamp*.3; float k = clamp((max(l.x,l.y)+max(h.x,h.y)*.16*lamp)*far*min(many,1.6),0.,1.); vec3 c = one*k; float a = k;
+      for(int i=0;i<3;i++){ float z = (float(i)+1.)/3.; vec2 q = p*9./z+vec2(-.22,.13)*t+float(i)*13.7+vec2(noise(p*2.+t*.1),noise(p*2.-t*.1))*.8, n = floor(q); vec4 r = vec4(hash(n+seed),hash(n+seed+31.),hash(n+seed+57.),hash(n+seed+93.)); if(r.w > .1*many) continue; q = rot(r.x*6.28+t*(r.y-.5)*2.)*(fract(q)-.5-(r.xy-.5)*.6); float s = smoothstep(1.,.2,length(q*vec2(1.,2.6))/(.03+.045*r.z))*(.3+.6*z)*(.5+.5*sin(t*1.1+r.z*40.)); c = mix(c,two,s); a = max(a,s); } return vec4(c,a);`,
+  },
   waves: {
     name: 'Paper waves', group: 'Pattern', colors: ['#0e2a47', '#1f6f8b', '#99e1d9'],
     code: `vec4 s = vec4(0.); float n = floor(5.*many+1.); for(int i=0;i<14;i++){ float f = float(i); if(f >= n) break; float u = f/max(1.,n-1.), y = -.32+u*.72+sin(p.x*(2.2+f*.35)+t*(.5+f*.13)+f*2.1)*.05+sin(p.x*4.7-t*.4+f)*.02; float k = smoothstep(-.0015-soft*.04,.0015+soft*.04,p.y-y), sh = exp(-max(y-p.y,0.)*30.)*.35*(1.-k); s.rgb *= 1.-sh; s = vec4(mix(two,one,u)*mix(1.,.55,u*u)*k,k)+s*(1.-k); } return s;`,

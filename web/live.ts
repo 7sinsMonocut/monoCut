@@ -89,7 +89,7 @@ function mouse(where: Place = () => ({ win: window, area: document.querySelector
   }
 }
 /** Which key does what. Digits are moods, letters are gestures. */
-const LETTERS = 'QWERTYUIOPASDF'
+const LETTERS = 'QWERTYUIOPASDFGHJKLZXCVBNM'
 export const keyOf = (id: string) => LETTERS[Object.keys(GESTURES).indexOf(id)]
 export interface Do {
   gesture?: string

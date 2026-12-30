@@ -2,7 +2,7 @@
 import { extra, save } from './actions'
 import { emit, toast } from './bus'
 import { button, check, el, picker } from './controls'
-import { addDoll, portrait } from './characters'
+import { addDoll, portrait, ratioOf } from './characters'
 import { DOLL } from './doll'
 import { BUNDLED, bundled } from './fonts'
 import { liveCard, sampleArt } from './gallery'
@@ -43,7 +43,7 @@ const WORDS: Partial<Record<Part, string[]>> = {
   effects: ['fx', 'splitWay', 'lightColor'], color: ['lut'], moves: ['enter', 'leave', 'loop', 'anim', 'animLeave', 'animOrder', 'animLoop'],
   text: ['weight', 'italic', 'upper', 'outlineColor', 'boxColor', 'fill2'], sound: ['pitch'],
 }
-const GROUPS: Record<string, Part> = { color: 'color', wheels: 'color', grade: 'color', effects: 'effects', light: 'effects', moves: 'moves', anim: 'moves', transform: 'place', type: 'text', doll: 'design', audio: 'sound', bands: 'sound', eq: 'sound', dynamics: 'sound' }
+const GROUPS: Record<string, Part> = { color: 'color', wheels: 'color', grade: 'color', effects: 'effects', light: 'effects', moves: 'moves', anim: 'moves', transform: 'place', type: 'text', doll: 'design', host: 'design', audio: 'sound', bands: 'sound', eq: 'sound', dynamics: 'sound' }
 /** Which part of a preset a setting belongs to. */
 function partOf(name: string, kind: 'v' | 's' | 'c'): Part | undefined {
   if (kind === 'c') return 'color'
@@ -149,6 +149,8 @@ async function use(p: Preset) {
     if (has('color')) delete look.c
     for (const [n, v] of Object.entries(p.look.v ?? {})) if (has(partOf(n, 'v'))) (look.v ??= {})[n] = v
     for (const [n, v] of Object.entries(p.look.s ?? {})) if (has(partOf(n, 's'))) (look.s ??= {})[n] = v
+    // A figure and a drawn character have different proportions.
+    if (has('design')) (look.v ??= {}).ratio = ratioOf(look)
     if (has('color') && p.look.c) look.c = structuredClone(p.look.c)
     for (const [n, keys] of Object.entries(p.look.k ?? {})) {
       if (!has(PROPS[n]?.group === 'transform' ? 'moves' : partOf(n, 'v'))) continue
